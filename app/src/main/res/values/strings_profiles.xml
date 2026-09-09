@@ -7,28 +7,44 @@
     <string name="manage_profiles">Manage profiles</string>
     <string name="select_profile">Select profile</string>
     <string name="add_profile">Add profile</string>
-    <string name="add_profile_subtitle">Create a new Switchly profile.</string>
     <string name="profile_row_subtitle">Tap to manage.</string>
+
+    <!-- ====================================================== -->
+    <!-- Rules hub shortcut -->
+    <!-- ====================================================== -->
+    <string name="rules_profiles_title">Manage profiles</string>
+    <string name="rules_profiles_summary">Create, switch, and organize blocking profiles</string>
 
     <!-- ====================================================== -->
     <!-- Profile actions -->
     <!-- ====================================================== -->
-    <string name="rename">Rename</string>
     <string name="action_set_active_profile">Set active</string>
-    <string name="action_rename_profile">Rename profile</string>
     <string name="action_duplicate_profile">Duplicate profile</string>
     <string name="action_delete_profile">Delete profile</string>
+    <string name="action_manage_selected_apps">Manage selected apps</string>
+    <string name="action_edit_profile_details">Edit profile</string>
+
+    <!-- ====================================================== -->
+    <!-- Profile action summaries -->
+    <!-- ====================================================== -->
+    <string name="profile_action_apps_summary">Open the blocked/allowed app list for this profile.</string>
+    <string name="profile_action_duplicate_summary">Copy apps, websites and rules into a new profile.</string>
+    <string name="profile_action_set_active_summary">Use this profile for blocking now.</string>
+    <string name="profile_action_details_summary">Change the name or description.</string>
 
     <!-- ====================================================== -->
     <!-- Delete and rename dialogs -->
     <!-- ====================================================== -->
     <string name="delete_profile_confirm">Delete “%1$s”?</string>
-    <string name="profile_rename_hint">New profile name</string>
     <string name="profile_name_exists">A profile named “%1$s” already exists.</string>
     <string name="profile_name_too_short">Please enter at least 2 characters.</string>
     <string name="profile_name_field_hint">Profile name</string>
-    <string name="profile_name_helper">Choose a short name for this profile.</string>
-    <string name="profile_renamed">Profile “%1$s” renamed.</string>
+
+    <!-- ====================================================== -->
+    <!-- Edit profile -->
+    <!-- ====================================================== -->
+    <string name="profile_description_field_hint">Description</string>
+    <string name="profile_details_title">Edit profile</string>
 
     <!-- ====================================================== -->
     <!-- Profile labels and duplicate names -->
@@ -36,13 +52,31 @@
     <string name="profile_label_default">Profile</string>
     <string name="profile_duplicate_name_fmt">%1$s (copy)</string>
     <string name="profile_duplicate_name_numbered_fmt">%1$s (copy %2$d)</string>
-    <string name="profile_duplicated">Profile “%1$s” duplicated.</string>
 
     <!-- ====================================================== -->
     <!-- Profile result toasts -->
     <!-- ====================================================== -->
-    <string name="profile_created">Profile “%1$s” created.</string>
+    <string name="profile_created_open_apps">Profile “%1$s” created. Choose its app list next.</string>
+    <string name="profile_saved">Profile “%1$s” saved.</string>
+    <string name="profile_duplicated">Profile “%1$s” duplicated.</string>
     <string name="profile_set_active_toast">“%1$s” is now active.</string>
+    <string name="profile_set_active_rules_toast">“%1$s” activated · %2$s · %3$s</string>
+    <plurals name="profile_app_count">
+        <item quantity="one">%d app</item>
+        <item quantity="other">%d apps</item>
+    </plurals>
+    <plurals name="profile_website_count">
+        <item quantity="one">%d website</item>
+        <item quantity="other">%d websites</item>
+    </plurals>
     <string name="state_profile_on_status">Active</string>
+
+
+    <!-- ====================================================== -->
+    <!-- Active-protection limited-edit feedback -->
+    <!-- ====================================================== -->
+    <string name="profile_limited_edit_title">Limited editing while Switchly is active</string>
+    <string name="profile_limited_edit_body">You can review, create, duplicate, and rename profiles, and tighten their app selection. Deleting or switching profiles stays locked until Switchly is disabled.</string>
+    <string name="profile_limited_edit_row">Limited editing · Open to review or tighten apps.</string>
 
 </resources>

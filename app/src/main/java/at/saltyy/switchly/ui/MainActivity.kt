@@ -22,6 +22,7 @@ package at.saltyy.switchly.ui
 import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.ClipData
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
@@ -39,12 +40,16 @@ import android.text.InputType
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
+import android.view.DragEvent
+import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -59,7 +64,6 @@ import androidx.core.content.edit
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toDrawable
-import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.net.toUri
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
@@ -75,68 +79,76 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import at.saltyy.switchly.R
 import at.saltyy.switchly.blocking.BlockingRuntime
+import at.saltyy.switchly.blocking.isBrowserPackage
 import at.saltyy.switchly.data.prefs.AppLogStore
 import at.saltyy.switchly.data.prefs.AttemptLimitStore
 import at.saltyy.switchly.data.prefs.AutomationModeStore
 import at.saltyy.switchly.data.prefs.EmergencyBypassStore
+import at.saltyy.switchly.data.prefs.EmergencyPinStore
 import at.saltyy.switchly.data.prefs.ExactAlarmPermissionSync
+import at.saltyy.switchly.data.prefs.InAppRuleStore
 import at.saltyy.switchly.data.prefs.LimitReachedStore
 import at.saltyy.switchly.data.prefs.OpenCountStore
-import at.saltyy.switchly.data.prefs.ProfileStore
+import at.saltyy.switchly.data.prefs.PauseUntilStore
 import at.saltyy.switchly.data.prefs.SchedulePlanner
+import at.saltyy.switchly.data.prefs.ScheduleRuntimeStore
+import at.saltyy.switchly.data.prefs.ScheduleStore
+import at.saltyy.switchly.data.prefs.ProfileStore
+import at.saltyy.switchly.data.prefs.ProfileRuleModeStore
+import at.saltyy.switchly.data.prefs.DomainBlockStore
 import at.saltyy.switchly.data.prefs.SessionLimitStore
 import at.saltyy.switchly.data.prefs.SwitchModeStore
 import at.saltyy.switchly.data.prefs.UsageLimitStore
-import at.saltyy.switchly.feature.barcode.BarcodeScanActivity
+import at.saltyy.switchly.data.prefs.UsageLimitResetStore
+import at.saltyy.switchly.data.prefs.UsageLimitSessionRuntimeStore
 import at.saltyy.switchly.feature.inbox.BlockedInboxActivity
 import at.saltyy.switchly.feature.onboarding.OnboardingActivity
 import at.saltyy.switchly.feature.picker.AppPickerActivity
 import at.saltyy.switchly.feature.profiles.ManageProfilesActivity
 import at.saltyy.switchly.feature.qr.QrGenerateActivity
-import at.saltyy.switchly.feature.qr.QrScanActivity
+import at.saltyy.switchly.feature.scan.UnifiedScanActivity
 import at.saltyy.switchly.feature.schedule.SchedulesActivity
-import at.saltyy.switchly.feature.settings.InAppBlockingActivity
 import at.saltyy.switchly.feature.settings.ManageBarcodesActivity
 import at.saltyy.switchly.feature.settings.ManageBlockedWebsitesActivity
-import at.saltyy.switchly.feature.settings.ManagePairedTagsActivity
 import at.saltyy.switchly.feature.settings.PermissionsActivity
+import at.saltyy.switchly.feature.settings.InAppRulesActivity
 import at.saltyy.switchly.feature.settings.SettingsActivity
 import at.saltyy.switchly.feature.settings.ToggleOptionsActivity
+import at.saltyy.switchly.feature.settings.HomeModeDialogHelper
 import at.saltyy.switchly.feature.support.SupportActivity
-import at.saltyy.switchly.feature.tools.BlockingHubActivity
-import at.saltyy.switchly.feature.tools.ToolsHubActivity
+import at.saltyy.switchly.feature.tools.RulesHubActivity
+import at.saltyy.switchly.feature.tools.ActivityHubActivity
+import at.saltyy.switchly.feature.usage.ActiveTimeActivity
 import at.saltyy.switchly.feature.usage.QuickLimitDialogs
-import at.saltyy.switchly.feature.usage.ScreenTimeDashboardActivity
+import at.saltyy.switchly.feature.stats.StatsFormat
 import at.saltyy.switchly.nfc.NfcWriterActivity
 import at.saltyy.switchly.premium.PremiumManager
 import at.saltyy.switchly.theme.AccentColor
 import at.saltyy.switchly.ui.dialog.Dialogs
 import at.saltyy.switchly.ui.dialog.showAccented
-import at.saltyy.switchly.util.AppUsageToday
+import at.saltyy.switchly.ui.dialog.styleSwitchlyDialogButtons
+import at.saltyy.switchly.ui.dialog.SwitchlyDialogOption
+import at.saltyy.switchly.ui.dialog.showSwitchlyOptionDialog
+import at.saltyy.switchly.ui.SwitchlyDropdownAdapter
+import at.saltyy.switchly.util.ActivityTransitionCompat
 import at.saltyy.switchly.util.EditingLockGuard
 import at.saltyy.switchly.util.LocaleHelper
 import at.saltyy.switchly.util.PlayStoreUpdatePrompt
 import at.saltyy.switchly.util.ProtectionStatusNotifier
-import at.saltyy.switchly.util.SwitchlyAppAccessGuard
 import at.saltyy.switchly.util.BatteryOptimizationCompat
-import at.saltyy.switchly.util.SystemBarColorCompat
 import at.saltyy.switchly.util.TimeFormatPrefs
 import at.saltyy.switchly.util.getIntCompat
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.bottomnavigation.BottomNavigationView
-import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.checkbox.MaterialCheckBox
-import com.google.android.material.chip.Chip
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
-import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
-import java.util.Date
 import java.util.Calendar
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -150,44 +162,69 @@ import kotlinx.coroutines.withContext
 class MainActivity : AppCompatActivity() {
 
     companion object {
+        const val EXTRA_SKIP_ONBOARDING_GATE_ONCE = "extra_skip_onboarding_gate_once"
+
         private const val PREFS_UI_HINTS = "switchly_ui_hints"
         private const val KEY_TEMP_MODE_DISCOVERED = "temp_mode_discovered"
         private const val KEY_PRIMARY_TOGGLE_TAP_COUNT = "primary_toggle_tap_count"
         private const val KEY_QUICK_ACTIONS_EXPANDED = "home_quick_actions_expanded"
-        private const val KEY_EXPERIMENTAL_NOTICE_215 = "experimental_notice_2_1_5_shown"
+        private const val KEY_BLOCKED_APPS_EXPANDED = "home_blocked_apps_expanded"
+        private const val KEY_BOTTOM_NAV_TOUR_PENDING = "bottom_nav_tour_pending"
+        private const val KEY_BOTTOM_NAV_TOUR_VERSION = "bottom_nav_tour_version"
+        private const val BOTTOM_NAV_TOUR_VERSION = 1
         private const val KEY_QA_APPS = "home_quick_tile_apps"
         private const val KEY_QA_PROFILES = "home_quick_tile_profiles"
         private const val KEY_QA_WEBSITES = "home_quick_tile_websites"
         private const val KEY_QA_INAPP = "home_quick_tile_inapp"
-        private const val KEY_QA_USAGE = "home_quick_tile_usage"
         private const val KEY_QA_NFC_WRITE = "home_quick_tile_nfc_write"
         private const val KEY_QA_BLOCKED_NOTIFICATIONS = "home_quick_tile_blocked_notifications"
         private const val KEY_QA_QR = "home_quick_tile_qr"
         private const val KEY_QA_BARCODE = "home_quick_tile_barcode"
+        private const val KEY_QA_ORDER = "home_quick_tile_order"
+        private const val TAG_QUICK_ACTIONS_DYNAMIC_ROW = "quick_actions_dynamic_row"
         private val PAYLOAD_BLOCKED_CHIPS = Any()
         private val PAYLOAD_BLOCKED_EDIT_STATE = Any()
 
+        fun queueBottomNavTour(context: Context) {
+            context.getSharedPreferences(PREFS_UI_HINTS, MODE_PRIVATE).edit {
+                putBoolean(KEY_BOTTOM_NAV_TOUR_PENDING, true)
+            }
+        }
     }
 
     // Core status
     private lateinit var ivStatusIcon: ImageView
     private lateinit var tvSwitchMode: TextView
+    private lateinit var tvActiveDuration: TextView
+    private lateinit var tvControlModeHint: TextView
     private lateinit var tvActiveProfile: TextView
     private lateinit var rowActiveProfile: View
     private lateinit var tvNfcLockedHint: TextView
     private lateinit var btnToggle: MaterialButton
-    private lateinit var chipTemp: Chip
+    private lateinit var btnSimplePickApps: MaterialButton
     private lateinit var tvTempHint: TextView
     private lateinit var tvEmergencyHint: TextView
+    private lateinit var layoutHomeRoot: LinearLayout
+    private lateinit var layoutStatusContent: LinearLayout
+    private lateinit var layoutProtectionStatus: View
+    private lateinit var cardStatus: MaterialCardView
+    private lateinit var spaceBeforeStatusCard: View
+    private var bottomNavTourScheduled = false
+    private var bottomNavTourShowing = false
+    private var bottomNavTourDialog: AlertDialog? = null
+    private var bottomNavTourHighlight: BottomNavTourHighlight? = null
+    private var bottomNavTourOriginalIconTint: ColorStateList? = null
+    private var bottomNavTourOriginalTextTint: ColorStateList? = null
 
     // Profile controls
     private lateinit var profileDropdown: MaterialAutoCompleteTextView
+    private lateinit var layoutProfileDropdown: TextInputLayout
+    private lateinit var dividerBeforeProfileDropdown: View
 
     // Setup banner
     private lateinit var cardSetup: MaterialCardView
     private lateinit var tvSetupTitle: TextView
     private lateinit var tvSetupSubtitle: TextView
-    private lateinit var tvSetupBadge: TextView
     private lateinit var tvSetupDesc: TextView
     private lateinit var btnFinishSetup: MaterialButton
 
@@ -196,7 +233,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tileProfiles: MaterialCardView
     private lateinit var tileWriteNfc: MaterialCardView
     private lateinit var tileToggleOptions: MaterialCardView
-    private lateinit var tilePermissions: MaterialCardView
     private lateinit var tileNfcWrite: MaterialCardView
     private lateinit var tileBlockedNotifications: MaterialCardView
     private lateinit var tileQr: MaterialCardView
@@ -204,40 +240,37 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rowToolsShortcuts: LinearLayout
     private lateinit var rowScanShortcuts: LinearLayout
 
+    private lateinit var cardQuickActions: View
     private lateinit var rowQuickActionsHeader: View
+    private lateinit var dividerQuickActions: View
     private lateinit var tvQuickActionsTitle: TextView
     private lateinit var ivQuickActionsEdit: ImageView
     private lateinit var ivQuickActionsChevron: ImageView
     private lateinit var gridQuickActions: View
     private lateinit var rowManageShortcuts: LinearLayout
     private lateinit var rowUtilityShortcuts: LinearLayout
-    private lateinit var badgePermissions: TextView
 
     // Next schedule
     private lateinit var cardNextSchedule: MaterialCardView
     private lateinit var tvNextScheduleValue: TextView
     private var nextChangedReceiver: BroadcastReceiver? = null
 
-    // Blocked right now (live)
-    private lateinit var cardBlockedNow: MaterialCardView
-    private lateinit var layoutBlockedNowEmpty: View
-    private lateinit var ivBlockedNowEmptyIcon: ImageView
-    private lateinit var tvBlockedNowEmpty: TextView
-    private lateinit var tvBlockedNowMore: TextView
-    private lateinit var rvBlockedNow: RecyclerView
-
     // Blocked list
+    private lateinit var cardBlockedApps: MaterialCardView
+    private lateinit var rowBlockedAppsHeader: View
+    private lateinit var ivBlockedAppsChevron: ImageView
+    private lateinit var layoutBlockedAppsContent: View
     private lateinit var rvBlocked: RecyclerView
     private lateinit var layoutBlockedAppsEmpty: View
+    private lateinit var blockedHeader: TextView
     private lateinit var tvEmpty: TextView
     private lateinit var btnPickApps: MaterialButton
 
     private val blockedAdapter = BlockedAppsAdapter(
         onAppClick = { app -> showBlockedAppQuickActions(app) },
         onEditClick = { app -> showBlockedAppQuickActions(app) },
-        canEdit = { ensureCanRemoveBlockedApp(showToast = false) }
+        canEdit = { ensureCanRemoveBlockedApp(showFeedback = false) }
     )
-    private val blockedNowAdapter = BlockedNowAdapter()
 
     private fun notifyBlockedChipsChanged() {
         notifyBlockedAdapterRangeChanged(PAYLOAD_BLOCKED_CHIPS)
@@ -249,7 +282,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun notifyBlockedAdapterRangeChanged(payload: Any) {
         val count = blockedAdapter.itemCount
-        if (count <= 0) return
+        if (count <= 0) {
+            return
+        }
 
         rvBlocked.post {
             val postedCount = blockedAdapter.itemCount
@@ -259,39 +294,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // Cache the resolved blocked apps for the current profile so we can build the
-    // "Blocked right now" section without hitting the PackageManager every second.
-    private var cachedBlockedApps: List<AppDisplay> = emptyList()
     private var blockedListRefreshSeq: Int = 0
     private var blockedListRefreshJob: Job? = null
 
     // For micro-animations: avoid animating every 1s refresh
     private var lastEnabledUi: Boolean? = null
 
-    // The blocked list rows show a "Blocked now" chip. 
-    // That chip depends on runtime state (enabled/emergency). 
+    // The blocked list rows show a "Blocked now" chip.
+    // That chip depends on runtime state (enabled/emergency).
     // Keep a small key so we can refresh row bindings when these states change without re-binding every 1s tick.
     private var lastBlockedChipKey: String? = null
     private var lastBlockedEditEnabled: Boolean? = null
 
     // Live updates: refresh "Blocked now" chips as soon as limits are reached while the app is open.
     private var livePrefsListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
-
-    private fun showExperimentalFeaturesNoticeIfNeeded() {
-        val prefs = getSharedPreferences(PREFS_UI_HINTS, MODE_PRIVATE)
-        if (prefs.getBoolean(KEY_EXPERIMENTAL_NOTICE_215, false)) return
-
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.experimental_notice_title)
-            .setMessage(R.string.experimental_notice_body)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                prefs.edit { putBoolean(KEY_EXPERIMENTAL_NOTICE_215, true) }
-            }
-            .setOnCancelListener {
-                prefs.edit { putBoolean(KEY_EXPERIMENTAL_NOTICE_215, true) }
-            }
-            .showAccented()
-    }
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LocaleHelper.wrapContext(newBase))
@@ -312,24 +328,16 @@ class MainActivity : AppCompatActivity() {
         val sp = getSharedPreferences("switchly_prefs", MODE_PRIVATE)
 
         val onboardingVersion = sp.getIntCompat("onboarding_version", 0)
-        val onboardingDone = sp.getBoolean("onboarding_done", false)
-        val hasExistingState = sp.all.isNotEmpty()
 
-        val shouldRunOnboarding = onboardingVersion <= 0 && !onboardingDone && !hasExistingState
-        if (shouldRunOnboarding) {
+        // Versioned onboarding follows the build version, so refreshed setup flows can run once after updates.
+        val shouldRunOnboarding = onboardingVersion < OnboardingActivity.ONBOARDING_VERSION
+        val skipOnboardingGateOnce = intent.getBooleanExtra(EXTRA_SKIP_ONBOARDING_GATE_ONCE, false)
+        if (shouldRunOnboarding && !skipOnboardingGateOnce) {
             startActivity(Intent(this, OnboardingActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
             })
             finish()
             return
-        }
-
-        // Existing installs should not be forced through onboarding again on app updates.
-        if (onboardingVersion in 1 until OnboardingActivity.ONBOARDING_VERSION) {
-            sp.edit {
-                putInt("onboarding_version", OnboardingActivity.ONBOARDING_VERSION)
-                putBoolean("onboarding_done", true)
-            }
         }
 
         val toolbar = findViewById<MaterialToolbar>(R.id.toolbar)
@@ -348,15 +356,12 @@ class MainActivity : AppCompatActivity() {
         EdgeToEdgeUtils.applyBottomNavGestureInset(bottomNav)
 
         // Keep status/navigation bars neutral (no accent bleed into system bar)
-        SystemBarColorCompat.setStatusBarColor(window, ContextCompat.getColor(this, android.R.color.black))
-        SystemBarColorCompat.setNavigationBarColor(window, ContextCompat.getColor(this, android.R.color.black))
         WindowInsetsControllerCompat(window, window.decorView).apply {
             isAppearanceLightStatusBars = false
             isAppearanceLightNavigationBars = false
         }
 
         setSupportActionBar(toolbar)
-        showExperimentalFeaturesNoticeIfNeeded()
         toolbar.setBackgroundColor(AccentColor.getToolbarColor(this))
 
         // Force white toolbar action/overflow icons (some devices/theme combos render them black in light mode)
@@ -367,22 +372,36 @@ class MainActivity : AppCompatActivity() {
         }
 
         // UI refs
+
+        layoutHomeRoot = findViewById(R.id.layoutHomeRoot)
+        layoutStatusContent = findViewById(R.id.layoutStatusContent)
+        layoutProtectionStatus = findViewById(R.id.layoutProtectionStatus)
+        cardStatus = findViewById(R.id.cardStatus)
+        spaceBeforeStatusCard = findViewById(R.id.spaceBeforeStatusCard)
         ivStatusIcon = findViewById(R.id.ivStatusIcon)
         tvSwitchMode = findViewById(R.id.tvSwitchMode)
+        tvActiveDuration = findViewById(R.id.tvActiveDuration)
+        tvControlModeHint = findViewById(R.id.tvControlModeHint)
+        styleActiveDurationPill()
+        tvActiveDuration.isClickable = true
+        tvActiveDuration.isFocusable = true
+        tvActiveDuration.setOnClickListener {
+            startActivity(ActiveTimeActivity.intent(this))
+        }
         tvActiveProfile = findViewById(R.id.tvActiveProfile)
         rowActiveProfile = findViewById(R.id.rowActiveProfile)
         tvNfcLockedHint = findViewById(R.id.tvNfcLockedHint)
         btnToggle = findViewById(R.id.btnToggle)
-        chipTemp = findViewById(R.id.chipTemp)
+        btnSimplePickApps = findViewById(R.id.btnSimplePickApps)
         tvTempHint = findViewById(R.id.tvTempHint)
         tvEmergencyHint = findViewById(R.id.tvEmergencyHint)
 
         profileDropdown = findViewById(R.id.profileDropdown)
-
+        layoutProfileDropdown = findViewById(R.id.layoutProfileDropdown)
+        dividerBeforeProfileDropdown = findViewById(R.id.dividerBeforeProfileDropdown)
         cardSetup = findViewById(R.id.cardSetup)
         tvSetupTitle = findViewById(R.id.tvSetupTitle)
         tvSetupSubtitle = findViewById(R.id.tvSetupSubtitle)
-        tvSetupBadge = findViewById(R.id.tvSetupBadge)
         tvSetupDesc = findViewById(R.id.tvSetupDesc)
         btnFinishSetup = findViewById(R.id.btnFinishSetup)
 
@@ -390,7 +409,6 @@ class MainActivity : AppCompatActivity() {
         tileProfiles = findViewById(R.id.tileProfiles)
         tileWriteNfc = findViewById(R.id.tileWriteNfc)
         tileToggleOptions = findViewById(R.id.tileToggleOptions)
-        tilePermissions = findViewById(R.id.tilePermissions)
         tileNfcWrite = findViewById(R.id.tileNfcWrite)
         tileBlockedNotifications = findViewById(R.id.tileBlockedNotifications)
         tileQr = findViewById(R.id.tileQr)
@@ -398,7 +416,9 @@ class MainActivity : AppCompatActivity() {
         rowToolsShortcuts = findViewById(R.id.rowToolsShortcuts)
         rowScanShortcuts = findViewById(R.id.rowScanShortcuts)
 
+        cardQuickActions = findViewById(R.id.cardQuickActions)
         rowQuickActionsHeader = findViewById(R.id.rowQuickActionsHeader)
+        dividerQuickActions = findViewById(R.id.dividerQuickActions)
         tvQuickActionsTitle = findViewById(R.id.tvQuickActionsTitle)
         ivQuickActionsEdit = findViewById(R.id.ivQuickActionsEdit)
         ivQuickActionsChevron = findViewById(R.id.ivQuickActionsChevron)
@@ -406,20 +426,16 @@ class MainActivity : AppCompatActivity() {
         rowManageShortcuts = findViewById(R.id.rowManageShortcuts)
         rowUtilityShortcuts = findViewById(R.id.rowUtilityShortcuts)
 
-        badgePermissions = findViewById(R.id.badgePermissions)
-
         cardNextSchedule = findViewById(R.id.cardNextSchedule)
         tvNextScheduleValue = findViewById(R.id.tvNextScheduleValue)
 
-        cardBlockedNow = findViewById(R.id.cardBlockedNow)
-        layoutBlockedNowEmpty = findViewById(R.id.layoutBlockedNowEmpty)
-        ivBlockedNowEmptyIcon = findViewById(R.id.ivBlockedNowEmptyIcon)
-        tvBlockedNowEmpty = findViewById(R.id.tvBlockedNowEmpty)
-        tvBlockedNowMore = findViewById(R.id.tvBlockedNowMore)
-        rvBlockedNow = findViewById(R.id.rvBlockedNow)
-
+        cardBlockedApps = findViewById(R.id.cardBlockedApps)
+        rowBlockedAppsHeader = findViewById(R.id.rowBlockedAppsHeader)
+        ivBlockedAppsChevron = findViewById(R.id.ivBlockedAppsChevron)
+        layoutBlockedAppsContent = findViewById(R.id.layoutBlockedAppsContent)
         rvBlocked = findViewById(R.id.rvBlocked)
         layoutBlockedAppsEmpty = findViewById(R.id.layoutBlockedAppsEmpty)
+        blockedHeader = findViewById(R.id.blockedHeader)
         tvEmpty = findViewById(R.id.tvEmpty)
         btnPickApps = findViewById(R.id.btnPickApps)
 
@@ -428,8 +444,8 @@ class MainActivity : AppCompatActivity() {
 
         // Micro animations: subtle press-scale on interactive cards/buttons
         listOf(
-            tileManageApps, tileProfiles, tileWriteNfc, tileToggleOptions, tilePermissions, tileNfcWrite, tileBlockedNotifications, tileQr, tileBarcode,
-            cardNextSchedule, cardBlockedNow, rowActiveProfile, rowQuickActionsHeader
+            tileManageApps, tileProfiles, tileWriteNfc, tileToggleOptions, tileNfcWrite, tileBlockedNotifications, tileQr, tileBarcode,
+            cardNextSchedule, rowActiveProfile, rowQuickActionsHeader
         ).forEach { applyPressScale(it) }
         applyPressScale(btnToggle)
 
@@ -439,13 +455,7 @@ class MainActivity : AppCompatActivity() {
             toggleSwitchIfAllowed()
         }
 
-        // Temp badge (visible when a temp timer is active)
-        chipTemp.setOnClickListener {
-            val opened = showTempToggleSheet()
-            if (opened) {
-                markTempModeDiscovered(showSnack = false)
-            }
-        }
+        btnSimplePickApps.setOnClickListener { openAppPickerIfUnlocked() }
 
         // Optional text hint also opens temp mode
         tvTempHint.setOnClickListener {
@@ -461,7 +471,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Active profile quick-jump
-        rowActiveProfile.setOnClickListener { openProfilesIfUnlocked() }
+        rowActiveProfile.setOnClickListener { openProfiles() }
 
         // Setup CTA
         btnFinishSetup.setOnClickListener {
@@ -471,21 +481,17 @@ class MainActivity : AppCompatActivity() {
         // Quick actions
         rowQuickActionsHeader.setOnClickListener { toggleQuickActionsExpanded() }
         ivQuickActionsEdit.setOnClickListener { showQuickActionsCustomizeDialog() }
-        tileManageApps.setOnClickListener { openAppPickerIfUnlocked() }
-        tileProfiles.setOnClickListener { openProfilesIfUnlocked() }
+        tileManageApps.setOnClickListener {
+            openRulesDestination(Intent(this, AppPickerActivity::class.java))
+        }
+        tileProfiles.setOnClickListener {
+            openRulesDestination(Intent(this, ManageProfilesActivity::class.java))
+        }
         tileWriteNfc.setOnClickListener {
-            if (EditingLockGuard.isLocked(this)) {
-                EditingLockGuard.showLockedDialog(this, R.string.edit_locked_manage_websites)
-            } else {
-                startActivity(Intent(this, ManageBlockedWebsitesActivity::class.java))
-            }
+            openRulesDestination(Intent(this, ManageBlockedWebsitesActivity::class.java))
         }
         tileToggleOptions.setOnClickListener {
-            if (SwitchModeStore.isBaseEnabled(this) || EditingLockGuard.isLocked(this)) {
-                EditingLockGuard.showLockedDialog(this, R.string.edit_locked_manage_inapp)
-            } else {
-                startActivity(Intent(this, InAppBlockingActivity::class.java))
-            }
+            openRulesDestination(Intent(this, InAppRulesActivity::class.java))
         }
         tileQr.setOnClickListener { openQrScannerDirectly() }
         tileQr.setOnLongClickListener {
@@ -496,9 +502,6 @@ class MainActivity : AppCompatActivity() {
         tileBarcode.setOnLongClickListener {
             showBarcodeChoiceDialog()
             true
-        }
-        tilePermissions.setOnClickListener {
-            startActivity(ScreenTimeDashboardActivity.intent(this))
         }
         tileNfcWrite.setOnClickListener {
             if (isNfcTagWritingLocked()) {
@@ -518,20 +521,22 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(this, SchedulesActivity::class.java))
         }
 
-        // App picker
+        // Managed app list
+        rowBlockedAppsHeader.setOnClickListener { toggleManagedAppListExpanded() }
         btnPickApps.setOnClickListener { openAppPickerIfUnlocked() }
+        updateManagedAppListExpandedUi(animate = false)
 
         // Profile dropdown: selection only, no free text allowed
         profileDropdown.inputType = InputType.TYPE_NULL
         profileDropdown.keyListener = null
         profileDropdown.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus && !ensureCanSwitchProfiles(showToast = false)) {
+            if (hasFocus && !ensureCanSwitchProfiles(showFeedback = false)) {
                 profileDropdown.dismissDropDown()
                 profileDropdown.clearFocus()
             }
         }
         profileDropdown.setOnClickListener { v ->
-            if (!ensureCanSwitchProfiles(showToast = true)) {
+            if (!ensureCanSwitchProfiles(showFeedback = true)) {
                 profileDropdown.dismissDropDown()
                 profileDropdown.clearFocus()
                 return@setOnClickListener
@@ -542,14 +547,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-
-        // Blocked right now list (non-scrollable – parent scrolls)
-        rvBlockedNow.layoutManager = object : LinearLayoutManager(this) {
-            override fun canScrollVertically(): Boolean = false
-        }
-        rvBlockedNow.isNestedScrollingEnabled = false
-        rvBlockedNow.setHasFixedSize(false)
-        rvBlockedNow.adapter = blockedNowAdapter
 
         // Blocked apps list (non-scrollable – parent scrolls)
         rvBlocked.layoutManager = object : LinearLayoutManager(this) {
@@ -597,6 +594,7 @@ class MainActivity : AppCompatActivity() {
         updateQuickActionsVisibility()
         updateTempHintVisibility()
         updateEmergencyHintVisibility()
+        refreshHomeLayout()
 
         setupBottomNav(bottomNav)
     }
@@ -616,6 +614,7 @@ class MainActivity : AppCompatActivity() {
         updateQuickActionsVisibility()
         updateTempHintVisibility()
         updateEmergencyHintVisibility()
+        refreshHomeLayout()
 
         // Refresh toolbar + accents when theme changes
         findViewById<MaterialToolbar>(R.id.toolbar)
@@ -625,6 +624,7 @@ class MainActivity : AppCompatActivity() {
         // Bottom navigation state
         val bottomNav = findViewById<BottomNavigationView>(R.id.bottomNav)
         setupBottomNav(bottomNav)
+        scheduleBottomNavTour(bottomNav)
 
         // refresh menu visibility (QR toggle)
         invalidateOptionsMenu()
@@ -656,8 +656,7 @@ class MainActivity : AppCompatActivity() {
             nextChangedReceiver = if (registered) receiver else null
         }
 
-        // Listen for limit reached/open-count changes so "Blocked now" chips update immediately
-        // while the app is in the foreground.
+        // Listen for limit reached/open-count changes so "Blocked now" chips update immediately while the app is in the foreground.
         if (livePrefsListener == null) {
             val sp = getSharedPreferences("switchly_prefs", MODE_PRIVATE)
             livePrefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -667,6 +666,8 @@ class MainActivity : AppCompatActivity() {
                 val isOpenCountKey = key.startsWith("open_count_")
                 val isManagedRuleKey =
                     key.startsWith("blocked_apps_") ||
+                        key.startsWith("allowed_apps_") ||
+                        key.startsWith("profile_rule_mode__") ||
                         key.startsWith("usage_limit_min__") ||
                         key.startsWith("attempt_limit__") ||
                         key.startsWith("session_limit_min__")
@@ -679,7 +680,6 @@ class MainActivity : AppCompatActivity() {
                     isLimitReachedKey || isOpenCountKey -> {
                         // Re-bind rows so chips update; keep it lightweight.
                         notifyBlockedChipsChanged()
-                        updateBlockedNowCard()
                     }
                 }
             }
@@ -709,24 +709,20 @@ class MainActivity : AppCompatActivity() {
             when (item.itemId) {
                 R.id.nav_home -> true
 
-                R.id.nav_blocking -> {
-                    startActivity(Intent(this, BlockingHubActivity::class.java))
-                    true
+                R.id.nav_rules -> {
+                    RulesHubActivity.openWithAccessCheck(this)
                 }
 
-                R.id.nav_tools -> {
-                    startActivity(Intent(this, ToolsHubActivity::class.java))
+                R.id.nav_activity -> {
+                    ActivityTransitionCompat.switchWithoutAnimation(
+                        activity = this,
+                        intent = Intent(this, ActivityHubActivity::class.java),
+                    )
                     true
                 }
 
                 R.id.nav_settings -> {
-                    if (SwitchlyAppAccessGuard.isLocked(this)) {
-                        SwitchlyAppAccessGuard.showLockedToast(this)
-                        false
-                    } else {
-                        startActivity(Intent(this, SettingsActivity::class.java))
-                        true
-                    }
+                    SettingsActivity.openWithAccessCheck(this)
                 }
 
                 else -> false
@@ -734,10 +730,232 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private data class BottomNavTourStep(
+        val itemId: Int,
+        @param:DrawableRes val iconRes: Int,
+        @param:StringRes val titleRes: Int,
+        @param:StringRes val descriptionRes: Int,
+    )
+
+    private data class BottomNavTourHighlight(
+        val itemId: Int,
+    )
+
+    private fun scheduleBottomNavTour(bottomNav: BottomNavigationView) {
+        val prefs = getSharedPreferences(PREFS_UI_HINTS, MODE_PRIVATE)
+        val pending = prefs.getBoolean(KEY_BOTTOM_NAV_TOUR_PENDING, false)
+        val completedVersion = prefs.getIntCompat(KEY_BOTTOM_NAV_TOUR_VERSION, 0)
+        if (!pending || completedVersion >= BOTTOM_NAV_TOUR_VERSION) {
+            return
+        }
+        if (bottomNavTourScheduled || bottomNavTourShowing) {
+            return
+        }
+
+        bottomNavTourScheduled = true
+        bottomNav.postDelayed({
+            bottomNavTourScheduled = false
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                return@postDelayed
+            }
+            if (!hasWindowFocus()) {
+                scheduleBottomNavTour(bottomNav)
+                return@postDelayed
+            }
+            showBottomNavTourStep(bottomNav, 0)
+        }, 700L)
+    }
+
+    private fun showBottomNavTourStep(
+        bottomNav: BottomNavigationView,
+        index: Int,
+    ) {
+        val steps = listOf(
+            BottomNavTourStep(
+                itemId = R.id.nav_home,
+                iconRes = R.drawable.switchly_home_nav,
+                titleRes = R.string.nav_tour_home_title,
+                descriptionRes = R.string.nav_tour_home_desc,
+            ),
+            BottomNavTourStep(
+                itemId = R.id.nav_rules,
+                iconRes = R.drawable.apps_24,
+                titleRes = R.string.nav_tour_rules_title,
+                descriptionRes = R.string.nav_tour_rules_desc,
+            ),
+            BottomNavTourStep(
+                itemId = R.id.nav_activity,
+                iconRes = R.drawable.bar_chart_24,
+                titleRes = R.string.nav_tour_activity_title,
+                descriptionRes = R.string.nav_tour_activity_desc,
+            ),
+            BottomNavTourStep(
+                itemId = R.id.nav_settings,
+                iconRes = R.drawable.tune_24,
+                titleRes = R.string.nav_tour_settings_title,
+                descriptionRes = R.string.nav_tour_settings_desc,
+            ),
+        )
+        val step = steps.getOrNull(index) ?: run {
+            finishBottomNavTour()
+            return
+        }
+
+        bottomNavTourShowing = true
+        val accent = AccentColor.getAccentColorInt(this)
+        showBottomNavTourDimOverlay(bottomNav)
+
+        val anchor = bottomNav.findViewById<View>(step.itemId)
+        highlightBottomNavTourAnchor(bottomNav, anchor, accent)
+
+        val content = layoutInflater.inflate(R.layout.dialog_bottom_nav_tour, null)
+        content.findViewById<ImageView>(R.id.ivNavTourIcon).apply {
+            setImageResource(step.iconRes)
+            imageTintList = ColorStateList.valueOf(accent)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = resources.displayMetrics.density * 22f
+                setColor(ColorUtils.setAlphaComponent(accent, 0x24))
+            }
+        }
+        content.findViewById<TextView>(R.id.tvNavTourStep).apply {
+            text = getString(R.string.nav_tour_step, index + 1, steps.size)
+            setTextColor(accent)
+        }
+        content.findViewById<TextView>(R.id.tvNavTourTitle).setText(step.titleRes)
+        content.findViewById<TextView>(R.id.tvNavTourDescription).setText(step.descriptionRes)
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setView(content)
+            .setCancelable(false)
+            .setNegativeButton(R.string.nav_tour_skip) { _, _ ->
+                finishBottomNavTour()
+            }
+            .setPositiveButton(
+                if (index == steps.lastIndex) R.string.nav_tour_done else R.string.nav_tour_next
+            ) { _, _ ->
+                if (index == steps.lastIndex) {
+                    finishBottomNavTour()
+                } else {
+                    // Keep the navigation highlight alive while the current dialog closes.
+                    // The next step swaps the checked/tinted destination immediately instead of briefly restoring the whole bar between steps.
+                    bottomNavTourDialog = null
+                    bottomNav.post {
+                        showBottomNavTourStep(bottomNav, index + 1)
+                    }
+                }
+            }
+            .showAccented()
+
+        dialog.window?.apply {
+            clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setDimAmount(0f)
+        }
+        dialog.setOnDismissListener {
+            // During Next, bottomNavTourDialog is cleared before this dialog dismisses so the current highlight is intentionally preserved until the next step replaces it.
+            if (bottomNavTourDialog === dialog) {
+                bottomNavTourDialog = null
+                if (bottomNavTourShowing) {
+                    finishBottomNavTour()
+                }
+            }
+        }
+        bottomNavTourDialog = dialog
+    }
+
+    private fun highlightBottomNavTourAnchor(
+        bottomNav: BottomNavigationView,
+        anchor: View?,
+        accent: Int,
+    ) {
+        if (anchor == null) {
+            return
+        }
+
+        if (bottomNavTourOriginalIconTint == null) {
+            bottomNavTourOriginalIconTint = bottomNav.itemIconTintList
+        }
+        if (bottomNavTourOriginalTextTint == null) {
+            bottomNavTourOriginalTextTint = bottomNav.itemTextColor
+        }
+
+        val fallback = MaterialColors.getColor(
+            bottomNav,
+            com.google.android.material.R.attr.colorOnSurface
+        )
+        val inactiveIconColor = bottomNavTourOriginalIconTint?.getColorForState(
+            intArrayOf(-android.R.attr.state_checked),
+            bottomNavTourOriginalIconTint?.defaultColor ?: fallback,
+        ) ?: ColorUtils.setAlphaComponent(fallback, 0x99)
+        val inactiveTextColor = bottomNavTourOriginalTextTint?.getColorForState(
+            intArrayOf(-android.R.attr.state_checked),
+            bottomNavTourOriginalTextTint?.defaultColor ?: fallback,
+        ) ?: ColorUtils.setAlphaComponent(fallback, 0x99)
+
+        // Drive the tour through BottomNavigationView's own checked state instead of directly tinting its internal ImageView/TextViews. 
+        // The old approach was fragile:
+        // Material could re-bind the child views while dialogs changed, which briefly made every destination accented (or every destination neutral). 
+        // A checked-state tint guarantees exactly one highlighted destination at a time.
+        bottomNav.itemIconTintList = ColorStateList(
+            arrayOf(
+                intArrayOf(android.R.attr.state_checked),
+                intArrayOf(),
+            ),
+            intArrayOf(accent, inactiveIconColor),
+        )
+        bottomNav.itemTextColor = ColorStateList(
+            arrayOf(
+                intArrayOf(android.R.attr.state_checked),
+                intArrayOf(),
+            ),
+            intArrayOf(accent, inactiveTextColor),
+        )
+        bottomNav.menu.findItem(anchor.id)?.isChecked = true
+        bottomNavTourHighlight = BottomNavTourHighlight(anchor.id)
+    }
+
+    private fun restoreBottomNavTourIcons(bottomNav: BottomNavigationView) {
+        bottomNav.itemIconTintList = bottomNavTourOriginalIconTint
+        bottomNav.itemTextColor = bottomNavTourOriginalTextTint
+        bottomNav.menu.findItem(R.id.nav_home)?.isChecked = true
+        bottomNavTourHighlight = null
+        bottomNavTourOriginalIconTint = null
+        bottomNavTourOriginalTextTint = null
+    }
+
+    private fun showBottomNavTourDimOverlay(bottomNav: BottomNavigationView) {
+        val overlay = findViewById<View>(R.id.bottomNavTourDimOverlay)
+        val params = overlay.layoutParams as ViewGroup.MarginLayoutParams
+        if (params.bottomMargin != bottomNav.height) {
+            params.bottomMargin = bottomNav.height
+            overlay.layoutParams = params
+        }
+        overlay.isVisible = true
+    }
+
+    private fun finishBottomNavTour() {
+        bottomNavTourShowing = false
+        val bottomNav = findViewById<BottomNavigationView>(R.id.bottomNav)
+        restoreBottomNavTourIcons(bottomNav)
+        findViewById<View>(R.id.bottomNavTourDimOverlay).isVisible = false
+
+        val dialog = bottomNavTourDialog
+        bottomNavTourDialog = null
+        dialog?.dismiss()
+        getSharedPreferences(PREFS_UI_HINTS, MODE_PRIVATE).edit {
+            putBoolean(KEY_BOTTOM_NAV_TOUR_PENDING, false)
+            putInt(KEY_BOTTOM_NAV_TOUR_VERSION, BOTTOM_NAV_TOUR_VERSION)
+        }
+    }
+
     private fun applyAccentToButtons() {
         val accent = AccentColor.getAccentColorInt(this)
         val tint = ColorStateList.valueOf(accent)
-        val onAccent = if (ColorUtils.calculateLuminance(accent) > 0.52) Color.BLACK else Color.WHITE
+        val onAccent = if (ColorUtils.calculateLuminance(accent) > 0.52) {
+            Color.BLACK
+        } else {
+            Color.WHITE
+        }
 
         btnToggle.backgroundTintList = tint
         btnToggle.setTextColor(onAccent)
@@ -745,12 +963,6 @@ class MainActivity : AppCompatActivity() {
         btnFinishSetup.setTextColor(onAccent)
         // Make the icon match the button text (otherwise it may stay default/black).
         btnFinishSetup.iconTint = ColorStateList.valueOf(onAccent)
-
-        // Active temporary-mode chip should follow accent (was still green in custom mode).
-        chipTemp.setTextColor(accent)
-        chipTemp.chipBackgroundColor = ColorStateList.valueOf(ColorUtils.setAlphaComponent(accent, 0x20))
-        chipTemp.chipStrokeColor = ColorStateList.valueOf(ColorUtils.setAlphaComponent(accent, 0x66))
-        chipTemp.chipStrokeWidth = resources.displayMetrics.density
 
         // Inline info/hint rows should look like normal text (not accent-colored).
         // Tint their icons to the text color for consistency.
@@ -794,18 +1006,38 @@ class MainActivity : AppCompatActivity() {
 
     // Subtle fade helpers (used for cards and empty states)
     private fun View.showFade(duration: Long = 160) {
-        if (isVisible) return
+        if (isVisible) {
+            return
+        }
         alpha = 0f
         isVisible = true
         animate().alpha(1f).setDuration(duration).start()
     }
 
     private fun View.hideFade(duration: Long = 140) {
-        if (!isVisible) return
+        if (!isVisible) {
+            return
+        }
         animate().alpha(0f).setDuration(duration).withEndAction {
             isVisible = false
             alpha = 1f
         }.start()
+    }
+
+    private fun View.hideNow() {
+        animate().cancel()
+        alpha = 1f
+        isVisible = false
+    }
+
+    private fun View.hideHomeLayoutView(mode: String = homeLayoutMode()) {
+        // Custom Home can reorder views in the same refresh pass.
+        // Reordering a fading view can cancel the animation end action and leave an empty row/card behind, so hidden Custom Home blocks are removed immediately instead of fading out.
+        if (mode == ToggleOptionsActivity.HOME_MODE_CUSTOM) {
+            hideNow()
+        } else {
+            hideFade()
+        }
     }
 
     private fun isNfcLocked(): Boolean {
@@ -815,63 +1047,57 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun isAppPickingLockedWhileEnabled(): Boolean {
-        return SwitchModeStore.isEnabled(this) &&
-            !AutomationModeStore.isAppPickerAllowedWhileEnabled(this)
+        if (!EditingLockGuard.isLocked(this)) return false
+        return !AutomationModeStore.isMixedAllowAppPicking(this)
     }
 
     private fun isProfileSwitchLockedWhileEnabled(): Boolean {
         val enabled = SwitchModeStore.isEnabled(this)
+        val temporaryOverrideActive = SwitchModeStore.hasActiveTemporaryOverride(this)
         val emergencyActive = EmergencyBypassStore.isActive(this)
         val emergencyPaused = EmergencyBypassStore.isPaused(this)
-        if (!enabled && !emergencyActive) return false
+        if (!enabled && !temporaryOverrideActive && !emergencyActive) {
+            return false
+        }
+
+        if (temporaryOverrideActive) {
+            return true
+        }
+
+        if (emergencyActive) {
+            return false
+        }
 
         val requireNfc = SwitchModeStore.isNfcRequiredForDisable(this)
-        if (requireNfc || emergencyActive || (enabled && emergencyPaused)) return true
+        if (requireNfc || (enabled && emergencyPaused)) {
+            return true
+        }
 
         return !AutomationModeStore.isProfileSwitchingAllowedWhileEnabled(this)
     }
 
-    private fun ensureCanOpenAppPicker(showToast: Boolean = true): Boolean {
-        if (isNfcLocked()) {
-            if (showToast) {
-                Toast.makeText(this, getString(R.string.toast_cannot_change_profile_while_locked), Toast.LENGTH_SHORT).show()
-            }
-            return false
-        }
-        if (isAppPickingLockedWhileEnabled()) {
-            if (showToast) {
-                Toast.makeText(this, getString(R.string.toast_disable_switchly_to_edit_blocked_apps), Toast.LENGTH_SHORT).show()
-            }
-            return false
-        }
-        return true
-    }
-
-    private fun ensureCanRemoveBlockedApp(showToast: Boolean = true): Boolean {
-        if (isNfcLocked()) {
-            if (showToast) {
-                Toast.makeText(this, getString(R.string.toast_cannot_change_profile_while_locked), Toast.LENGTH_SHORT).show()
-            }
-            return false
-        }
-        if (SwitchModeStore.isEnabled(this)) {
-            if (showToast) {
-                Toast.makeText(this, R.string.toast_disable_switchly_to_edit_app_limits, Toast.LENGTH_SHORT).show()
+    private fun ensureCanRemoveBlockedApp(showFeedback: Boolean = true): Boolean {
+        if (isNfcLocked() || EditingLockGuard.isLocked(this)) {
+            if (showFeedback) {
+                EditingLockGuard.showLockedDialog(
+                    this,
+                    R.string.toast_disable_switchly_to_edit_app_limits,
+                )
             }
             return false
         }
         return true
     }
 
-    private fun ensureCanSwitchProfiles(showToast: Boolean = true): Boolean {
+    private fun ensureCanSwitchProfiles(showFeedback: Boolean = true): Boolean {
         if (isNfcLocked()) {
-            if (showToast) {
+            if (showFeedback) {
                 EditingLockGuard.showLockedDialog(this, R.string.toast_cannot_change_profile_while_locked)
             }
             return false
         }
         if (isProfileSwitchLockedWhileEnabled()) {
-            if (showToast) {
+            if (showFeedback) {
                 EditingLockGuard.showLockedDialog(this, R.string.toast_disable_switchly_to_switch_profiles)
             }
             return false
@@ -911,14 +1137,35 @@ class MainActivity : AppCompatActivity() {
             ).show()
             return
         }
-        SwitchModeStore.setEnabled(this, !enabled)
+        val nextEnabled = !enabled
+        if (SwitchModeStore.setEnabled(this, nextEnabled, allowNfcBypass = false)) {
+            AppLogStore.append(
+                this,
+                "Profiles",
+                "Manual toggle action=${if (nextEnabled) "enable" else "disable"} profile=${ProfileStore.getCurrent(this)}"
+            )
+        }
         updateSwitchState()
     }
 
     private enum class TempSheetMode { DISABLE, ENABLE }
+    private data class PauseUntilOption(
+        val label: String,
+        val runAction: () -> Unit
+    )
 
     private fun showTempToggleSheet(): Boolean {
-        if (!AutomationModeStore.isButtonAllowed(this)) {
+        val enabledNow = SwitchModeStore.isEnabled(this)
+        val tempDisableRemaining = SwitchModeStore.getTemporaryRemainingMillis(this)
+        val tempEnableRemaining = SwitchModeStore.getTemporaryEnableRemainingMillis(this)
+        val canUseTemporaryAction = when {
+            tempDisableRemaining > 0L -> true // Cancelling a pause only restores protection.
+            tempEnableRemaining > 0L -> AutomationModeStore.canButtonEnable(this)
+            enabledNow -> AutomationModeStore.isButtonAllowed(this)
+            else -> AutomationModeStore.canButtonEnable(this)
+        }
+
+        if (!canUseTemporaryAction) {
             Toast.makeText(
                 this,
                 getString(R.string.mode_blocked_button_action),
@@ -926,10 +1173,6 @@ class MainActivity : AppCompatActivity() {
             ).show()
             return false
         }
-
-        val enabledNow = SwitchModeStore.isEnabled(this)
-        val tempDisableRemaining = SwitchModeStore.getTemporaryRemainingMillis(this)
-        val tempEnableRemaining = SwitchModeStore.getTemporaryEnableRemainingMillis(this)
 
         val mode = when {
             tempDisableRemaining > 0L -> TempSheetMode.DISABLE
@@ -971,17 +1214,28 @@ class MainActivity : AppCompatActivity() {
             }
         } else {
             tvTitle.text = getString(R.string.nfc_action_temp_enable)
-            tvSubtitle.text = getString(R.string.dashboard_temp_sheet_sub_enable)
+            val currentProfile = ProfileStore.getCurrent(this).orEmpty().trim()
+            tvSubtitle.text = if (currentProfile.isBlank()) {
+                getString(R.string.dashboard_temp_sheet_sub_enable)
+            } else {
+                getString(R.string.dashboard_temp_sheet_sub_enable_profile, currentProfile)
+            }
         }
+
+        val hasActive = (tempDisableRemaining > 0L) || (tempEnableRemaining > 0L)
+        val lockActiveTimerChanges = hasActive &&
+            PreferenceManager.getDefaultSharedPreferences(this)
+                .getBoolean(ToggleOptionsActivity.KEY_LOCK_ACTIVE_TEMPORARY_TIMER, true)
 
         tvNote.text = if (lockedByNfc) {
             getString(R.string.dashboard_temp_hint_locked_nfc)
+        } else if (lockActiveTimerChanges) {
+            getString(R.string.dashboard_temp_active_changes_locked)
         } else {
             getString(R.string.nfc_temp_hint_timer_behavior)
         }
 
         // Show remaining time if a timer is already running
-        val hasActive = (tempDisableRemaining > 0L) || (tempEnableRemaining > 0L)
         if (hasActive) {
             val handler = Handler(Looper.getMainLooper())
             val tick = object : Runnable {
@@ -1032,7 +1286,7 @@ class MainActivity : AppCompatActivity() {
             llOptions.addView(b)
         }
 
-        if (!lockedByNfc) {
+        if (!lockedByNfc && !lockActiveTimerChanges) {
             // Presets
             val presets = listOf(5, 15, 30, 60)
             for (m in presets) {
@@ -1047,6 +1301,10 @@ class MainActivity : AppCompatActivity() {
                     sheet.dismiss()
                     updateSwitchState()
                 }
+            }
+
+            if (mode == TempSheetMode.DISABLE) {
+                addPauseUntilMenuOption(sheet, ::addOption)
             }
 
             // Custom
@@ -1065,7 +1323,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Cancel active timer
-        if (hasActive && !(lockedByNfc && tempDisableRemaining > 0L)) {
+        val canCancelActiveTimer = tempDisableRemaining > 0L || !lockActiveTimerChanges
+        if (hasActive && canCancelActiveTimer && !(lockedByNfc && tempDisableRemaining > 0L)) {
             addOption(getString(R.string.dashboard_temp_sheet_cancel_timer)) {
                 if (tempDisableRemaining > 0L) {
                     SwitchModeStore.cancelTemporaryDisable(this)
@@ -1082,8 +1341,76 @@ class MainActivity : AppCompatActivity() {
         return true
     }
 
+    private fun addPauseUntilMenuOption(
+        sheet: BottomSheetDialog,
+        addOption: (String, () -> Unit) -> Unit
+    ) {
+        val options = buildPauseUntilOptions(sheet)
+        if (options.size == 1) {
+            val option = options.first()
+            addOption(option.label) { option.runAction() }
+        } else if (options.size > 1) {
+            addOption(getString(R.string.dashboard_pause_until_title)) {
+                showPauseUntilDialog(sheet)
+            }
+        }
+    }
+
+    private fun buildPauseUntilOptions(sheet: BottomSheetDialog): List<PauseUntilOption> {
+        val now = System.currentTimeMillis()
+        fun pauseFor(ms: Long, log: String) {
+            val clamped = ms.coerceIn(60_000L, 24L * 60L * 60L * 1000L)
+            SwitchModeStore.setTemporarilyDisabled(this, clamped)
+            AppLogStore.append(this, "Profiles", "Temp disable quick pause reason=$log duration=${clamped}ms")
+            sheet.dismiss()
+            updateSwitchState()
+        }
+
+        val options = mutableListOf<PauseUntilOption>()
+        val nextBoundary = runCatching { SchedulePlanner.getNextBoundaryMillis(this) }.getOrDefault(0L)
+        if (nextBoundary > now + 60_000L) {
+            options += PauseUntilOption(getString(R.string.dashboard_pause_until_next_schedule)) {
+                pauseFor(nextBoundary - now, "next_schedule")
+            }
+        }
+
+        val activeRangeId = runCatching { ScheduleRuntimeStore.getActiveRangeScheduleId(this) }.getOrDefault(-1)
+        val activeSchedule = runCatching { ScheduleStore.getAll(this).firstOrNull { it.id == activeRangeId } }.getOrNull()
+        if (activeSchedule?.isLocationSchedule() == true) {
+            options += PauseUntilOption(getString(R.string.dashboard_pause_until_leave_location)) {
+                PauseUntilStore.markUntilLocationExit(this, activeSchedule.id)
+                ScheduleRuntimeStore.setManualSchedulePauseActive(this, true, activeSchedule.id)
+                pauseFor(24L * 60L * 60L * 1000L, "location_exit scheduleId=${activeSchedule.id}")
+            }
+        }
+
+        val tomorrow = Calendar.getInstance().apply {
+            add(Calendar.DAY_OF_YEAR, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        options += PauseUntilOption(getString(R.string.dashboard_pause_until_tomorrow)) {
+            pauseFor(tomorrow - now, "tomorrow")
+        }
+        return options
+    }
+
+    private fun showPauseUntilDialog(sheet: BottomSheetDialog) {
+        val options = buildPauseUntilOptions(sheet)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.dashboard_pause_until_title)
+            .setItems(options.map { it.label }.toTypedArray()) { dialog, which ->
+                options.getOrNull(which)?.runAction?.invoke()
+                dialog.dismiss()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .showAccented()
+    }
+
     private fun showCustomTempMinutesInput(onPicked: (Int) -> Unit) {
-        val input = android.widget.EditText(this).apply {
+        val input = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
             hint = getString(R.string.minutes_hint)
         }
@@ -1107,7 +1434,7 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.ok) { _, _ ->
                 val m = input.text?.toString()?.trim()?.toIntOrNull()
-                if (m == null || m < 1 || m > 120) {
+                if (m == null || m < 1 || m > 1440) {
                     Toast.makeText(this, R.string.nfc_time_custom_invalid, Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
@@ -1116,19 +1443,35 @@ class MainActivity : AppCompatActivity() {
             .showAccented()
     }
 
+    private fun openRulesDestination(intent: Intent) {
+        if (!EditingLockGuard.isLocked(this)) {
+            startActivity(intent)
+            return
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle(R.string.switchly_rules_locked_title)
+            .setMessage(R.string.rules_restricted_open_message)
+            .setPositiveButton(R.string.rules_open_restricted) { _, _ ->
+                startActivity(intent)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .showAccented()
+    }
+
     private fun openAppPickerIfUnlocked() {
-        if (!ensureCanOpenAppPicker(showToast = true)) return
+        if (isAppPickingLockedWhileEnabled()) {
+            EditingLockGuard.showLockedDialog(this, R.string.toast_disable_switchly_to_edit_blocked_apps)
+            return
+        }
+        // AppPickerActivity enforces one-way strictness while protection is active.
         startActivity(Intent(this, AppPickerActivity::class.java))
     }
 
-    private fun openProfilesIfUnlocked() {
-        if (!ensureCanSwitchProfiles(showToast = true)) return
+    private fun openProfiles() {
+        // Viewing and non-destructive profile management are safe.
+        // ManageProfilesActivity keeps Set active/Delete locked while protection is active and permits create/duplicate/rename plus strictness-only app edits.
         startActivity(Intent(this, ManageProfilesActivity::class.java))
-    }
-
-    private fun openAddProfileIfUnlocked() {
-        if (!ensureCanSwitchProfiles(showToast = true)) return
-        showAddProfileDialog()
     }
 
     private fun hasPostNotificationsPermission(): Boolean {
@@ -1142,9 +1485,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * Formats remaining milliseconds as a compact time (m:ss or h:mm:ss).
-     */
+    private fun styleActiveDurationPill() {
+        val accent = AccentColor.getAccentColorInt(this)
+        val bg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = homeDp(999f).toFloat()
+            setColor(ColorUtils.setAlphaComponent(accent, 0x20))
+            setStroke(homeDp(1f), ColorUtils.setAlphaComponent(accent, 0x55))
+        }
+        tvActiveDuration.background = bg
+        tvActiveDuration.setTextColor(accent)
+        tvActiveDuration.setPadding(homeDp(10f), homeDp(4f), homeDp(10f), homeDp(4f))
+    }
+
+    private fun homeDp(value: Float): Int =
+        (value * resources.displayMetrics.density + 0.5f).toInt()
+
+    // Formats remaining milliseconds as a compact time (m:ss or h:mm:ss).
     private fun formatRemainingShort(ms: Long): String {
         val totalSec = (ms/1000L).coerceAtLeast(0L)
         val h = totalSec/3600L
@@ -1157,13 +1514,38 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun formatActiveDuration(ms: Long): String {
+        val totalMinutes = (ms / 60_000L).coerceAtLeast(0L)
+        if (totalMinutes <= 0L) {
+            return getString(R.string.dashboard_active_duration_less_than_minute)
+        }
+
+        val days = totalMinutes / (24L * 60L)
+        val hours = (totalMinutes % (24L * 60L)) / 60L
+        val minutes = totalMinutes % 60L
+
+        return when {
+            days > 0L && hours > 0L -> String.format(Locale.getDefault(), "%dd %dh", days, hours)
+            days > 0L -> String.format(Locale.getDefault(), "%dd", days)
+            hours > 0L && minutes > 0L -> String.format(Locale.getDefault(), "%dh %dm", hours, minutes)
+            hours > 0L -> String.format(Locale.getDefault(), "%dh", hours)
+            else -> String.format(Locale.getDefault(), "%dm", minutes)
+        }
+    }
+
     private fun updateSetupCard() {
         val missing = mutableListOf<String>()
 
         // required for blocking
         val accessibilityOk = BlockingRuntime.isAccessibilityActive(this)
         if (!accessibilityOk) {
-            missing.add(getString(R.string.permissions_accessibility_title))
+            val accessibilityEnabledInSettings = BlockingRuntime.isAccessibilityEnabledInSettings(this)
+            missing.add(
+                getString(
+                    if (accessibilityEnabledInSettings) R.string.dashboard_accessibility_not_connected
+                    else R.string.permissions_accessibility_title
+                )
+            )
         }
 
         // allow notifications (optional, but recommended for tips + status)
@@ -1200,11 +1582,7 @@ class MainActivity : AppCompatActivity() {
                 missing.size
             )
             tvSetupTitle.text = missingText
-            tvSetupTitle.setTextColor(
-                MaterialColors.getColor(tvSetupTitle, androidx.appcompat.R.attr.colorPrimary)
-            )
-            tvSetupBadge.text = missingText
-            tvSetupBadge.isVisible = false
+            tvSetupTitle.setTextColor(AccentColor.getAccentColorInt(this))
             tvSetupSubtitle.text = resources.getQuantityString(
                 R.plurals.dashboard_setup_subtitle_missing,
                 missing.size
@@ -1213,20 +1591,284 @@ class MainActivity : AppCompatActivity() {
             tvSetupDesc.text = bulletList
         }
 
-        updateQuickActionBadges(missing.size)
     }
 
-    private fun updateQuickActionBadges(missingSetupCount: Int) {
-        // Quick-action permission badge was removed when the tile became a Usage shortcut.
-        if (badgePermissions.isVisible) {
-            badgePermissions.isVisible = false
-            badgePermissions.alpha = 1f
+    private fun homeLayoutMode(): String = HomeModeDialogHelper.currentHomeLayoutMode(this)
+
+    private fun customHomeEnabled(key: String, defaultValue: Boolean): Boolean {
+        return PreferenceManager.getDefaultSharedPreferences(this).getBoolean(key, defaultValue)
+    }
+
+    private fun shouldShowHomeProtectionControl(): Boolean = when (homeLayoutMode()) {
+        ToggleOptionsActivity.HOME_MODE_CUSTOM -> customHomeEnabled(ToggleOptionsActivity.KEY_HOME_CUSTOM_PROTECTION_CONTROL, true)
+        else -> true
+    }
+
+    private fun shouldShowHomeActiveTimer(): Boolean = when (homeLayoutMode()) {
+        ToggleOptionsActivity.HOME_MODE_CUSTOM -> shouldShowHomeProtectionControl() &&
+            customHomeEnabled(ToggleOptionsActivity.KEY_HOME_CUSTOM_ACTIVE_TIMER, true)
+        else -> true
+    }
+
+    private fun shouldShowHomeMainButton(): Boolean = when (homeLayoutMode()) {
+        ToggleOptionsActivity.HOME_MODE_CUSTOM -> shouldShowHomeProtectionControl() &&
+            customHomeEnabled(ToggleOptionsActivity.KEY_HOME_CUSTOM_MAIN_BUTTON, true)
+        else -> true
+    }
+
+    private fun shouldShowHomeActiveProfile(): Boolean = when (homeLayoutMode()) {
+        ToggleOptionsActivity.HOME_MODE_CUSTOM -> shouldShowHomeProtectionControl() &&
+            customHomeEnabled(ToggleOptionsActivity.KEY_HOME_CUSTOM_ACTIVE_PROFILE, true)
+        else -> true
+    }
+
+    private fun shouldShowHomeControlMode(): Boolean = when (homeLayoutMode()) {
+        ToggleOptionsActivity.HOME_MODE_DEFAULT -> false
+        ToggleOptionsActivity.HOME_MODE_CUSTOM -> shouldShowHomeProtectionControl() &&
+            customHomeEnabled(ToggleOptionsActivity.KEY_HOME_CUSTOM_CONTROL_MODE, false)
+        else -> true
+    }
+
+    private fun shouldShowHomePickApps(): Boolean = when (homeLayoutMode()) {
+        ToggleOptionsActivity.HOME_MODE_SIMPLE -> true
+        else -> false
+    }
+
+    private fun shouldShowHomeProfileDropdown(): Boolean = when (homeLayoutMode()) {
+        ToggleOptionsActivity.HOME_MODE_ADVANCED -> true
+        ToggleOptionsActivity.HOME_MODE_CUSTOM -> shouldShowHomeProtectionControl() &&
+            customHomeEnabled(ToggleOptionsActivity.KEY_HOME_CUSTOM_PROFILE_DROPDOWN, false)
+        else -> false
+    }
+
+    private fun shouldShowHomeQuickActions(): Boolean = when (homeLayoutMode()) {
+        ToggleOptionsActivity.HOME_MODE_ADVANCED -> true
+        ToggleOptionsActivity.HOME_MODE_CUSTOM -> customHomeEnabled(ToggleOptionsActivity.KEY_HOME_CUSTOM_QUICK_ACTIONS, false)
+        else -> false
+    }
+
+    private fun shouldShowHomeNextSchedule(): Boolean = when (homeLayoutMode()) {
+        ToggleOptionsActivity.HOME_MODE_ADVANCED -> true
+        ToggleOptionsActivity.HOME_MODE_CUSTOM -> customHomeEnabled(ToggleOptionsActivity.KEY_HOME_CUSTOM_NEXT_SCHEDULE, false)
+        else -> false
+    }
+
+    private fun shouldShowHomeBlockedApps(): Boolean = when (homeLayoutMode()) {
+        ToggleOptionsActivity.HOME_MODE_DEFAULT -> true
+        ToggleOptionsActivity.HOME_MODE_ADVANCED -> true
+        ToggleOptionsActivity.HOME_MODE_CUSTOM -> customHomeEnabled(ToggleOptionsActivity.KEY_HOME_CUSTOM_BLOCKED_APPS, true)
+        else -> false
+    }
+
+    private fun shouldShowHomeTemporaryShortcut(): Boolean = when (homeLayoutMode()) {
+        ToggleOptionsActivity.HOME_MODE_DEFAULT, ToggleOptionsActivity.HOME_MODE_ADVANCED -> true
+        ToggleOptionsActivity.HOME_MODE_CUSTOM -> shouldShowHomeProtectionControl() &&
+            customHomeEnabled(ToggleOptionsActivity.KEY_HOME_CUSTOM_TEMPORARY, true)
+        else -> false
+    }
+
+    private fun shouldShowHomeEmergencyShortcut(): Boolean = when (homeLayoutMode()) {
+        ToggleOptionsActivity.HOME_MODE_ADVANCED -> true
+        ToggleOptionsActivity.HOME_MODE_CUSTOM -> shouldShowHomeProtectionControl() &&
+            customHomeEnabled(ToggleOptionsActivity.KEY_HOME_CUSTOM_EMERGENCY, true)
+        else -> true
+    }
+
+    private fun refreshHomeLayout() {
+        val mode = homeLayoutMode()
+        val showProtectionControl = shouldShowHomeProtectionControl()
+        if (showProtectionControl) {
+            spaceBeforeStatusCard.showFade()
+            cardStatus.showFade()
+        } else {
+            spaceBeforeStatusCard.hideHomeLayoutView(mode)
+            cardStatus.hideHomeLayoutView(mode)
+        }
+
+        updateTempHintVisibility()
+        updateEmergencyHintVisibility()
+
+        btnToggle.isVisible = shouldShowHomeMainButton()
+        rowActiveProfile.isVisible = shouldShowHomeActiveProfile()
+        tvControlModeHint.isVisible = shouldShowHomeControlMode()
+        btnSimplePickApps.isVisible = shouldShowHomePickApps()
+
+        if (shouldShowHomeProfileDropdown()) {
+            if (::dividerBeforeProfileDropdown.isInitialized) dividerBeforeProfileDropdown.showFade()
+            if (::layoutProfileDropdown.isInitialized) layoutProfileDropdown.showFade()
+        } else {
+            if (::dividerBeforeProfileDropdown.isInitialized) dividerBeforeProfileDropdown.hideFade()
+            if (::layoutProfileDropdown.isInitialized) layoutProfileDropdown.hideFade()
+        }
+
+        if (shouldShowHomeQuickActions()) {
+            updateQuickActionsVisibility()
+        } else {
+            cardQuickActions.hideHomeLayoutView(mode)
+        }
+
+        if (shouldShowHomeNextSchedule()) updateNextScheduleCard() else cardNextSchedule.hideHomeLayoutView(mode)
+        if (!shouldShowHomeBlockedApps()) {
+            cardBlockedApps.hideHomeLayoutView(mode)
+            layoutBlockedAppsEmpty.hideHomeLayoutView(mode)
+            rvBlocked.hideHomeLayoutView(mode)
+        } else {
+            refreshBlockedList()
+        }
+
+        if (mode == ToggleOptionsActivity.HOME_MODE_CUSTOM) {
+            applyProtectionChildOrder(HomeModeDialogHelper.customProtectionChildOrderKeys(this))
+            applyCustomHomeOrderIfNeeded()
+        } else {
+            applyProtectionChildOrder(HomeModeDialogHelper.defaultProtectionChildOrderKeys())
+            applyDefaultAndAdvancedHomeOrderIfNeeded()
+        }
+    }
+
+    private fun applyProtectionChildOrder(orderedKeys: List<String>) {
+        if (!::layoutStatusContent.isInitialized || !::layoutProtectionStatus.isInitialized) return
+
+        val groups = linkedMapOf(
+            ToggleOptionsActivity.KEY_HOME_CUSTOM_ACTIVE_TIMER to listOf(layoutProtectionStatus),
+            ToggleOptionsActivity.KEY_HOME_CUSTOM_MAIN_BUTTON to listOf(btnToggle, tvNfcLockedHint),
+            ToggleOptionsActivity.KEY_HOME_CUSTOM_ACTIVE_PROFILE to listOf(rowActiveProfile),
+            ToggleOptionsActivity.KEY_HOME_CUSTOM_CONTROL_MODE to listOf(tvControlModeHint),
+            ToggleOptionsActivity.KEY_HOME_CUSTOM_TEMPORARY to listOf(tvTempHint),
+            ToggleOptionsActivity.KEY_HOME_CUSTOM_EMERGENCY to listOf(tvEmergencyHint),
+            ToggleOptionsActivity.KEY_HOME_CUSTOM_PROFILE_DROPDOWN to listOf(
+                dividerBeforeProfileDropdown,
+                layoutProfileDropdown,
+            ),
+        )
+        val orderedViews = buildList {
+            orderedKeys.forEach { key ->
+                addAll(groups[key].orEmpty())
+                if (key == ToggleOptionsActivity.KEY_HOME_CUSTOM_CONTROL_MODE) {
+                    add(btnSimplePickApps)
+                }
+            }
+        }
+        if (orderedViews.isEmpty()) return
+
+        val currentOrder = (0 until layoutStatusContent.childCount)
+            .map(layoutStatusContent::getChildAt)
+            .filter { it in orderedViews }
+        if (currentOrder == orderedViews) return
+
+        val attachedViews = orderedViews.filter { it.parent === layoutStatusContent }
+        val insertionIndex = attachedViews
+            .map { layoutStatusContent.indexOfChild(it) }
+            .filter { it >= 0 }
+            .minOrNull()
+            ?: return
+        val paramsByView = attachedViews.associateWith { it.layoutParams }
+        attachedViews.forEach(layoutStatusContent::removeView)
+
+        var targetIndex = insertionIndex.coerceAtMost(layoutStatusContent.childCount)
+        orderedViews.forEach { view ->
+            val params = paramsByView[view] ?: return@forEach
+            layoutStatusContent.addView(
+                view,
+                targetIndex.coerceAtMost(layoutStatusContent.childCount),
+                params,
+            )
+            targetIndex++
+        }
+    }
+
+    private fun applyDefaultAndAdvancedHomeOrderIfNeeded() {
+        val mode = homeLayoutMode()
+        if (mode != ToggleOptionsActivity.HOME_MODE_DEFAULT && mode != ToggleOptionsActivity.HOME_MODE_ADVANCED) {
+            return
+        }
+        if (!::layoutHomeRoot.isInitialized || !::cardStatus.isInitialized || !::cardBlockedApps.isInitialized) {
+            return
+        }
+        if (cardStatus.parent !== layoutHomeRoot || cardBlockedApps.parent !== layoutHomeRoot) {
+            return
+        }
+
+        val statusIndex = layoutHomeRoot.indexOfChild(cardStatus)
+        if (statusIndex < 0) {
+            return
+        }
+        val targetIndex = (statusIndex + 1).coerceAtMost(layoutHomeRoot.childCount - 1)
+        val currentIndex = layoutHomeRoot.indexOfChild(cardBlockedApps)
+        if (currentIndex == targetIndex) {
+            return
+        }
+
+        val params = cardBlockedApps.layoutParams
+        layoutHomeRoot.removeView(cardBlockedApps)
+        val insertIndex = (layoutHomeRoot.indexOfChild(cardStatus) + 1).coerceAtMost(layoutHomeRoot.childCount)
+        layoutHomeRoot.addView(cardBlockedApps, insertIndex, params)
+    }
+
+    private fun applyCustomHomeOrderIfNeeded() {
+        if (homeLayoutMode() != ToggleOptionsActivity.HOME_MODE_CUSTOM) {
+            return
+        }
+        if (!::layoutHomeRoot.isInitialized || !::cardStatus.isInitialized || !::spaceBeforeStatusCard.isInitialized) {
+            return
+        }
+
+        reorderCustomHomeGroups(
+            parent = layoutHomeRoot,
+            order = HomeModeDialogHelper.customHomeOrderKeys(this),
+            viewsByKey = mapOf(
+                ToggleOptionsActivity.KEY_HOME_CUSTOM_PROTECTION_CONTROL to listOf(spaceBeforeStatusCard, cardStatus),
+                ToggleOptionsActivity.KEY_HOME_CUSTOM_QUICK_ACTIONS to listOf(cardQuickActions),
+                ToggleOptionsActivity.KEY_HOME_CUSTOM_NEXT_SCHEDULE to listOf(cardNextSchedule),
+                ToggleOptionsActivity.KEY_HOME_CUSTOM_BLOCKED_APPS to listOf(cardBlockedApps)
+            )
+        )
+    }
+
+    private fun reorderCustomHomeGroups(
+        parent: ViewGroup,
+        order: List<String>,
+        viewsByKey: Map<String, List<View>>
+    ) {
+        val orderedViews = order
+            .flatMap { key -> viewsByKey[key].orEmpty() }
+            .filter { view -> view.parent === parent }
+            .distinct()
+        reorderDirectChildren(parent, orderedViews)
+    }
+
+    private fun reorderDirectChildren(parent: ViewGroup, orderedViews: List<View>) {
+        if (orderedViews.size <= 1) {
+            return
+        }
+
+        val firstIndex = orderedViews
+            .mapNotNull { view -> parent.indexOfChild(view).takeIf { it >= 0 } }
+            .minOrNull()
+            ?: return
+        val layoutParams = orderedViews.associateWith { view -> view.layoutParams }
+
+        orderedViews.forEach { view -> parent.removeView(view) }
+        var insertAt = firstIndex.coerceAtMost(parent.childCount)
+        orderedViews.forEach { view ->
+            val params = layoutParams[view]
+            if (params != null) {
+                parent.addView(view, insertAt, params)
+            } else {
+                parent.addView(view, insertAt)
+            }
+            insertAt += 1
         }
     }
 
     private fun updateNextScheduleCard() {
+        if (!shouldShowHomeNextSchedule()) {
+            cardNextSchedule.hideFade()
+            return
+        }
+
         val sp = PreferenceManager.getDefaultSharedPreferences(this)
-        val show = sp.getBoolean(ToggleOptionsActivity.KEY_SHOW_NEXT_SCHEDULE, false)
+        val show = homeLayoutMode() == ToggleOptionsActivity.HOME_MODE_CUSTOM ||
+            sp.getBoolean(ToggleOptionsActivity.KEY_SHOW_NEXT_SCHEDULE, false)
         if (show) {
             if (!cardNextSchedule.isVisible) {
                 cardNextSchedule.showFade()
@@ -1259,7 +1901,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateQuickActionsVisibility() {
-        val show = areQuickActionsEnabled()
+        val mode = homeLayoutMode()
+
+        if (!shouldShowHomeQuickActions() || !areQuickActionsEnabled()) {
+            cardQuickActions.hideHomeLayoutView(mode)
+            return
+        }
+
         val expanded = areQuickActionsExpanded()
         val enabledCount = getVisibleQuickActionsCount()
 
@@ -1269,26 +1917,24 @@ class MainActivity : AppCompatActivity() {
             resources.getQuantityString(R.plurals.dashboard_quick_actions_count, enabledCount, enabledCount)
         }
 
-        if (show) {
-            rowQuickActionsHeader.showFade()
-            tvQuickActionsTitle.showFade()
-            ivQuickActionsEdit.showFade()
-            ivQuickActionsChevron.showFade()
-            if (expanded) {
-                gridQuickActions.showFade()
-            } else {
-                gridQuickActions.hideFade()
-            }
+        cardQuickActions.showFade()
+        rowQuickActionsHeader.isVisible = true
+        tvQuickActionsTitle.isVisible = true
+        ivQuickActionsEdit.isVisible = true
+        ivQuickActionsChevron.isVisible = true
+        if (expanded) {
+            dividerQuickActions.showFade()
+            gridQuickActions.showFade()
         } else {
+            dividerQuickActions.hideFade()
             gridQuickActions.hideFade()
-            ivQuickActionsChevron.hideFade()
-            ivQuickActionsEdit.hideFade()
-            tvQuickActionsTitle.hideFade()
-            rowQuickActionsHeader.hideFade()
         }
 
         ivQuickActionsChevron.animate().cancel()
-        ivQuickActionsChevron.rotation = if (expanded) 180f else 0f
+        ivQuickActionsChevron.rotation = 0f
+        ivQuickActionsChevron.setImageResource(
+            if (expanded) R.drawable.keyboard_arrow_up_24 else R.drawable.keyboard_arrow_down_24
+        )
         ivQuickActionsChevron.contentDescription = getString(
             if (expanded) R.string.dashboard_quick_actions_collapse else R.string.dashboard_quick_actions_expand
         )
@@ -1298,12 +1944,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun areQuickActionsEnabled(): Boolean {
-        val sp = PreferenceManager.getDefaultSharedPreferences(this)
-        return sp.getBoolean(ToggleOptionsActivity.KEY_SHOW_QUICK_ACTIONS, true)
+        if (homeLayoutMode() == ToggleOptionsActivity.HOME_MODE_CUSTOM) {
+            return true
+        }
+        return PreferenceManager.getDefaultSharedPreferences(this)
+            .getBoolean(ToggleOptionsActivity.KEY_SHOW_QUICK_ACTIONS, true)
     }
 
     private fun isProtectionActivelyEnforced(): Boolean {
-        return SwitchModeStore.isEnabled(this) && !EmergencyBypassStore.isActive(this)
+        return EditingLockGuard.isLocked(this)
     }
 
     private fun openBlockedNotificationsIfAllowed() {
@@ -1316,7 +1965,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun areQuickActionsExpanded(): Boolean {
         val sp = PreferenceManager.getDefaultSharedPreferences(this)
-        return sp.getBoolean(KEY_QUICK_ACTIONS_EXPANDED, true)
+        return sp.getBoolean(KEY_QUICK_ACTIONS_EXPANDED, false)
     }
 
     private fun isQuickActionTileEnabled(key: String, defaultValue: Boolean = true): Boolean {
@@ -1330,7 +1979,6 @@ class MainActivity : AppCompatActivity() {
         if (isQuickActionTileEnabled(KEY_QA_PROFILES)) count++
         if (isQuickActionTileEnabled(KEY_QA_WEBSITES)) count++
         if (isQuickActionTileEnabled(KEY_QA_INAPP)) count++
-        if (isQuickActionTileEnabled(KEY_QA_USAGE)) count++
         if (isQuickActionTileEnabled(KEY_QA_NFC_WRITE, defaultValue = false)) count++
         if (isQuickActionTileEnabled(KEY_QA_BLOCKED_NOTIFICATIONS, defaultValue = false)) count++
         if (isQuickActionTileEnabled(KEY_QA_QR) && AutomationModeStore.isQrAllowed(this)) count++
@@ -1343,52 +1991,260 @@ class MainActivity : AppCompatActivity() {
         sp.edit { putBoolean(key, enabled) }
     }
 
+    private fun quickActionCheckBoxTint(accent: Int): ColorStateList {
+        val checked = intArrayOf(android.R.attr.state_checked)
+        val unchecked = intArrayOf(-android.R.attr.state_checked)
+        return ColorStateList(
+            arrayOf(checked, unchecked),
+            intArrayOf(accent, ColorUtils.setAlphaComponent(accent, 140))
+        )
+    }
+
+    private fun defaultQuickActionOrderKeys(): List<String> = listOf(
+        KEY_QA_APPS,
+        KEY_QA_PROFILES,
+        KEY_QA_WEBSITES,
+        KEY_QA_INAPP,
+        KEY_QA_NFC_WRITE,
+        KEY_QA_BLOCKED_NOTIFICATIONS,
+        KEY_QA_QR,
+        KEY_QA_BARCODE
+    )
+
+    private fun quickActionOrderKeys(availableKeys: Set<String>? = null): List<String> {
+        val defaultKeys = defaultQuickActionOrderKeys()
+        val allowedKeys = availableKeys?.let { available -> defaultKeys.filter { it in available } } ?: defaultKeys
+        val raw = PreferenceManager.getDefaultSharedPreferences(this)
+            .getString(KEY_QA_ORDER, null)
+            .orEmpty()
+        val stored = raw.split("|")
+            .map { it.trim() }
+            .filter { it in allowedKeys }
+            .distinct()
+        return stored + allowedKeys.filterNot { it in stored }
+    }
+
+    private fun saveQuickActionOrder(orderedVisibleKeys: List<String>) {
+        val currentFullOrder = quickActionOrderKeys()
+        val remainingKeys = currentFullOrder.filterNot { it in orderedVisibleKeys }
+        PreferenceManager.getDefaultSharedPreferences(this).edit {
+            putString(KEY_QA_ORDER, (orderedVisibleKeys + remainingKeys).joinToString("|"))
+        }
+    }
+
     private fun showQuickActionsCustomizeDialog() {
-        val items = buildList {
-            add(Triple(KEY_QA_APPS, getString(R.string.dashboard_tile_apps), isQuickActionTileEnabled(KEY_QA_APPS)))
-            add(Triple(KEY_QA_PROFILES, getString(R.string.dashboard_tile_profiles), isQuickActionTileEnabled(KEY_QA_PROFILES)))
-            add(Triple(KEY_QA_WEBSITES, getString(R.string.dashboard_tile_blocked_websites), isQuickActionTileEnabled(KEY_QA_WEBSITES)))
-            add(Triple(KEY_QA_INAPP, getString(R.string.dashboard_tile_in_app), isQuickActionTileEnabled(KEY_QA_INAPP)))
-            add(Triple(KEY_QA_USAGE, getString(R.string.dashboard_tile_usage), isQuickActionTileEnabled(KEY_QA_USAGE)))
-            add(Triple(KEY_QA_NFC_WRITE, getString(R.string.dashboard_tile_write_nfc), isQuickActionTileEnabled(KEY_QA_NFC_WRITE, defaultValue = false)))
-            add(Triple(KEY_QA_BLOCKED_NOTIFICATIONS, getString(R.string.dashboard_tile_blocked_notifications), isQuickActionTileEnabled(KEY_QA_BLOCKED_NOTIFICATIONS, defaultValue = false)))
+        data class QuickActionDialogItem(
+            val key: String,
+            val label: String,
+            val summary: String,
+            val iconRes: Int,
+            var checked: Boolean
+        )
+
+        val allItemsByKey = buildMap {
+            put(KEY_QA_APPS, QuickActionDialogItem(KEY_QA_APPS, getString(R.string.dashboard_tile_apps), getString(R.string.dashboard_tile_apps_sub), R.drawable.apps_24, isQuickActionTileEnabled(KEY_QA_APPS)))
+            put(KEY_QA_PROFILES, QuickActionDialogItem(KEY_QA_PROFILES, getString(R.string.dashboard_tile_profiles), getString(R.string.dashboard_tile_profiles_sub), R.drawable.switch_account_24, isQuickActionTileEnabled(KEY_QA_PROFILES)))
+            put(KEY_QA_WEBSITES, QuickActionDialogItem(KEY_QA_WEBSITES, getString(R.string.dashboard_tile_blocked_websites), getString(R.string.dashboard_tile_blocked_websites_sub), R.drawable.language_24, isQuickActionTileEnabled(KEY_QA_WEBSITES)))
+            put(KEY_QA_INAPP, QuickActionDialogItem(KEY_QA_INAPP, getString(R.string.dashboard_tile_in_app), getString(R.string.dashboard_tile_in_app_sub), R.drawable.layers_24, isQuickActionTileEnabled(KEY_QA_INAPP)))
+            put(KEY_QA_NFC_WRITE, QuickActionDialogItem(KEY_QA_NFC_WRITE, getString(R.string.dashboard_tile_write_nfc), getString(R.string.dashboard_tile_write_nfc_sub), R.drawable.nfc_24, isQuickActionTileEnabled(KEY_QA_NFC_WRITE, defaultValue = false)))
+            put(KEY_QA_BLOCKED_NOTIFICATIONS, QuickActionDialogItem(KEY_QA_BLOCKED_NOTIFICATIONS, getString(R.string.dashboard_tile_blocked_notifications), getString(R.string.dashboard_tile_blocked_notifications_sub), R.drawable.notifications_24, isQuickActionTileEnabled(KEY_QA_BLOCKED_NOTIFICATIONS, defaultValue = false)))
             if (AutomationModeStore.isQrAllowed(this@MainActivity)) {
-                add(Triple(KEY_QA_QR, getString(R.string.dashboard_tile_qr), isQuickActionTileEnabled(KEY_QA_QR)))
+                put(KEY_QA_QR, QuickActionDialogItem(KEY_QA_QR, getString(R.string.dashboard_tile_qr), getString(R.string.dashboard_tile_qr_sub), R.drawable.qr_code_24, isQuickActionTileEnabled(KEY_QA_QR)))
             }
             if (AutomationModeStore.isBarcodeAllowed(this@MainActivity)) {
-                add(Triple(KEY_QA_BARCODE, getString(R.string.dashboard_tile_barcode), isQuickActionTileEnabled(KEY_QA_BARCODE)))
+                put(KEY_QA_BARCODE, QuickActionDialogItem(KEY_QA_BARCODE, getString(R.string.dashboard_tile_barcode), getString(R.string.dashboard_tile_barcode_sub), R.drawable.barcode_24, isQuickActionTileEnabled(KEY_QA_BARCODE)))
             }
         }
+        val items = quickActionOrderKeys(allItemsByKey.keys).mapNotNull { allItemsByKey[it] }.toMutableList()
 
         val accent = AccentColor.getAccentColorInt(this)
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val pad = (20 * resources.displayMetrics.density).toInt()
-            setPadding(pad, pad / 2, pad, 0)
-        }
-        val boxes = mutableListOf<Pair<String, MaterialCheckBox>>()
-        items.forEach { (key, label, checked) ->
-            val box = MaterialCheckBox(this).apply {
-                text = label
-                isChecked = checked
-                buttonTintList = ColorStateList.valueOf(accent)
-                setUseMaterialThemeColors(false)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                )
+        val onSurface = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface, Color.BLACK)
+        val surface = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurface, Color.WHITE)
+        val surfaceVariant = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceVariant, surface)
+        val checkBoxTint = quickActionCheckBoxTint(accent)
+        fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
+
+        lateinit var rowsContainer: LinearLayout
+        lateinit var renderRows: () -> Unit
+        var draggedKey: String? = null
+
+        fun moveItem(fromIndex: Int, toIndex: Int) {
+            if (fromIndex !in items.indices || toIndex !in items.indices || fromIndex == toIndex) {
+                return
             }
-            container.addView(box)
-            boxes += key to box
+            val moved = items.removeAt(fromIndex)
+            items.add(toIndex, moved)
+            rowsContainer.removeAllViews()
+            renderRows()
         }
 
+        fun moveItemByKey(fromKey: String, toKey: String) {
+            val fromIndex = items.indexOfFirst { it.key == fromKey }
+            val toIndex = items.indexOfFirst { it.key == toKey }
+            moveItem(fromIndex, toIndex)
+        }
+
+        fun attachDragReorder(card: MaterialCardView, dragHandle: View, key: String) {
+            dragHandle.setOnTouchListener { view, event ->
+                if (event.actionMasked == MotionEvent.ACTION_UP) {
+                    view.performClick()
+                    return@setOnTouchListener true
+                }
+                if (event.actionMasked != MotionEvent.ACTION_DOWN) {
+                    return@setOnTouchListener false
+                }
+                draggedKey = key
+                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                val data = ClipData.newPlainText("quick_action_tile", key)
+                val started = view.startDragAndDrop(data, View.DragShadowBuilder(card), key, 0)
+                if (!started) draggedKey = null
+                started
+            }
+            card.setOnDragListener { view, event ->
+                when (event.action) {
+                    DragEvent.ACTION_DRAG_STARTED -> (event.localState as? String) != null
+                    DragEvent.ACTION_DRAG_ENTERED -> {
+                        if ((draggedKey ?: event.localState as? String) != key) view.alpha = 0.72f
+                        true
+                    }
+                    DragEvent.ACTION_DRAG_EXITED -> {
+                        view.alpha = 1f
+                        true
+                    }
+                    DragEvent.ACTION_DROP -> {
+                        view.alpha = 1f
+                        val fromKey = draggedKey ?: event.localState as? String
+                        if (!fromKey.isNullOrBlank() && fromKey != key) {
+                            moveItemByKey(fromKey, key)
+                        }
+                        true
+                    }
+                    DragEvent.ACTION_DRAG_ENDED -> {
+                        view.alpha = 1f
+                        draggedKey = null
+                        true
+                    }
+                    else -> true
+                }
+            }
+        }
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = dp(18)
+            setPadding(pad, dp(8), pad, 0)
+        }
+
+        val hint = TextView(this).apply {
+            text = getString(R.string.dashboard_quick_actions_reorder_hint)
+            setTextColor(ColorUtils.setAlphaComponent(onSurface, 0xAA))
+            textSize = 12.5f
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+            setPadding(dp(6), 0, dp(6), dp(10))
+        }
+        container.addView(hint)
+
+        rowsContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        container.addView(rowsContainer)
+
+        renderRows = {
+            items.forEach { item ->
+                val card = MaterialCardView(this).apply {
+                    radius = dp(16).toFloat()
+                    cardElevation = 0f
+                    useCompatPadding = false
+                    setCardBackgroundColor(if (item.checked) ColorUtils.setAlphaComponent(accent, 0x12) else surfaceVariant)
+                    setStrokeWidth(dp(if (item.checked) 2 else 1))
+                    strokeColor = if (item.checked) accent else ColorUtils.setAlphaComponent(onSurface, 0x24)
+                    isClickable = true
+                    isFocusable = true
+                }
+
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    minimumHeight = dp(64)
+                    setPadding(dp(8), dp(7), dp(8), dp(7))
+                }
+
+                val dragHandle = ImageView(this).apply {
+                    setImageResource(R.drawable.drag_handle_24)
+                    contentDescription = getString(R.string.pref_home_layout_custom_drag_handle)
+                    setPadding(dp(8), dp(9), dp(8), dp(9))
+                    setColorFilter(ColorUtils.setAlphaComponent(onSurface, 0x99))
+                }
+                row.addView(dragHandle, LinearLayout.LayoutParams(dp(40), dp(46)))
+
+                val icon = ImageView(this).apply {
+                    setImageResource(item.iconRes)
+                    setColorFilter(accent)
+                }
+                row.addView(icon, LinearLayout.LayoutParams(dp(24), dp(24)))
+
+                val textColumn = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), 0, dp(4), 0)
+                }
+                val label = TextView(this).apply {
+                    text = item.label
+                    setTextColor(onSurface)
+                    textSize = 15f
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                }
+                val summary = TextView(this).apply {
+                    text = item.summary
+                    setTextColor(ColorUtils.setAlphaComponent(onSurface, 0xA8))
+                    textSize = 12.5f
+                    maxLines = 2
+                    setPadding(0, dp(2), 0, 0)
+                }
+                textColumn.addView(label)
+                textColumn.addView(summary)
+                row.addView(textColumn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+                val box = MaterialCheckBox(this).apply {
+                    isChecked = item.checked
+                    setUseMaterialThemeColors(false)
+                    buttonTintList = checkBoxTint
+                    contentDescription = item.label
+                }
+                row.addView(box, LinearLayout.LayoutParams(dp(48), dp(48)))
+
+                fun updateChecked(checked: Boolean) {
+                    item.checked = checked
+                    box.isChecked = checked
+                    card.setCardBackgroundColor(if (checked) ColorUtils.setAlphaComponent(accent, 0x12) else surfaceVariant)
+                    card.setStrokeWidth(dp(if (checked) 2 else 1))
+                    card.strokeColor = if (checked) accent else ColorUtils.setAlphaComponent(onSurface, 0x24)
+                }
+
+                card.setOnClickListener { updateChecked(!item.checked) }
+                box.setOnClickListener { updateChecked(box.isChecked) }
+
+                attachDragReorder(card, dragHandle, item.key)
+                card.addView(row)
+                rowsContainer.addView(
+                    card,
+                    LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        bottomMargin = dp(8)
+                    }
+                )
+            }
+        }
+        renderRows()
         val scroll = android.widget.ScrollView(this).apply { addView(container) }
 
         Dialogs.builder(this)
             .setTitle(R.string.dashboard_quick_actions_customize)
             .setView(scroll)
             .setPositiveButton(R.string.ok) { _, _ ->
-                boxes.forEach { (key, box) -> setQuickActionTileEnabled(key, box.isChecked) }
+                items.forEach { item -> setQuickActionTileEnabled(item.key, item.checked) }
+                saveQuickActionOrder(items.map { it.key })
                 syncScanQuickActions()
                 updateQuickActionsVisibility()
             }
@@ -1397,14 +2253,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun toggleQuickActionsExpanded() {
-        if (!areQuickActionsEnabled()) return
+        if (!areQuickActionsEnabled()) {
+            return
+        }
         val sp = PreferenceManager.getDefaultSharedPreferences(this)
         val expanded = !areQuickActionsExpanded()
         sp.edit { putBoolean(KEY_QUICK_ACTIONS_EXPANDED, expanded) }
-        ivQuickActionsChevron.animate().rotation(if (expanded) 180f else 0f).setDuration(180L).start()
+        ivQuickActionsChevron.animate().cancel()
+        ivQuickActionsChevron.rotation = 0f
+        ivQuickActionsChevron.setImageResource(
+            if (expanded) R.drawable.keyboard_arrow_up_24 else R.drawable.keyboard_arrow_down_24
+        )
         if (expanded) {
+            dividerQuickActions.showFade()
             gridQuickActions.showFade()
         } else {
+            dividerQuickActions.hideFade()
             gridQuickActions.hideFade()
         }
         tvQuickActionsTitle.text = if (expanded || getVisibleQuickActionsCount() <= 0) {
@@ -1418,190 +2282,162 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun syncScanQuickActions() {
-        if (!::tileQr.isInitialized) return
+        if (!::tileQr.isInitialized) {
+            return
+        }
 
         val appsVisible = isQuickActionTileEnabled(KEY_QA_APPS)
         val profilesVisible = isQuickActionTileEnabled(KEY_QA_PROFILES)
         val websitesVisible = isQuickActionTileEnabled(KEY_QA_WEBSITES)
         val inAppVisible = isQuickActionTileEnabled(KEY_QA_INAPP)
-        val usageVisible = isQuickActionTileEnabled(KEY_QA_USAGE)
         val nfcWriteVisible = isQuickActionTileEnabled(KEY_QA_NFC_WRITE, defaultValue = false)
         val blockedNotificationsVisible = isQuickActionTileEnabled(KEY_QA_BLOCKED_NOTIFICATIONS, defaultValue = false)
         val qrVisible = isQuickActionTileEnabled(KEY_QA_QR) && AutomationModeStore.isQrAllowed(this)
         val barcodeVisible = isQuickActionTileEnabled(KEY_QA_BARCODE) && AutomationModeStore.isBarcodeAllowed(this)
 
-        val orderedTiles = listOf(
-            tileManageApps to appsVisible,
-            tileWriteNfc to websitesVisible,
-            tileToggleOptions to inAppVisible,
-            tileProfiles to profilesVisible,
-            tilePermissions to usageVisible,
-            tileNfcWrite to nfcWriteVisible,
-            tileBlockedNotifications to blockedNotificationsVisible,
-            tileQr to qrVisible,
-            tileBarcode to barcodeVisible,
+        val tilesByKey = mapOf(
+            KEY_QA_APPS to (tileManageApps to appsVisible),
+            KEY_QA_PROFILES to (tileProfiles to profilesVisible),
+            KEY_QA_WEBSITES to (tileWriteNfc to websitesVisible),
+            KEY_QA_INAPP to (tileToggleOptions to inAppVisible),
+            KEY_QA_NFC_WRITE to (tileNfcWrite to nfcWriteVisible),
+            KEY_QA_BLOCKED_NOTIFICATIONS to (tileBlockedNotifications to blockedNotificationsVisible),
+            KEY_QA_QR to (tileQr to qrVisible),
+            KEY_QA_BARCODE to (tileBarcode to barcodeVisible)
         )
+        val orderedTiles = quickActionOrderKeys().mapNotNull { key -> tilesByKey[key] }
 
-        listOf(tileManageApps, tileProfiles, tileWriteNfc, tileToggleOptions, tilePermissions, tileNfcWrite, tileBlockedNotifications, tileQr, tileBarcode).forEach { tile ->
+        listOf(tileManageApps, tileProfiles, tileWriteNfc, tileToggleOptions, tileNfcWrite, tileBlockedNotifications, tileQr, tileBarcode).forEach { tile ->
             (tile.parent as? LinearLayout)?.removeView(tile)
             tile.visibility = View.GONE
         }
 
-        listOf(rowManageShortcuts, rowUtilityShortcuts, rowToolsShortcuts, rowScanShortcuts).forEach { row ->
+        val grid = gridQuickActions as? LinearLayout
+        if (grid != null) {
+            for (index in grid.childCount - 1 downTo 0) {
+                val child = grid.getChildAt(index)
+                if (child.tag == TAG_QUICK_ACTIONS_DYNAMIC_ROW) {
+                    grid.removeViewAt(index)
+                }
+            }
+        }
+
+        val staticRows = listOf(rowManageShortcuts, rowUtilityShortcuts, rowToolsShortcuts, rowScanShortcuts)
+        staticRows.forEach { row ->
             row.removeAllViews()
             row.visibility = View.GONE
         }
 
         val visibleTiles = orderedTiles.filter { it.second }.map { it.first }
-        val rows = listOf(rowManageShortcuts, rowUtilityShortcuts, rowToolsShortcuts, rowScanShortcuts)
         visibleTiles.chunked(2).forEachIndexed { index, chunk ->
-            val row = rows.getOrNull(index) ?: return@forEachIndexed
+            val row = staticRows.getOrNull(index) ?: createQuickActionRow().also { dynamicRow ->
+                grid?.addView(dynamicRow)
+            }
             row.visibility = View.VISIBLE
-            chunk.forEachIndexed { tileIndex, tile ->
+            val spanFullRow = chunk.size == 1
+            chunk.forEach { tile ->
                 tile.visibility = View.VISIBLE
-                tile.layoutParams = quickActionTileLayoutParams(single = chunk.size == 1)
+                tile.minimumHeight = dpQuickAction(136)
+                tile.layoutParams = quickActionTileLayoutParams(spanFullRow)
                 row.addView(tile)
             }
+            equalizeQuickActionRowHeights(row)
         }
     }
 
-    private fun quickActionTileLayoutParams(single: Boolean): LinearLayout.LayoutParams {
+    private fun equalizeQuickActionRowHeights(row: LinearLayout) {
+        row.post {
+            val tiles = (0 until row.childCount).map { row.getChildAt(it) }
+                .filter { it.isVisible }
+            val maxHeight = tiles.maxOfOrNull { it.measuredHeight } ?: return@post
+            tiles.forEach { tile ->
+                val lp = tile.layoutParams
+                if (lp.height != maxHeight) {
+                    lp.height = maxHeight
+                    tile.layoutParams = lp
+                }
+            }
+        }
+    }
+
+    private fun createQuickActionRow(): LinearLayout {
+        return LinearLayout(this).apply {
+            tag = TAG_QUICK_ACTIONS_DYNAMIC_ROW
+            orientation = LinearLayout.HORIZONTAL
+            weightSum = 2f
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+    }
+
+    private fun dpQuickAction(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
+    private fun quickActionTileLayoutParams(spanFullRow: Boolean): LinearLayout.LayoutParams {
         val density = resources.displayMetrics.density
         val margin = (6 * density).toInt()
-        val tileHeight = (164 * density).toInt()
-        return if (single) {
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                tileHeight
-            ).apply {
-                setMargins(margin, margin, margin, margin)
-            }
-        } else {
-            LinearLayout.LayoutParams(0, tileHeight, 1f).apply {
-                setMargins(margin, margin, margin, margin)
-            }
+        return LinearLayout.LayoutParams(
+            0,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            if (spanFullRow) 2f else 1f
+        ).apply {
+            setMargins(margin, margin, margin, margin)
         }
     }
 
-    private fun activeControlLabels(): String {
-        val labels = mutableListOf<String>()
-        if (AutomationModeStore.isButtonAllowed(this)) labels += getString(R.string.control_manual)
-        if (AutomationModeStore.isNfcAllowed(this)) labels += getString(R.string.control_nfc)
-        if (AutomationModeStore.isScheduleAllowed(this)) labels += getString(R.string.control_schedules)
-        if (AutomationModeStore.isQrAllowed(this)) labels += getString(R.string.control_qr)
-        if (AutomationModeStore.isBarcodeAllowed(this)) labels += getString(R.string.control_barcode)
-        return labels.joinToString(", ")
+    @StringRes
+    private fun controlModeLabelRes(mode: AutomationModeStore.Mode): Int {
+        return when (mode) {
+            AutomationModeStore.Mode.SCHEDULE -> R.string.dashboard_control_mode_schedule
+            AutomationModeStore.Mode.NFC -> R.string.dashboard_control_mode_nfc
+            AutomationModeStore.Mode.QR -> R.string.dashboard_control_mode_qr
+            AutomationModeStore.Mode.BARCODE -> R.string.dashboard_control_mode_barcode
+            AutomationModeStore.Mode.MIXED -> R.string.dashboard_control_mode_mixed
+        }
     }
 
-    private fun updateBlockedNowCard() {
-        // Dashboard section has been removed (card stays GONE). Keep logic as a no-op.
-        if (!cardBlockedNow.isVisible) return
+    private fun mixedEnabledChannelsLabel(): String {
+        val methods = mutableListOf<String>()
 
-        val enabled = SwitchModeStore.isEnabled(this)
-        val emergency = EmergencyBypassStore.isActive(this)
-
-        fun showEmpty(@StringRes msg: Int, @DrawableRes icon: Int) {
-            tvBlockedNowEmpty.text = getString(msg)
-            ivBlockedNowEmptyIcon.setImageResource(icon)
-            layoutBlockedNowEmpty.showFade()
-            rvBlockedNow.hideFade()
-            tvBlockedNowMore.hideFade()
+        if (AutomationModeStore.isNfcAllowed(this)) {
+            methods += getString(R.string.dashboard_control_method_nfc)
+        }
+        if (AutomationModeStore.isScheduleAllowed(this)) {
+            methods += getString(R.string.dashboard_control_method_schedule)
+        }
+        if (AutomationModeStore.isQrAllowed(this)) {
+            methods += getString(R.string.dashboard_control_method_qr)
+        }
+        if (AutomationModeStore.isBarcodeAllowed(this)) {
+            methods += getString(R.string.dashboard_control_method_barcode)
+        }
+        if (AutomationModeStore.isButtonAllowed(this)) {
+            methods += getString(R.string.dashboard_control_method_manual)
         }
 
-        // Default: nothing blocked (or user explicitly bypasses)
-        if (!enabled) {
-            showEmpty(R.string.dashboard_blocked_now_off, R.drawable.lock_open_24)
-            return
+        if (methods.isEmpty()) {
+            return getString(R.string.dashboard_control_method_configured)
         }
 
-        if (emergency) {
-            showEmpty(R.string.dashboard_blocked_now_emergency, R.drawable.info_24)
-            return
-        }
+        return methods.joinToString(separator = ", ")
+    }
 
-        val profile = ProfileStore.getCurrent(this)
-        if (profile.isNullOrBlank()) {
-            showEmpty(R.string.dashboard_blocked_now_all_allowed, R.drawable.toggle_on_24)
-            return
-        }
-
-        val blocked = cachedBlockedApps
-        if (blocked.isEmpty()) {
-            showEmpty(R.string.dashboard_blocked_now_all_allowed, R.drawable.toggle_on_24)
-            return
-        }
-
-        // Build list:
-        // 1) Limit reached apps (most "alive")
-        // 2) Hard-block apps (no limit set -> always blocked)
-        val limitReached = mutableListOf<BlockedNowItem>()
-        val hardBlocked = mutableListOf<BlockedNowItem>()
-
-        for (app in blocked) {
-            val limitMin = UsageLimitStore.getLimitMinutes(this, profile, app.pkg)
-            val sessionLimitMin = SessionLimitStore.getLimitMinutes(this, profile, app.pkg)
-            val attemptLimit = AttemptLimitStore.getLimitAttempts(this, profile, app.pkg)
-            val opensAtOrOver = attemptLimit > 0 && OpenCountStore.getToday(this, profile, app.pkg) >= attemptLimit
-            val hasAnyLimit = limitMin > 0 || sessionLimitMin > 0 || attemptLimit > 0
-
-            if (limitMin > 0) {
-                if (LimitReachedStore.isReachedToday(this, app.pkg)) {
-                    limitReached.add(
-                        BlockedNowItem(
-                            label = app.label,
-                            pkg = app.pkg,
-                            icon = app.icon,
-                            reason = getString(R.string.dashboard_blocked_now_reason_limit),
-                            isAvailable = app.isAvailable
-                        )
-                    )
-                }
-            } else if (attemptLimit > 0) {
-                if (opensAtOrOver) {
-                    limitReached.add(
-                        BlockedNowItem(
-                            label = app.label,
-                            pkg = app.pkg,
-                            icon = app.icon,
-                            reason = getString(R.string.dashboard_blocked_now_reason_attempts),
-                            isAvailable = app.isAvailable
-                        )
-                    )
-                }
-            } else if (!hasAnyLimit) {
-                hardBlocked.add(
-                    BlockedNowItem(
-                        label = app.label,
-                        pkg = app.pkg,
-                        icon = app.icon,
-                        reason = getString(R.string.dashboard_blocked_now_reason_profile),
-                        isAvailable = app.isAvailable
-                    )
-                )
-            }
-        }
-
-        val all = (limitReached + hardBlocked)
-            .sortedBy { it.label.lowercase() }
-
-        if (all.isEmpty()) {
-            showEmpty(R.string.dashboard_blocked_now_all_allowed, R.drawable.toggle_on_24)
-            return
-        }
-
-        // Only show the top 3, plus a small "+X more" hint (feels cleaner on the dashboard)
-        val display = all.take(3)
-        val moreCount = (all.size - display.size).coerceAtLeast(0)
-
-        layoutBlockedNowEmpty.hideFade()
-        rvBlockedNow.showFade()
-        blockedNowAdapter.submitList(display)
-
-        if (moreCount > 0) {
-            tvBlockedNowMore.text = resources.getQuantityString(R.plurals.dashboard_blocked_now_more, moreCount, moreCount)
-            tvBlockedNowMore.showFade()
+    private fun updateControlModeHint(enabled: Boolean) {
+        val mode = AutomationModeStore.getMode(this)
+        tvControlModeHint.text = if (mode == AutomationModeStore.Mode.MIXED) {
+            getString(
+                R.string.dashboard_control_mode_hint_mixed_fmt,
+                getString(controlModeLabelRes(mode)),
+                mixedEnabledChannelsLabel()
+            )
         } else {
-            tvBlockedNowMore.hideFade()
+            getString(
+                R.string.dashboard_control_mode_hint_fmt,
+                getString(controlModeLabelRes(mode))
+            )
         }
     }
 
@@ -1646,7 +2482,7 @@ class MainActivity : AppCompatActivity() {
         ivStatusIcon.setImageResource(if (enabled) R.drawable.lock_24 else R.drawable.lock_open_24)
         btnToggle.text = if (enabled) getString(R.string.dashboard_toggle_disable) else getString(R.string.dashboard_toggle_enable)
 
-        val locked = enabled && SwitchModeStore.isNfcRequiredForDisable(this)
+        val locked = enabled && !emergencyActive && SwitchModeStore.isNfcRequiredForDisable(this)
         tvNfcLockedHint.visibility = if (locked) View.VISIBLE else View.GONE
         btnToggle.isEnabled = !locked
 
@@ -1662,12 +2498,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Status line
-        val stateWord = if (enabled) getString(R.string.state_enabled) else getString(R.string.state_disabled)
+        val stateWord = when {
+            tempDisableRemaining > 0L -> getString(R.string.state_temporarily_paused)
+            tempEnableRemaining > 0L -> getString(R.string.state_temporarily_enabled)
+            enabled -> getString(R.string.state_enabled)
+            else -> getString(R.string.state_disabled)
+        }
         val sb = StringBuilder()
-        sb.append(getString(R.string.switch_mode_label, stateWord))
-
-        // Temp-mode status now reuses the hint row below the main button instead of showing a separate chip.
-        chipTemp.visibility = View.GONE
+        sb.append(getString(R.string.protection_status_label, stateWord))
 
         when {
             emergencyActive -> {
@@ -1696,13 +2534,21 @@ class MainActivity : AppCompatActivity() {
             )
         }
         tvSwitchMode.text = span
+        updateControlModeHint(enabled)
+
+        val showActiveTimerOnHome = enabled && shouldShowHomeActiveTimer()
+        val activeDurationMs = SwitchModeStore.getActiveDurationMillis(this)
+        tvActiveDuration.isVisible = showActiveTimerOnHome
+        if (showActiveTimerOnHome) {
+            tvActiveDuration.text = getString(
+                R.string.dashboard_active_duration_fmt,
+                formatActiveDuration(activeDurationMs)
+            )
+        }
 
         // Keep quick-entry text in sync with current state
         updateEmergencyHintVisibility()
         updateTempHintVisibility()
-
-        // Live section
-        updateBlockedNowCard()
 
         // Refresh "Blocked now" chip visibility in the blocked-apps list immediately when state changes (previously it only updated after re-opening the app).
         val chipKey = "$enabled|$emergencyActive"
@@ -1712,7 +2558,7 @@ class MainActivity : AppCompatActivity() {
             notifyBlockedChipsChanged()
         }
 
-        val editEnabled = ensureCanRemoveBlockedApp(showToast = false)
+        val editEnabled = ensureCanRemoveBlockedApp(showFeedback = false)
         if (lastBlockedEditEnabled != editEnabled) {
             lastBlockedEditEnabled = editEnabled
             notifyBlockedEditStateChanged()
@@ -1738,10 +2584,11 @@ class MainActivity : AppCompatActivity() {
         val tempDisableRemaining = SwitchModeStore.getTemporaryRemainingMillis(this)
         val tempEnableRemaining = SwitchModeStore.getTemporaryEnableRemainingMillis(this)
         val hasActiveTemp = tempDisableRemaining > 0L || tempEnableRemaining > 0L
-        val showTemporaryMode = PreferenceManager.getDefaultSharedPreferences(this)
-            .getBoolean(ToggleOptionsActivity.KEY_SHOW_TEMPORARY_MODE, true)
+        val showTemporaryMode = homeLayoutMode() == ToggleOptionsActivity.HOME_MODE_CUSTOM ||
+            PreferenceManager.getDefaultSharedPreferences(this)
+                .getBoolean(ToggleOptionsActivity.KEY_SHOW_TEMPORARY_MODE, true)
 
-        tvTempHint.isVisible = showTemporaryMode || hasActiveTemp
+        tvTempHint.isVisible = hasActiveTemp || (shouldShowHomeTemporaryShortcut() && showTemporaryMode)
 
         tvTempHint.text = when {
             tempDisableRemaining > 0L -> getString(
@@ -1753,7 +2600,15 @@ class MainActivity : AppCompatActivity() {
                 formatRemainingShort(tempEnableRemaining)
             )
             lockedByNfc -> getString(R.string.dashboard_temp_hint_locked_nfc)
-            else -> getString(R.string.dashboard_temp_hint)
+            SwitchModeStore.isEnabled(this) -> getString(R.string.dashboard_temp_hint_disable)
+            else -> {
+                val currentProfile = ProfileStore.getCurrent(this).orEmpty().trim()
+                if (currentProfile.isBlank()) {
+                    getString(R.string.dashboard_temp_hint_enable)
+                } else {
+                    getString(R.string.dashboard_temp_hint_enable_profile, currentProfile)
+                }
+            }
         }
 
         tvTempHint.alpha = when {
@@ -1769,10 +2624,11 @@ class MainActivity : AppCompatActivity() {
         val paused = EmergencyBypassStore.isPaused(this)
         val usedToday = EmergencyBypassStore.hasUsedToday(this)
         val rem = EmergencyBypassStore.minutesRemaining(this)
-        val showEmergencyUnlock = PreferenceManager.getDefaultSharedPreferences(this)
-            .getBoolean(ToggleOptionsActivity.KEY_SHOW_EMERGENCY_UNLOCK, true)
+        val showEmergencyUnlock = homeLayoutMode() == ToggleOptionsActivity.HOME_MODE_CUSTOM ||
+            PreferenceManager.getDefaultSharedPreferences(this)
+                .getBoolean(ToggleOptionsActivity.KEY_SHOW_EMERGENCY_UNLOCK, true)
 
-        tvEmergencyHint.isVisible = (showEmergencyUnlock && featureEnabled) || active || paused
+        tvEmergencyHint.isVisible = shouldShowHomeEmergencyShortcut() && ((showEmergencyUnlock && featureEnabled) || active || paused)
 
         tvEmergencyHint.text = when {
             active -> getString(R.string.dashboard_emergency_hint_active, rem)
@@ -1781,6 +2637,109 @@ class MainActivity : AppCompatActivity() {
             usedToday -> getString(R.string.dashboard_emergency_hint_used_today)
             else -> getString(R.string.dashboard_emergency_hint_ready)
         }
+    }
+
+    private fun requestEmergencyPinBeforeStart() {
+        val storedPin = EmergencyPinStore.getPin(this)
+        if (storedPin.isNullOrBlank()) {
+            showSetEmergencyPinDialog { showEmergencyUnlockStartDialog() }
+        } else {
+            showEnterEmergencyPinDialog { showEmergencyUnlockStartDialog() }
+        }
+    }
+
+    private fun showSetEmergencyPinDialog(onSuccess: () -> Unit) {
+        val input = emergencyPinInput(getString(R.string.emergency_pin_choose_hint))
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(getString(R.string.emergency_pin_title))
+            .setMessage(getString(R.string.emergency_pin_message))
+            .setView(emergencyPinContainer(input))
+            .setPositiveButton(getString(R.string.ok), null)
+            .setNegativeButton(getString(R.string.cancel), null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.styleSwitchlyDialogButtons()
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val pin = input.text?.toString()?.trim().orEmpty()
+                if (pin.length < 4) {
+                    Toast.makeText(this, R.string.emergency_pin_too_short, Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                EmergencyPinStore.setPin(this, pin)
+                Toast.makeText(this, R.string.emergency_pin_changed, Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+                onSuccess()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showEnterEmergencyPinDialog(onSuccess: () -> Unit) {
+        val input = emergencyPinInput(getString(R.string.emergency_pin_enter_current_hint))
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(getString(R.string.emergency_pin_enter_current_title))
+            .setMessage(getString(R.string.emergency_pin_enter_current_message))
+            .setView(emergencyPinContainer(input))
+            .setPositiveButton(getString(R.string.ok), null)
+            .setNegativeButton(getString(R.string.cancel), null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.styleSwitchlyDialogButtons()
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val pin = input.text?.toString()?.trim().orEmpty()
+                if (!EmergencyPinStore.matchesPin(this, pin)) {
+                    Toast.makeText(this, R.string.emergency_pin_incorrect, Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                dialog.dismiss()
+                onSuccess()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun emergencyPinInput(hintText: String): EditText {
+        return EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            hint = hintText
+            backgroundTintList = AccentColor.getActiveColor(this@MainActivity)
+        }
+    }
+
+    private fun emergencyPinContainer(input: EditText): FrameLayout {
+        return FrameLayout(this).apply {
+            val margin = (24 * resources.displayMetrics.density).toInt()
+            setPadding(margin, 0, margin, 0)
+            addView(
+                input,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
+    }
+
+    private fun showEmergencyUnlockStartDialog() {
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.pref_emergency_title))
+            .setMessage(getString(R.string.emergency_action_start_15))
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.ok) { _, _ ->
+                val ok = EmergencyBypassStore.enableIfAllowed(this, 15)
+                if (ok) {
+                    AppLogStore.append(this, "Emergency", "Emergency mode started from Home for 15m")
+                    SwitchModeStore.setTemporarilyDisabled(this, 15 * 60_000L)
+                    Toast.makeText(this, getString(R.string.emergency_enabled_toast, 15), Toast.LENGTH_SHORT).show()
+                    BlockingRuntime.ensureRunning(this)
+                    updateSwitchState()
+                } else {
+                    Toast.makeText(this, getString(R.string.emergency_used_today), Toast.LENGTH_SHORT).show()
+                }
+            }
+            .showAccented()
     }
 
     private fun showEmergencyQuickSheet() {
@@ -1813,6 +2772,7 @@ class MainActivity : AppCompatActivity() {
         if (active) {
             addAction(getString(R.string.emergency_action_pause)) {
                 if (EmergencyBypassStore.pause(this)) {
+                    AppLogStore.append(this, "Emergency", "Emergency mode paused from Home")
                     SwitchModeStore.clearTemporary(this)
                     Toast.makeText(this, getString(R.string.emergency_paused_toast), Toast.LENGTH_SHORT).show()
                     BlockingRuntime.ensureRunning(this)
@@ -1820,6 +2780,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             addAction(getString(R.string.emergency_action_end)) {
+                AppLogStore.append(this, "Emergency", "Emergency mode ended from Home")
                 EmergencyBypassStore.cancel(this)
                 SwitchModeStore.clearTemporary(this)
                 Toast.makeText(this, getString(R.string.emergency_ended_toast), Toast.LENGTH_SHORT).show()
@@ -1830,6 +2791,7 @@ class MainActivity : AppCompatActivity() {
             addAction(getString(R.string.emergency_action_resume)) {
                 if (EmergencyBypassStore.resume(this)) {
                     val remainingMinutes = EmergencyBypassStore.minutesRemaining(this).coerceAtLeast(1)
+                    AppLogStore.append(this, "Emergency", "Emergency mode resumed from Home with ${remainingMinutes}m remaining")
                     SwitchModeStore.setTemporarilyDisabled(this, remainingMinutes * 60_000L)
                     Toast.makeText(this, getString(R.string.emergency_resumed_toast), Toast.LENGTH_SHORT).show()
                     BlockingRuntime.ensureRunning(this)
@@ -1837,6 +2799,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             addAction(getString(R.string.emergency_action_end)) {
+                AppLogStore.append(this, "Emergency", "Emergency mode ended from Home")
                 EmergencyBypassStore.cancel(this)
                 SwitchModeStore.clearTemporary(this)
                 Toast.makeText(this, getString(R.string.emergency_ended_toast), Toast.LENGTH_SHORT).show()
@@ -1844,22 +2807,7 @@ class MainActivity : AppCompatActivity() {
                 updateSwitchState()
             }
         } else if (!usedToday) {
-            AlertDialog.Builder(this)
-                .setTitle(getString(R.string.pref_emergency_title))
-                .setMessage(getString(R.string.emergency_action_start_15))
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.ok) { _, _ ->
-                    val ok = EmergencyBypassStore.enableIfAllowed(this, 15)
-                    if (ok) {
-                        SwitchModeStore.setTemporarilyDisabled(this, 15 * 60_000L)
-                        Toast.makeText(this, getString(R.string.emergency_enabled_toast, 15), Toast.LENGTH_SHORT).show()
-                        BlockingRuntime.ensureRunning(this)
-                        updateSwitchState()
-                    } else {
-                        Toast.makeText(this, getString(R.string.emergency_used_today), Toast.LENGTH_SHORT).show()
-                    }
-                }
-                .showAccented()
+            requestEmergencyPinBeforeStart()
             return
         }
 
@@ -1869,22 +2817,26 @@ class MainActivity : AppCompatActivity() {
             else -> getString(R.string.pref_emergency_title)
         }
 
-        val builder = AlertDialog.Builder(this)
-            .setTitle(title)
-            .setNegativeButton(R.string.cancel, null)
-
         if (labels.isNotEmpty()) {
-            builder.setItems(labels.toTypedArray()) { _, which ->
+            showSwitchlyOptionDialog(
+                title = title,
+                options = labels.map { label ->
+                    SwitchlyDialogOption(
+                        title = label,
+                        destructive = label == getString(R.string.emergency_action_end)
+                    )
+                }
+            ) { which ->
                 runCatching { actions[which].invoke() }
                 updateEmergencyHintVisibility()
             }
+        } else {
+            AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(R.string.emergency_used_today)
+                .setNegativeButton(R.string.cancel, null)
+                .showAccented()
         }
-
-        if (!active && !paused && usedToday) {
-            builder.setMessage(R.string.emergency_used_today)
-        }
-
-        builder.showAccented()
     }
 
     private fun markTempModeDiscovered(showSnack: Boolean) {
@@ -1903,12 +2855,14 @@ class MainActivity : AppCompatActivity() {
                 val anchor = findViewById<View>(R.id.bottomNav)
                 if (anchor != null) snack.setAnchorView(anchor)
             }
-            snack.show()
+            snack.applySwitchlyStyle().show()
         }
     }
 
     private fun trackPrimaryToggleTapForTempNudge() {
-        if (hasDiscoveredTempMode()) return
+        if (hasDiscoveredTempMode()) {
+            return
+        }
 
         val prefs = uiHintsPrefs()
         val taps = prefs.getInt(KEY_PRIMARY_TOGGLE_TAP_COUNT, 0) + 1
@@ -1924,15 +2878,15 @@ class MainActivity : AppCompatActivity() {
                 val anchor = findViewById<View>(R.id.bottomNav)
                 if (anchor != null) snack.setAnchorView(anchor)
             }
-            snack.show()
+            snack.applySwitchlyStyle().show()
         }
     }
 
     private fun applyLockedUi(locked: Boolean) {
         val profileLocked = locked || isProfileSwitchLockedWhileEnabled()
-        val appPickingLocked = locked || isAppPickingLockedWhileEnabled()
+        val appPickingLocked = isAppPickingLockedWhileEnabled()
         val websitesLocked = EditingLockGuard.isLocked(this)
-        val inAppLocked = SwitchModeStore.isBaseEnabled(this) || EditingLockGuard.isLocked(this)
+        val inAppLocked = EditingLockGuard.isLocked(this)
         val nfcWriteLocked = isNfcTagWritingLocked()
         val blockedNotificationsLocked = isProtectionActivelyEnforced()
 
@@ -1944,13 +2898,12 @@ class MainActivity : AppCompatActivity() {
         val profileAlpha = if (profileLocked) 0.5f else 1f
         val appPickingAlpha = if (appPickingLocked) 0.5f else 1f
 
-        // Quick actions (Permissions stays available so users can fix setup)
+        // Keep locked quick actions clickable so they can show explanatory dialogs where needed.
         // Keep locked tiles clickable so they can show the explanatory lock dialog.
         tileManageApps.isEnabled = true
         tileProfiles.isEnabled = true
         tileWriteNfc.isEnabled = true
         tileToggleOptions.isEnabled = true
-        tilePermissions.isEnabled = true
         tileNfcWrite.isEnabled = true
         tileBlockedNotifications.isEnabled = true
         tileQr.isEnabled = true
@@ -1960,7 +2913,6 @@ class MainActivity : AppCompatActivity() {
         tileProfiles.alpha = profileAlpha
         tileWriteNfc.alpha = if (websitesLocked) lockedTileAlpha() else 1f
         tileToggleOptions.alpha = if (inAppLocked) lockedTileAlpha() else 1f
-        tilePermissions.alpha = 1f
         tileNfcWrite.alpha = if (nfcWriteLocked) lockedTileAlpha() else 1f
         tileBlockedNotifications.alpha = if (blockedNotificationsLocked) lockedTileAlpha() else 1f
         tileQr.alpha = 1f
@@ -1972,13 +2924,13 @@ class MainActivity : AppCompatActivity() {
     private fun lockedTileAlpha(): Float = LockedUi.cardAlpha(this)
 
     private fun isNfcTagWritingLocked(): Boolean {
-        return SwitchModeStore.isEnabled(this) &&
+        return EditingLockGuard.isLocked(this) &&
             !AutomationModeStore.isNfcTagWritingAllowedWhileEnabled(this)
     }
 
     private fun refreshProfilesUi() {
         val profiles: List<String> = ProfileStore.getProfiles(this).toList().sorted()
-        val adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_list_item_1, profiles)
+        val adapter = SwitchlyDropdownAdapter(this, profiles)
         profileDropdown.setAdapter(adapter)
 
         // Keep dropdown width aligned with the field (prevents full-screen-wide popup on some OEMs).
@@ -1997,7 +2949,7 @@ class MainActivity : AppCompatActivity() {
         profileDropdown.setOnItemClickListener { _, _, pos, _ ->
             val selected = adapter.getItem(pos) ?: return@setOnItemClickListener
 
-            if (!ensureCanSwitchProfiles(showToast = true)) {
+            if (!ensureCanSwitchProfiles(showFeedback = true)) {
                 val cur = ProfileStore.getCurrent(this)
                 profileDropdown.setText(cur ?: "", false)
                 return@setOnItemClickListener
@@ -2006,6 +2958,16 @@ class MainActivity : AppCompatActivity() {
             ProfileStore.setCurrent(this, selected)
             refreshBlockedList()
             updateSwitchState()
+            Snackbar.make(
+                snackRoot(),
+                getString(
+                    R.string.profile_set_active_rules_toast,
+                    selected,
+                    ProfileStore.getSelectedForProfileMode(this, selected).size.let { count -> resources.getQuantityString(R.plurals.profile_app_count, count, count) },
+                    DomainBlockStore.getDomains(this).size.let { count -> resources.getQuantityString(R.plurals.profile_website_count, count, count) },
+                ),
+                Snackbar.LENGTH_SHORT
+            ).applySwitchlyStyle().show()
         }
     }
 
@@ -2013,141 +2975,95 @@ class MainActivity : AppCompatActivity() {
         return findViewById(android.R.id.content) ?: window.decorView
     }
 
-    private fun showAddProfileDialog() {
-        // Safety guard: even if called directly elsewhere, don't allow when switching is locked.
-        if (!ensureCanSwitchProfiles(showToast = true)) return
-
-        val sheet = BottomSheetDialog(this)
-        val parent = findViewById<ViewGroup>(android.R.id.content)
-        val view = layoutInflater.inflate(R.layout.bottom_sheet_add_profile, parent, false)
-        sheet.setContentView(view)
-
-        val icon = view.findViewById<ImageView>(R.id.icon)
-        val til = view.findViewById<TextInputLayout>(R.id.tilProfile)
-        val et = view.findViewById<TextInputEditText>(R.id.etProfile)
-        val btnCancel = view.findViewById<MaterialButton>(R.id.btnCancel)
-        val btnCreate = view.findViewById<MaterialButton>(R.id.btnCreate)
-
-        val accent = AccentColor.getAccentColorInt(this)
-        val tint = AccentColor.getActiveColor(this)
-        val onAccent = if (ColorUtils.calculateLuminance(accent) > 0.52) Color.BLACK else Color.WHITE
-
-        icon?.imageTintList = tint
-        til.setStartIconTintList(tint)
-        btnCancel.backgroundTintList = tint
-        btnCreate.backgroundTintList = tint
-        btnCancel.setTextColor(onAccent)
-        btnCreate.setTextColor(onAccent)
-
-        fun validate(): Boolean {
-            val name = et.text?.toString()?.trim().orEmpty()
-            return when {
-                name.length < 2 -> {
-                    til.error = getString(R.string.profile_name_too_short); false
-                }
-                ProfileStore.getProfiles(this).contains(name) -> {
-                    til.error = getString(R.string.profile_name_exists, name); false
-                }
-                else -> {
-                    til.error = null; true
-                }
-            }
-        }
-
-        btnCreate.isEnabled = false
-        et.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                btnCreate.isEnabled = validate()
-            }
-            override fun afterTextChanged(s: android.text.Editable?) {}
-        })
-
-        btnCancel.setOnClickListener { sheet.dismiss() }
-
-        btnCreate.setOnClickListener {
-            if (!validate()) return@setOnClickListener
-            val name = et.text?.toString()?.trim().orEmpty()
-
-            val added = ProfileStore.addProfile(this, name)
-            if (added) {
-                ProfileStore.setCurrent(this, name)
-                refreshProfilesUi()
-                profileDropdown.setText(name, false)
-                refreshBlockedList()
-                updateSwitchState()
-                sheet.dismiss()
-
-                Snackbar.make(
-                    snackRoot(),
-                    getString(R.string.profile_created, name),
-                    Snackbar.LENGTH_SHORT
-                ).show()
-            } else {
-                til.error = getString(R.string.profile_name_exists, name)
-            }
-        }
-
-        sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-        sheet.show()
-    }
-
     private fun showBlockedAppQuickActions(item: AppDisplay) {
         if (!item.isAvailable) {
-            if (!ensureCanRemoveBlockedApp(showToast = true)) return
+            if (!ensureCanRemoveBlockedApp(showFeedback = true)) {
+                return
+            }
             confirmRemoveBlockedApp(item)
             return
         }
 
-        val options = arrayOf(
-            getString(R.string.dashboard_blocked_app_action_edit_limits),
-            getString(R.string.dashboard_blocked_app_action_remove)
-        )
+        val actions = mutableListOf<Pair<SwitchlyDialogOption, () -> Unit>>()
 
-        AlertDialog.Builder(this)
-            .setTitle(item.label)
-            .setItems(options) { _, which ->
-                when (which) {
-                    0 -> showBlockedAppLimitActions(item)
-                    1 -> confirmRemoveBlockedApp(item)
-                }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .showAccented()
+        if (hasWebsiteRulesShortcut(item)) {
+            actions += SwitchlyDialogOption(
+                title = getString(R.string.app_picker_row_action_website_rules),
+                summary = getString(R.string.app_picker_row_action_website_rules_summary),
+                iconRes = R.drawable.language_24
+            ) to { openWebsiteRulesFromHomeList(item) }
+        }
+
+        if (hasInAppRulesShortcut(item)) {
+            actions += SwitchlyDialogOption(
+                title = getString(R.string.app_picker_row_action_in_app_rules),
+                summary = getString(R.string.app_picker_row_action_in_app_rules_summary),
+                iconRes = R.drawable.tune_24
+            ) to { openInAppRulesFromHomeList(item) }
+        }
+
+        actions += SwitchlyDialogOption(
+            title = getString(R.string.dashboard_blocked_app_action_edit_limits),
+            summary = getString(R.string.dashboard_blocked_app_action_edit_limits_summary, item.label),
+            iconRes = R.drawable.schedule_24
+        ) to { showBlockedAppLimitActions(item) }
+
+        actions += SwitchlyDialogOption(
+            title = getString(R.string.dashboard_blocked_app_action_remove),
+            summary = getString(R.string.dashboard_blocked_app_action_remove_summary, item.label),
+            iconRes = R.drawable.delete_24,
+            destructive = true
+        ) to { confirmRemoveBlockedApp(item) }
+
+        showSwitchlyOptionDialog(
+            title = item.label,
+            options = actions.map { it.first },
+            showCancelButton = false
+        ) { index ->
+            actions.getOrNull(index)?.second?.invoke()
+        }
+    }
+
+    private fun hasWebsiteRulesShortcut(item: AppDisplay): Boolean =
+        item.isAvailable && isBrowserPackage(item.pkg)
+
+    private fun hasInAppRulesShortcut(item: AppDisplay): Boolean =
+        item.isAvailable && item.pkg in InAppRuleStore.supportedPackages()
+
+    private fun openWebsiteRulesFromHomeList(item: AppDisplay) {
+        Toast.makeText(
+            this,
+            getString(R.string.app_picker_open_website_rules_for, item.label),
+            Toast.LENGTH_SHORT
+        ).show()
+        startActivity(Intent(this, ManageBlockedWebsitesActivity::class.java))
+    }
+
+    private fun openInAppRulesFromHomeList(item: AppDisplay) {
+        Toast.makeText(
+            this,
+            getString(R.string.app_picker_open_in_app_rules_for, item.label),
+            Toast.LENGTH_SHORT
+        ).show()
+        startActivity(
+            Intent(this, InAppRulesActivity::class.java)
+                .putExtra(InAppRulesActivity.EXTRA_FOCUS_PACKAGE, item.pkg)
+        )
     }
 
     private fun showBlockedAppLimitActions(item: AppDisplay) {
-        val options = arrayOf(
-            getString(R.string.dashboard_blocked_app_action_time_limit),
-            getString(R.string.dashboard_blocked_app_action_open_limit)
+        QuickLimitDialogs.showForApp(
+            activity = this,
+            pkg = item.pkg,
+            label = item.label,
+            onChanged = { refreshBlockedList() }
         )
-
-        AlertDialog.Builder(this)
-            .setTitle(R.string.dashboard_blocked_app_limits_title)
-            .setItems(options) { _, which ->
-                when (which) {
-                    0 -> QuickLimitDialogs.showForApp(
-                        activity = this,
-                        pkg = item.pkg,
-                        label = item.label,
-                        startOnAttempts = false,
-                        onChanged = { refreshBlockedList() }
-                    )
-                    1 -> QuickLimitDialogs.showForApp(
-                        activity = this,
-                        pkg = item.pkg,
-                        label = item.label,
-                        startOnAttempts = true,
-                        onChanged = { refreshBlockedList() }
-                    )
-                }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .showAccented()
     }
 
     private fun confirmRemoveBlockedApp(item: AppDisplay) {
-        if (!ensureCanRemoveBlockedApp(showToast = true)) return
+        if (!ensureCanRemoveBlockedApp(showFeedback = true)) {
+            return
+        }
 
         AlertDialog.Builder(this)
             .setTitle(R.string.dashboard_blocked_app_remove_title)
@@ -2161,11 +3077,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun removeBlockedApp(item: AppDisplay) {
         val profile = ProfileStore.getCurrent(this)
-        if (profile.isNullOrBlank()) return
+        if (profile.isNullOrBlank()) {
+            return
+        }
 
-        val blocked = ProfileStore.getBlockedForProfile(this, profile).toMutableSet()
-        blocked.remove(item.pkg)
-        ProfileStore.setBlockedForProfile(this, profile, blocked)
+        val selected = ProfileStore.getSelectedForProfileMode(this, profile).toMutableSet()
+        selected.remove(item.pkg)
+        ProfileStore.setSelectedForProfileMode(this, profile, selected)
 
         UsageLimitStore.setLimitMinutes(this, profile, item.pkg, 0)
         SessionLimitStore.setLimitMinutes(this, profile, item.pkg, 0)
@@ -2180,11 +3098,62 @@ class MainActivity : AppCompatActivity() {
             snackRoot(),
             getString(R.string.dashboard_blocked_app_removed, item.label),
             Snackbar.LENGTH_SHORT
-        ).show()
+        ).applySwitchlyStyle().show()
+    }
+
+    private fun updateManagedAppListHeader(profile: String?) {
+        val isAllow = !profile.isNullOrBlank() && ProfileRuleModeStore.isAllowMode(this, profile)
+        if (::blockedHeader.isInitialized) {
+            blockedHeader.setText(if (isAllow) R.string.pick_allowed_apps else R.string.pick_blocked_apps)
+        }
+        if (::tvEmpty.isInitialized) {
+            tvEmpty.setText(if (isAllow) R.string.no_allowed_apps else R.string.no_blocked_apps)
+        }
+    }
+
+    private fun isManagedAppListExpanded(): Boolean {
+        val sp = PreferenceManager.getDefaultSharedPreferences(this)
+        return sp.getBoolean(KEY_BLOCKED_APPS_EXPANDED, false)
+    }
+
+    private fun toggleManagedAppListExpanded() {
+        val expanded = !isManagedAppListExpanded()
+        PreferenceManager.getDefaultSharedPreferences(this).edit {
+            putBoolean(KEY_BLOCKED_APPS_EXPANDED, expanded)
+        }
+        updateManagedAppListExpandedUi(animate = true)
+    }
+
+    private fun updateManagedAppListExpandedUi(animate: Boolean) {
+        if (!::layoutBlockedAppsContent.isInitialized || !::ivBlockedAppsChevron.isInitialized) {
+            return
+        }
+
+        val expanded = isManagedAppListExpanded()
+        ivBlockedAppsChevron.animate().cancel()
+        ivBlockedAppsChevron.rotation = 0f
+        ivBlockedAppsChevron.setImageResource(
+            if (expanded) R.drawable.keyboard_arrow_up_24 else R.drawable.keyboard_arrow_down_24
+        )
+        ivBlockedAppsChevron.contentDescription = getString(
+            if (expanded) R.string.dashboard_blocked_apps_collapse else R.string.dashboard_blocked_apps_expand
+        )
+
+        if (animate) {
+            if (expanded) {
+                layoutBlockedAppsContent.showFade()
+            } else {
+                layoutBlockedAppsContent.hideFade()
+            }
+        } else {
+            layoutBlockedAppsContent.visibility = if (expanded) View.VISIBLE else View.GONE
+            layoutBlockedAppsContent.alpha = 1f
+        }
     }
 
     private fun refreshBlockedList() {
         val current = ProfileStore.getCurrent(this)
+        updateManagedAppListHeader(current)
         val pkgs: List<String> = loadBlockedPkgsFor(current)
         val appContext = applicationContext
         val requestSeq = ++blockedListRefreshSeq
@@ -2206,52 +3175,62 @@ class MainActivity : AppCompatActivity() {
             if (requestSeq != blockedListRefreshSeq || !currentCoroutineContext().isActive) return@launch
 
             val isEmpty = items.isEmpty()
-            if (isEmpty) {
-                layoutBlockedAppsEmpty.showFade()
+            if (!shouldShowHomeBlockedApps()) {
+                cardBlockedApps.hideFade()
+                layoutBlockedAppsEmpty.hideFade()
                 rvBlocked.hideFade()
             } else {
-                layoutBlockedAppsEmpty.hideFade()
-                rvBlocked.showFade()
+                cardBlockedApps.showFade()
+                updateManagedAppListExpandedUi(animate = false)
+                if (isEmpty) {
+                    layoutBlockedAppsEmpty.showFade()
+                    rvBlocked.hideFade()
+                } else {
+                    layoutBlockedAppsEmpty.hideFade()
+                    rvBlocked.showFade()
+                }
             }
 
             blockedAdapter.submitList(items) {
-                // The managed-app rows include live status chips (e.g. "Limit reached") that are derived from runtime state rather than DiffUtil item content.
-                // When the list contents themselves have not changed, returning to Home after a limit is hit would otherwise keep the old chip text until some unrelated state change forced a rebind.
-                notifyBlockedChipsChanged()
+                // Rule/limit summaries are backed by stores rather than AppDisplay fields, so DiffUtil can legitimately see the same item after an edit.
+                // Rebind the committed managed-app rows without invalidating the whole RecyclerView.
+                val itemCount = blockedAdapter.itemCount
+                if (itemCount > 0) {
+                    blockedAdapter.notifyItemRangeChanged(0, itemCount)
+                }
             }
 
-            cachedBlockedApps = items
-            updateBlockedNowCard()
         }
     }
 
     private fun loadBlockedPkgsFor(profile: String?): List<String> {
-        if (profile.isNullOrEmpty()) return emptyList()
-
-        val sp = getSharedPreferences("switchly_prefs", MODE_PRIVATE)
-        val key = "blocked_apps_$profile"
-
-        // If the stored type is wrong, don't crash — drop the value.
-        val explicitlyBlocked = try {
-            sp.getStringSet(key, emptySet())?.toSet() ?: emptySet()
-        } catch (_: ClassCastException) {
-            sp.edit { remove(key) }
-            emptySet()
+        if (profile.isNullOrEmpty()) {
+            return emptyList()
         }
 
-        // Limited apps are also managed by the profile and should appear together with the other selected apps, even if the stored blocked-app set was not updated.
+        // Limited apps are also managed by the profile and should appear together with the other selected apps, even if the stored selected-app set was not updated.
+        val explicitlyBlocked = ProfileStore.getSelectedForProfileMode(this, profile)
+
         val limited = buildSet {
             addAll(UsageLimitStore.getAllLimitedPackages(this@MainActivity, profile))
             addAll(SessionLimitStore.getAllLimitedPackages(this@MainActivity, profile))
             addAll(AttemptLimitStore.getAllLimitedPackages(this@MainActivity, profile))
         }
+        val inAppRulePackages = InAppRuleStore.getPackagesWithEnabledRules(this, profile)
 
-        return (explicitlyBlocked + limited)
+        return (explicitlyBlocked + limited + inAppRulePackages)
             .asSequence()
             .filter { it.isNotBlank() }
             .distinct()
             .sorted()
             .toList()
+    }
+
+    private fun isInAppOnlyManagedApp(ctx: Context, profile: String, pkgName: String): Boolean {
+        if (!InAppRuleStore.hasEnabledRulesForPackage(ctx, profile, pkgName)) {
+            return false
+        }
+        return !ProfileStore.getBlockedForProfile(ctx, profile).contains(pkgName)
     }
 
     private fun resolveAppDisplay(context: Context, pkg: String): AppDisplay {
@@ -2279,7 +3258,7 @@ class MainActivity : AppCompatActivity() {
         val oldBounds = copyBounds()
         setBounds(0, 0, size, size)
         draw(canvas)
-        setBounds(oldBounds)
+        bounds = oldBounds
         return bitmap.toDrawable(context.resources)
     }
 
@@ -2289,92 +3268,6 @@ class MainActivity : AppCompatActivity() {
         val icon: Drawable,
         val isAvailable: Boolean
     )
-
-    data class BlockedNowItem(
-        val label: String,
-        val pkg: String,
-        val icon: Drawable,
-        val reason: String,
-        val isAvailable: Boolean
-    )
-
-    private class BlockedNowAdapter :
-        ListAdapter<BlockedNowItem, BlockedNowAdapter.VH>(DIFF) {
-
-        class VH(v: View) : RecyclerView.ViewHolder(v) {
-            val rowRoot: View = v.findViewById(R.id.rowRoot)
-            val icon: ImageView = v.findViewById(R.id.appIcon)
-            val name: TextView = v.findViewById(R.id.appName)
-            val pkg: TextView = v.findViewById(R.id.appPkg)
-            val reason: TextView = v.findViewById(R.id.appReason)
-            val unavailableChip: TextView = v.findViewById(R.id.tvUnavailableChip)
-            val unavailableHint: TextView = v.findViewById(R.id.tvUnavailableHint)
-
-            private fun dp(value: Float): Int =
-                (value * itemView.resources.displayMetrics.density).toInt()
-
-            fun bind(item: BlockedNowItem) {
-                val ctx = itemView.context
-                icon.setImageDrawable(item.icon)
-                pkg.text = item.pkg
-
-                if (item.isAvailable) {
-                    name.text = item.label
-                    reason.text = item.reason
-                    reason.visibility = View.VISIBLE
-
-                    rowRoot.background = null
-                    unavailableChip.visibility = View.GONE
-                    unavailableHint.visibility = View.GONE
-                } else {
-                    name.text = ctx.getString(R.string.unavailable_app_label)
-                    reason.visibility = View.GONE
-
-                    val bg = GradientDrawable().apply {
-                        shape = GradientDrawable.RECTANGLE
-                        cornerRadius = dp(12f).toFloat()
-                        setColor(ContextCompat.getColor(ctx, R.color.unavailable_row_bg))
-                        setStroke(dp(1f), ContextCompat.getColor(ctx, R.color.unavailable_row_stroke))
-                    }
-                    rowRoot.background = bg
-
-                    val chipBg = GradientDrawable().apply {
-                        shape = GradientDrawable.RECTANGLE
-                        cornerRadius = dp(999f).toFloat()
-                        setColor(ContextCompat.getColor(ctx, R.color.unavailable_chip_bg))
-                    }
-                    unavailableChip.background = chipBg
-                    unavailableChip.setTextColor(ContextCompat.getColor(ctx, R.color.unavailable_chip_text))
-                    unavailableChip.visibility = View.VISIBLE
-                    unavailableHint.visibility = View.GONE
-                }
-            }
-        }
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-            val v = LayoutInflater.from(parent.context)
-                .inflate(R.layout.row_blocked_now, parent, false)
-            return VH(v)
-        }
-        override fun onBindViewHolder(holder: VH, position: Int) {
-            holder.bind(getItem(position))
-        }
-
-        companion object {
-            private val DIFF = object : DiffUtil.ItemCallback<BlockedNowItem>() {
-                override fun areItemsTheSame(oldItem: BlockedNowItem, newItem: BlockedNowItem): Boolean {
-                    return oldItem.pkg == newItem.pkg && oldItem.reason == newItem.reason
-                }
-
-                override fun areContentsTheSame(oldItem: BlockedNowItem, newItem: BlockedNowItem): Boolean {
-                    return oldItem.pkg == newItem.pkg &&
-                        oldItem.label == newItem.label &&
-                        oldItem.reason == newItem.reason &&
-                        oldItem.isAvailable == newItem.isAvailable
-                }
-            }
-        }
-    }
 
     private class BlockedAppsAdapter(
         private val onAppClick: (AppDisplay) -> Unit,
@@ -2425,10 +3318,13 @@ class MainActivity : AppCompatActivity() {
                     OpenCountStore.getToday(ctx, profile ?: "default", item.pkg) >= attemptLimit
                 } else false
 
-                val limitReached = if (limitMin > 0) {
-                    val limitMs = limitMin.toLong() * 60_000L
-                    val usedMs = AppUsageToday.getUsageMsToday(ctx, item.pkg)
-                    LimitReachedStore.isReachedToday(ctx, item.pkg) || usedMs >= limitMs
+                val limitReached = if (limitMin > 0 && !profile.isNullOrBlank()) {
+                    val resetMode = UsageLimitResetStore.getMode(ctx, profile, item.pkg)
+                    if (resetMode == UsageLimitResetStore.MODE_SESSION) {
+                        UsageLimitSessionRuntimeStore.get(ctx, profile, item.pkg)?.reached == true
+                    } else {
+                        LimitReachedStore.isReachedToday(ctx, profile, item.pkg)
+                    }
                 } else false
 
                 val hasAnyLimit = limitMin > 0 || sessionLimitMin > 0 || attemptLimit > 0
@@ -2463,7 +3359,24 @@ class MainActivity : AppCompatActivity() {
 
                 val lines = mutableListOf<String>()
                 if (limitMin > 0) {
-                    lines += ctx.getString(R.string.daily_limit_value_format, limitMin)
+                    val profileName = profile.orEmpty()
+                    val resetMode = if (profileName.isNotBlank()) {
+                        UsageLimitResetStore.getMode(ctx, profileName, pkgName)
+                    } else UsageLimitResetStore.MODE_DAY
+                    lines += ctx.getString(
+                        if (resetMode == UsageLimitResetStore.MODE_SESSION) R.string.session_reset_limit_value_format else R.string.daily_limit_value_format,
+                        limitMin
+                    )
+                    if (resetMode == UsageLimitResetStore.MODE_SESSION && profileName.isNotBlank()) {
+                        UsageLimitSessionRuntimeStore.get(ctx, profileName, pkgName)?.let { state ->
+                            lines += ctx.getString(
+                                R.string.session_limit_usage_summary,
+                                StatsFormat.prettyMsWithSeconds(state.usedMs),
+                                StatsFormat.prettyMsWithSeconds(state.limitMs),
+                                StatsFormat.prettyMsWithSeconds(state.remainingMs)
+                            )
+                        }
+                    }
                 }
                 if (sessionLimitMin > 0) {
                     lines += ctx.getString(R.string.session_limit_label, sessionLimitMin)
@@ -2476,15 +3389,26 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
 
-                return if (lines.isNotEmpty()) {
-                    when (lines.size) {
+                if (lines.isNotEmpty()) {
+                    return when (lines.size) {
                         1 -> lines.first()
                         2 -> lines.joinToString(separator = "  –  ")
                         else -> lines.joinToString(separator = "  •  ")
                     }
-                } else {
-                    ctx.getString(R.string.in_app_surface_always_block)
                 }
+
+                if (!profile.isNullOrBlank() && isInAppOnlyManagedApp(ctx, profile, pkgName)) {
+                    return ctx.getString(R.string.app_picker_in_app_rules_pinned_hint)
+                }
+
+                return ctx.getString(R.string.in_app_surface_always_block)
+            }
+
+            private fun isInAppOnlyManagedApp(ctx: Context, profile: String, pkgName: String): Boolean {
+                if (!InAppRuleStore.hasEnabledRulesForPackage(ctx, profile, pkgName)) {
+                    return false
+                }
+                return !ProfileStore.getBlockedForProfile(ctx, profile).contains(pkgName)
             }
 
             fun bind(item: AppDisplay, editEnabled: Boolean) {
@@ -2566,7 +3490,9 @@ class MainActivity : AppCompatActivity() {
                 bindActions(holder, item, editEnabled)
                 handled = true
             }
-            if (handled) return
+            if (handled) {
+                return
+            }
             super.onBindViewHolder(holder, position, payloads)
         }
 
@@ -2605,27 +3531,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        val quickActionsEnabled = areQuickActionsEnabled()
-        val qrAllowed = AutomationModeStore.isQrAllowed(this)
-        val barcodeAllowed = AutomationModeStore.isBarcodeAllowed(this)
-        val qrQuickTileShown = quickActionsEnabled && isQuickActionTileEnabled(KEY_QA_QR) && qrAllowed
-        val barcodeQuickTileShown = quickActionsEnabled && isQuickActionTileEnabled(KEY_QA_BARCODE) && barcodeAllowed
+        val scannerAvailable = AutomationModeStore.isQrAllowed(this) ||
+            AutomationModeStore.isBarcodeAllowed(this)
 
-        menu.findItem(R.id.action_qr_header)?.isVisible = qrAllowed && !qrQuickTileShown
-        menu.findItem(R.id.action_barcode_header)?.isVisible = barcodeAllowed && !barcodeQuickTileShown
+        // The shared scanner entry stays reachable while Switchly is active, even when Settings is locked or the optional Home quick-action cards are hidden.
+        menu.findItem(R.id.action_scanner_header)?.isVisible = scannerAvailable
         return super.onPrepareOptionsMenu(menu)
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         return when (item.itemId) {
-            R.id.action_qr_header -> {
-                startActivity(Intent(this, QrScanActivity::class.java)
-                    .putExtra(QrScanActivity.EXTRA_ALLOW_DIRECT_OPEN, true))
-                true
-            }
-            R.id.action_barcode_header -> {
-                startActivity(Intent(this, BarcodeScanActivity::class.java)
-                    .putExtra(BarcodeScanActivity.EXTRA_ALLOW_DIRECT_OPEN, true))
+            R.id.action_scanner_header -> {
+                openHeaderScanner()
                 true
             }
             R.id.action_info -> {
@@ -2651,53 +3568,93 @@ class MainActivity : AppCompatActivity() {
             .showAccented()
     }
 
-    private fun openQrScannerDirectly() {
+    private fun openHeaderScanner() {
+        val qrAllowed = AutomationModeStore.isQrAllowed(this)
+        val barcodeAllowed = AutomationModeStore.isBarcodeAllowed(this)
+        val mode = when {
+            qrAllowed && barcodeAllowed -> UnifiedScanActivity.ScanMode.AUTO
+            qrAllowed -> UnifiedScanActivity.ScanMode.QR_ONLY
+            barcodeAllowed -> UnifiedScanActivity.ScanMode.BARCODE_ONLY
+            else -> return
+        }
+        openUnifiedScannerDirectly(mode)
+    }
+
+    private fun openUnifiedScannerDirectly(mode: UnifiedScanActivity.ScanMode) {
         startActivity(
-            Intent(this, QrScanActivity::class.java)
-                .putExtra(QrScanActivity.EXTRA_ALLOW_DIRECT_OPEN, true)
+            Intent(this, UnifiedScanActivity::class.java)
+                .putExtra(UnifiedScanActivity.EXTRA_ALLOW_DIRECT_OPEN, true)
+                .putExtra(UnifiedScanActivity.EXTRA_SCAN_MODE, mode.raw)
         )
+    }
+
+    private fun openQrScannerDirectly() {
+        openUnifiedScannerDirectly(UnifiedScanActivity.ScanMode.QR_ONLY)
     }
 
     private fun openBarcodeScannerDirectly() {
-        startActivity(
-            Intent(this, BarcodeScanActivity::class.java)
-                .putExtra(BarcodeScanActivity.EXTRA_ALLOW_DIRECT_OPEN, true)
-        )
+        openUnifiedScannerDirectly(UnifiedScanActivity.ScanMode.BARCODE_ONLY)
     }
 
     private fun showBarcodeChoiceDialog() {
-        val items = arrayOf(getString(R.string.barcode_scan_title), getString(R.string.manage_barcodes_title))
-        MaterialAlertDialogBuilder(this)
-            .setTitle(getString(R.string.dashboard_tile_barcode))
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> openBarcodeScannerDirectly()
-                    1 -> {
-                        when {
-                            !AutomationModeStore.shouldShowBarcodeTools(this) ->
-                                Toast.makeText(this, R.string.toast_manage_barcodes_requires_enabled, Toast.LENGTH_LONG).show()
-                            EditingLockGuard.isLocked(this) ->
-                                EditingLockGuard.showLockedDialog(this, R.string.edit_locked_manage_barcodes)
-                            else -> startActivity(Intent(this, ManageBarcodesActivity::class.java))
-                        }
+        showSwitchlyOptionDialog(
+            title = getString(R.string.dashboard_tile_barcode),
+            options = listOf(
+                SwitchlyDialogOption(
+                    title = getString(R.string.barcode_scan_title),
+                    summary = getString(R.string.barcode_scan_option_summary),
+                    iconRes = R.drawable.barcode_24
+                ),
+                SwitchlyDialogOption(
+                    title = getString(R.string.manage_barcodes_title),
+                    summary = getString(R.string.barcode_manage_option_summary),
+                    iconRes = R.drawable.edit_24
+                )
+            )
+        ) { which ->
+            when (which) {
+                0 -> openBarcodeScannerDirectly()
+                1 -> {
+                    when {
+                        !AutomationModeStore.shouldShowBarcodeTools(this) ->
+                            Toast.makeText(this, R.string.toast_manage_barcodes_requires_enabled, Toast.LENGTH_LONG).show()
+                        EditingLockGuard.isLocked(this) ->
+                            EditingLockGuard.showLockedDialog(this, R.string.edit_locked_manage_barcodes)
+                        else -> startActivity(Intent(this, ManageBarcodesActivity::class.java))
                     }
                 }
             }
-            .setNegativeButton(getString(R.string.cancel), null)
-            .showAccented()
+        }
     }
 
     private fun showQrChoiceDialog() {
-        val items = arrayOf(getString(R.string.qr_scan_title), getString(R.string.qr_generate_title))
-        MaterialAlertDialogBuilder(this)
-            .setTitle(getString(R.string.qr_title))
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> openQrScannerDirectly()
-                    1 -> startActivity(Intent(this, QrGenerateActivity::class.java))
+        showSwitchlyOptionDialog(
+            title = getString(R.string.dashboard_tile_qr),
+            options = listOf(
+                SwitchlyDialogOption(
+                    title = getString(R.string.qr_scan_title),
+                    summary = getString(R.string.qr_scan_option_summary),
+                    iconRes = R.drawable.qr_code_24
+                ),
+                SwitchlyDialogOption(
+                    title = getString(R.string.qr_generate_title),
+                    summary = getString(R.string.qr_manage_option_summary),
+                    iconRes = R.drawable.edit_24
+                )
+            )
+        ) { which ->
+            when (which) {
+                0 -> openQrScannerDirectly()
+                1 -> {
+                    when {
+                        !AutomationModeStore.shouldShowQrTools(this) ->
+                            Toast.makeText(this, R.string.toast_manage_qr_requires_enabled, Toast.LENGTH_LONG).show()
+                        EditingLockGuard.isLocked(this) ->
+                            EditingLockGuard.showLockedDialog(this, R.string.edit_locked_manage_qr_codes)
+                        else -> startActivity(Intent(this, QrGenerateActivity::class.java))
+                    }
                 }
             }
-            .setNegativeButton(getString(R.string.cancel), null)
-            .showAccented()
+        }
     }
 }

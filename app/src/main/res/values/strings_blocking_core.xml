@@ -2,9 +2,30 @@
 <resources>
 
     <!-- ====================================================== -->
+    <!-- Rules hub -->
+    <!-- ====================================================== -->
+    <string name="rules_hub_title">Rules</string>
+    <string name="rules_hub_profiles_section">Profiles</string>
+    <string name="rules_hub_categories_section">Rules for this profile</string>
+    <string name="switchly_rules_locked_title">Open Rules?</string>
+    <string name="rules_restricted_open_message">Switchly is active. You can still add protection to the active profile. Changes that remove protection, widen allowed exceptions, switch rule modes, or edit protected settings remain locked.</string>
+    <string name="rules_open_restricted">Open Rules</string>
+    <string name="rules_apps_title">App rules</string>
+    <string name="rules_apps_summary">Choose blocked or allowed apps, limits, and app rules</string>
+    <string name="rules_websites_title">Website rules</string>
+    <string name="rules_websites_summary">Choose blocked or allowed website/domain rules for the active profile</string>
+    <string name="rules_inapp_title">In-app rules</string>
+    <string name="rules_inapp_summary">Choose blocked or allowed Shorts, Reels, feeds, and other supported in-app sections</string>
+
+    <!-- ====================================================== -->
     <!-- Automatic blocking -->
     <!-- ====================================================== -->
     <string name="app_picker_auto_block_new_apps_title">Automatically block newly installed apps</string>
-    <string name="app_picker_auto_block_new_apps_summary">When enabled, newly installed launchable apps are added to this profile automatically. Select all also turns this on for future installs.</string>
+    <string name="app_picker_auto_block_new_apps_summary">Newly installed launchable apps are added to this profile automatically. Safety-sensitive apps are skipped.</string>
+
+    <!-- ====================================================== -->
+    <!-- Active protection editing -->
+    <!-- ====================================================== -->
+    <string name="rules_tighten_only_active_message">You can add more protection while Switchly is active. Removing existing protection or widening allowed exceptions still requires an allowed control action.</string>
 
 </resources>

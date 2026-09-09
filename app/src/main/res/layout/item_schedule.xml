@@ -1,46 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+<com.google.android.material.card.MaterialCardView
+    xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/cardRoot"
+    style="@style/Switchly.Card"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginTop="8dp"
-    android:layout_marginBottom="4dp"
-    app:cardUseCompatPadding="true"
-    app:cardCornerRadius="18dp"
-    app:cardElevation="1dp">
+    android:layout_marginBottom="8dp"
+    android:foreground="?attr/selectableItemBackground"
+    android:clickable="true"
+    android:focusable="true"
+    app:cardElevation="1dp"
+    app:cardUseCompatPadding="true">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="14dp">
+        android:padding="16dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
 
             <com.google.android.material.checkbox.MaterialCheckBox
                 android:id="@+id/checkSelect"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="10dp"
-                android:visibility="gone"
                 android:clickable="false"
-                android:focusable="false" />
+                android:focusable="false"
+                android:visibility="gone" />
 
             <ImageView
                 android:id="@+id/imgKind"
                 android:layout_width="24dp"
                 android:layout_height="24dp"
-                android:src="@drawable/schedule_24"
                 android:contentDescription="@null"
-                app:tint="?attr/colorOnSurface" />
+                android:src="@drawable/schedule_24"
+                app:tint="?attr/colorPrimary" />
 
             <Space
-                android:layout_width="12dp"
+                android:layout_width="14dp"
                 android:layout_height="1dp" />
 
             <LinearLayout
@@ -53,38 +56,51 @@
                     android:id="@+id/textTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    style="@style/TextAppearance.Material3.TitleMedium"
-                    android:text="@string/schedule_item_title_placeholder" />
+                    android:text="@string/schedule_item_title_placeholder"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/textSubtitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    style="@style/TextAppearance.Material3.BodyMedium"
-                    android:alpha="0.78"
-                    android:text="@string/schedule_item_subtitle_placeholder" />
-
+                    android:alpha="0.86"
+                    android:text="@string/schedule_item_subtitle_placeholder"
+                    android:textColor="?android:attr/textColorSecondary"
+                    android:textSize="13sp" />
             </LinearLayout>
+
+            <ImageButton
+                android:id="@+id/btnTestScheduleInfo"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="2dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/schedules_test_title"
+                android:alpha="0.82"
+                android:padding="7dp"
+                android:src="@drawable/search_24"
+                app:tint="?android:attr/textColorSecondary" />
 
             <androidx.appcompat.widget.SwitchCompat
                 android:id="@+id/switchEnabled"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="0dp" />
+                android:layout_marginStart="2dp" />
         </LinearLayout>
 
         <TextView
             android:id="@+id/textNote"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginStart="38dp"
             android:layout_marginTop="6dp"
-            android:layout_marginStart="36dp"
-            style="@style/TextAppearance.Material3.BodySmall"
-            android:alpha="0.78"
+            android:visibility="gone"
+            android:alpha="0.86"
+            android:textColor="?android:attr/textColorSecondary"
+            android:textSize="13sp"
             android:maxLines="3"
-            android:ellipsize="end"
-            android:visibility="gone" />
-
+            android:ellipsize="end" />
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

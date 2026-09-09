@@ -24,9 +24,14 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.text.InputType
@@ -34,9 +39,9 @@ import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.util.Patterns
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -51,6 +56,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.graphics.toColorInt
+import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
@@ -59,26 +65,31 @@ import androidx.preference.PreferenceGroup
 import androidx.preference.PreferenceManager
 import androidx.preference.PreferenceScreen
 import androidx.preference.SwitchPreferenceCompat
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import at.saltyy.switchly.BuildConfig
 import at.saltyy.switchly.R
 import at.saltyy.switchly.auth.AccountDeletion
 import at.saltyy.switchly.blocking.BlockingRuntime
-import at.saltyy.switchly.data.prefs.AdvancedModeStore
+import at.saltyy.switchly.data.prefs.ActivityHistoryLogStore
 import at.saltyy.switchly.data.prefs.AppLogStore
 import at.saltyy.switchly.data.prefs.AutomationModeStore
 import at.saltyy.switchly.data.prefs.BlockingToggleKeys
 import at.saltyy.switchly.data.prefs.EmergencyBypassStore
+import at.saltyy.switchly.data.prefs.ProfileStore
 import at.saltyy.switchly.data.prefs.SchedulePlanner
 import at.saltyy.switchly.data.prefs.SwitchModeStore
+import at.saltyy.switchly.data.sync.BackupCategory
+import at.saltyy.switchly.data.sync.BackupCategoryFilter
+import at.saltyy.switchly.data.sync.BackupSelection
+import at.saltyy.switchly.data.sync.BackupSelectionStore
+import at.saltyy.switchly.data.statistics.StatsPersistence
 import at.saltyy.switchly.data.sync.CloudSyncRuntime
 import at.saltyy.switchly.data.sync.FileBackupRuntime
 import at.saltyy.switchly.feature.about.AppInfoActivity
 import at.saltyy.switchly.feature.about.DeveloperInfoActivity
-import at.saltyy.switchly.feature.about.DeveloperModeActivity
 import at.saltyy.switchly.feature.about.DeviceInfoActivity
 import at.saltyy.switchly.feature.about.OtherSwitchlyProductsActivity
+import at.saltyy.switchly.feature.about.PrivacyReportActivity
 import at.saltyy.switchly.feature.about.WhatsNewActivity
 import at.saltyy.switchly.feature.faq.FaqActivity
 import at.saltyy.switchly.feature.inbox.BlockedInboxActivity
@@ -91,14 +102,20 @@ import at.saltyy.switchly.premium.PremiumManager
 import at.saltyy.switchly.theme.AccentColor
 import at.saltyy.switchly.theme.CustomAccentApplier
 import at.saltyy.switchly.ui.MainActivity
+import at.saltyy.switchly.ui.dialog.showDestructiveAccented
 import at.saltyy.switchly.ui.dialog.showAccented
+import at.saltyy.switchly.ui.dialog.SwitchlyDialogOption
+import at.saltyy.switchly.ui.dialog.showSwitchlyOptionDialog
+import at.saltyy.switchly.ui.dialog.showSwitchlyMultiChoiceDialog
 import at.saltyy.switchly.ui.dialog.styleSwitchlyDialogButtons
+import at.saltyy.switchly.util.BatteryOptimizationRequest
 import at.saltyy.switchly.util.EditingLockGuard
 import at.saltyy.switchly.util.LocaleHelper
-import at.saltyy.switchly.util.PlayStoreUpdatePrompt
 import at.saltyy.switchly.util.TimeFormatPrefs
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.progressindicator.CircularProgressIndicator
+import org.json.JSONArray
 import com.google.android.material.radiobutton.MaterialRadioButton
 import com.google.firebase.auth.FirebaseAuth
 import java.text.DateFormat
@@ -106,7 +123,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Calendar
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class SettingsFragment : PreferenceFragmentCompat() {
 
@@ -120,7 +139,11 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
     fun currentScreenTitle(): String {
         val t = preferenceScreen?.title?.toString()
-        return if (!t.isNullOrBlank()) t else getString(R.string.settings)
+        return if (!t.isNullOrBlank()) {
+            t
+        } else {
+            getString(R.string.settings)
+        }
     }
 
     fun scrollToTop() {
@@ -137,18 +160,45 @@ class SettingsFragment : PreferenceFragmentCompat() {
         findPreference<Preference>("pref_blocked_inbox")?.isVisible = true
     }
 
-    private fun refreshDeveloperModePreference() {
-        findPreference<Preference>("pref_developer_mode")?.isVisible = AdvancedModeStore.isEnabled(requireContext())
+    private fun refreshHomeModeAppearancePrefs() {
+        val ctx = context ?: return
+        val currentMode = HomeModeDialogHelper.currentHomeLayoutMode(ctx)
+        val modeLabel = HomeModeDialogHelper.homeLayoutModeLabel(ctx, currentMode)
+        findPreference<Preference>("pref_home_mode_appearance")?.summary = modeLabel
+        findPreference<Preference>("pref_customize_home_appearance")?.isVisible = currentMode == ToggleOptionsActivity.HOME_MODE_CUSTOM
     }
+
+    private var focusApplied: Boolean = false
     private var authListener: FirebaseAuth.AuthStateListener? = null
     private var nextChangedReceiver: BroadcastReceiver? = null
     private var lastNestedNavKey: String? = null
     private var lastNestedNavAtMs: Long = 0L
+    private var pendingFileBackupSelection: BackupSelection? = null
+
+    private fun isRestrictedSettingsAccess(): Boolean {
+        return (activity as? SettingsActivity)?.isRestrictedAccessActive() == true
+    }
+
+    private fun applyRestrictedAccountDataState() {
+        val restricted = isRestrictedSettingsAccess()
+        val restrictedKeys = listOf(
+            "screen_backup_restore",
+            "pref_cloud_restore",
+            "pref_file_restore",
+            "pref_reset_app_data"
+        )
+        restrictedKeys.forEach { key ->
+            findPreference<Preference>(key)?.isEnabled = !restricted
+        }
+    }
 
     private val createBackupFileLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri: Uri? ->
-        uri ?: return@registerForActivityResult
+        if (uri == null) {
+            pendingFileBackupSelection = null
+            return@registerForActivityResult
+        }
         writeBackupFile(uri)
     }
 
@@ -159,7 +209,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         restoreBackupFile(uri)
     }
 
-    private data class IconActionItem(val title: String, val iconRes: Int)
+    private data class IconActionItem(val title: String, val iconRes: Int, val tintIcon: Boolean = true)
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         // If we are navigating into a nested PreferenceScreen (Help/Account/...), we pass the target root via fragment arguments.
@@ -209,6 +259,11 @@ class SettingsFragment : PreferenceFragmentCompat() {
                     false
                 } else {
                     SwitchModeStore.setEnabled(ctx, target)
+                    AppLogStore.append(
+                        ctx,
+                        "Profiles",
+                        "Manual toggle action=${if (target) "enable" else "disable"} profile=${ProfileStore.getCurrent(ctx)}"
+                    )
                     refreshLockUi()
                     true
                 }
@@ -240,6 +295,11 @@ class SettingsFragment : PreferenceFragmentCompat() {
                     false
                 } else {
                     SwitchModeStore.setEnabled(ctx, target)
+                    AppLogStore.append(
+                        ctx,
+                        "Profiles",
+                        "Manual toggle action=${if (target) "enable" else "disable"} profile=${ProfileStore.getCurrent(ctx)}"
+                    )
                     refreshLockUi()
                     true
                 }
@@ -284,27 +344,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
         findPreference<Preference>("pref_manage_profiles")?.apply {
             isVisible = true
             setOnPreferenceClickListener {
-                val ctx = requireContext()
-                val enabled = SwitchModeStore.isEnabled(ctx)
-                val emergencyActive = EmergencyBypassStore.isActive(ctx)
-                val emergencyPaused = EmergencyBypassStore.isPaused(ctx)
-                val requireNfc = SwitchModeStore.isNfcRequiredForDisable(ctx)
-                val profileLocked = if (!enabled && !emergencyActive) {
-                    false
-                } else if (requireNfc || emergencyActive || (enabled && emergencyPaused)) {
-                    true
-                } else {
-                    !AutomationModeStore.isProfileSwitchingAllowedWhileEnabled(ctx)
-                }
-                if (profileLocked) {
-                    val msgRes = if (enabled && !requireNfc && !emergencyActive && !emergencyPaused) {
-                        R.string.edit_locked_manage_profiles
-                    } else {
-                        R.string.toast_cannot_change_profile_while_locked
-                    }
-                    EditingLockGuard.showLockedDialog(ctx, msgRes)
-                    return@setOnPreferenceClickListener true
-                }
+                // Manage Profiles remains available while protection is active.
+                // The destination itself allows review/create/duplicate/rename/strictness-only app edits and keeps switching/deletion locked.
                 startActivity(Intent(requireContext(), ManageProfilesActivity::class.java))
                 true
             }
@@ -379,11 +420,20 @@ class SettingsFragment : PreferenceFragmentCompat() {
             true
         }
 
-        // Troubleshooting
-        findPreference<Preference>("pref_troubleshooting")?.setOnPreferenceClickListener {
-            startActivity(Intent(requireContext(), TroubleshootingActivity::class.java))
+        findPreference<Preference>("pref_home_mode_appearance")?.setOnPreferenceClickListener {
+            HomeModeDialogHelper.showHomeLayoutModeDialog(requireContext()) {
+                refreshHomeModeAppearancePrefs()
+            }
             true
         }
+
+        findPreference<Preference>("pref_customize_home_appearance")?.setOnPreferenceClickListener {
+            HomeModeDialogHelper.showCustomizeHomeDialog(requireContext()) {
+                refreshHomeModeAppearancePrefs()
+            }
+            true
+        }
+        refreshHomeModeAppearancePrefs()
 
         // Blocked notifications inbox
         findPreference<Preference>("pref_blocked_inbox")?.setOnPreferenceClickListener {
@@ -405,13 +455,19 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
         // Help -> Other help
         findPreference<Preference>("pref_other_help_battery")?.setOnPreferenceClickListener {
-            // Open system screen where the user can allow Switchly to ignore battery optimizations.
-            runCatching {
-                startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-            }.onFailure {
-                // Fallback: App details
-                val uri = android.net.Uri.fromParts("package", requireContext().packageName, null)
-                startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri))
+            val ctx = requireContext()
+            val directOpened = !BatteryOptimizationRequest.isAlreadyAllowed(ctx) && runCatching {
+                startActivity(BatteryOptimizationRequest.intent(ctx))
+                true
+            }.getOrDefault(false)
+
+            if (!directOpened) {
+                runCatching {
+                    startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                }.onFailure {
+                    val uri = Uri.fromParts("package", ctx.packageName, null)
+                    startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri))
+                }
             }
             true
         }
@@ -433,11 +489,6 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
         findPreference<Preference>("pref_about_developer_info")?.setOnPreferenceClickListener {
             startActivity(Intent(requireContext(), DeveloperInfoActivity::class.java))
-            true
-        }
-        refreshDeveloperModePreference()
-        findPreference<Preference>("pref_developer_mode")?.setOnPreferenceClickListener {
-            startActivity(Intent(requireContext(), DeveloperModeActivity::class.java))
             true
         }
         findPreference<Preference>("pref_about_other_switchly_products")?.setOnPreferenceClickListener {
@@ -475,25 +526,45 @@ class SettingsFragment : PreferenceFragmentCompat() {
         // Backup as standalone prefs
         findPreference<Preference>("pref_cloud_backup")?.apply {
             setOnPreferenceClickListener {
-                confirmAction(
-                    title = getString(R.string.settings_confirm_backup_title),
-                    message = getString(R.string.settings_confirm_backup_message),
-                    positiveText = getString(R.string.settings_confirm_backup_title),
-                ) {
-                    CloudSyncRuntime.pushLocalState(requireContext()) { ok, err ->
-                        val c = context ?: return@pushLocalState
-                        if (!isAdded) return@pushLocalState
-                        val msg = if (ok) {
-                            PreferenceManager.getDefaultSharedPreferences(c).edit {
-                                putLong("pref_last_backup_epoch_ms", System.currentTimeMillis())
+                showBackupSelectionFlow { selection ->
+                    confirmAction(
+                        title = getString(R.string.settings_confirm_backup_title),
+                        message = backupConfirmMessage(
+                            selection = selection,
+                            fullMessageRes = R.string.settings_confirm_backup_message_with_categories,
+                            includedOnlyMessageRes = R.string.settings_confirm_backup_message_with_included_categories,
+                        ),
+                        positiveText = getString(R.string.settings_confirm_backup_title),
+                    ) {
+                        val backupCtx = context ?: return@confirmAction
+                        val loadingDialog = showProgressDialog(
+                            backupCtx,
+                            R.string.pref_cloud_backup_title,
+                            R.string.cloud_backup_loading
+                        )
+                        val startBackup = {
+                            CloudSyncRuntime.pushLocalState(backupCtx, selection) { ok, err ->
+                                val c = context ?: return@pushLocalState
+                                if (!isAdded) return@pushLocalState
+                                if (loadingDialog.isShowing) loadingDialog.dismiss()
+                                val msg = if (ok) {
+                                    PreferenceManager.getDefaultSharedPreferences(c).edit {
+                                        putLong("pref_last_backup_epoch_ms", System.currentTimeMillis())
+                                    }
+                                    updateGooglePrefSummary()
+                                    updateCloudPrefVisibility()
+                                    if (err.isNullOrBlank()) {
+                                        getString(R.string.cloud_backup_ok)
+                                    } else {
+                                        getString(R.string.cloud_backup_ok_cleanup_warning)
+                                    }
+                                } else {
+                                    getString(R.string.cloud_error_fmt, err ?: getString(R.string.error_unknown))
+                                }
+                                Toast.makeText(c, msg, Toast.LENGTH_SHORT).show()
                             }
-                            updateGooglePrefSummary()
-                            updateCloudPrefVisibility()
-                            getString(R.string.cloud_backup_ok)
-                        } else {
-                            getString(R.string.cloud_error_fmt, err ?: getString(R.string.error_unknown))
                         }
-                        Toast.makeText(c, msg, Toast.LENGTH_SHORT).show()
+                        if (view?.post { startBackup() } != true) startBackup()
                     }
                 }
                 true
@@ -503,6 +574,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
         // Restore as standalone prefs
         findPreference<Preference>("pref_cloud_restore")?.apply {
             setOnPreferenceClickListener {
+                if (isRestrictedSettingsAccess()) {
+                    Toast.makeText(requireContext(), R.string.settings_restricted_action_unavailable, Toast.LENGTH_SHORT).show()
+                    return@setOnPreferenceClickListener true
+                }
                 confirmAction(
                     title = getString(R.string.settings_confirm_restore_title),
                     message = getString(R.string.settings_confirm_restore_message),
@@ -516,12 +591,19 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
         findPreference<Preference>("pref_file_backup")?.apply {
             setOnPreferenceClickListener {
-                confirmAction(
-                    title = getString(R.string.settings_confirm_file_backup_title),
-                    message = getString(R.string.settings_confirm_file_backup_message),
-                    positiveText = getString(R.string.settings_confirm_file_backup_title),
-                ) {
-                    createBackupFileLauncher.launch(defaultBackupFileName())
+                showBackupSelectionFlow { selection ->
+                    confirmAction(
+                        title = getString(R.string.settings_confirm_file_backup_title),
+                        message = backupConfirmMessage(
+                            selection = selection,
+                            fullMessageRes = R.string.settings_confirm_file_backup_message_with_categories,
+                            includedOnlyMessageRes = R.string.settings_confirm_file_backup_message_with_included_categories,
+                        ),
+                        positiveText = getString(R.string.settings_confirm_file_backup_title),
+                    ) {
+                        pendingFileBackupSelection = selection
+                        createBackupFileLauncher.launch(defaultBackupFileName())
+                    }
                 }
                 true
             }
@@ -529,6 +611,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
         findPreference<Preference>("pref_file_restore")?.apply {
             setOnPreferenceClickListener {
+                if (isRestrictedSettingsAccess()) {
+                    Toast.makeText(requireContext(), R.string.settings_restricted_action_unavailable, Toast.LENGTH_SHORT).show()
+                    return@setOnPreferenceClickListener true
+                }
                 confirmAction(
                     title = getString(R.string.settings_confirm_file_restore_title),
                     message = getString(R.string.settings_confirm_file_restore_message),
@@ -550,8 +636,17 @@ class SettingsFragment : PreferenceFragmentCompat() {
             }
         }
 
+        findPreference<Preference>("pref_privacy_report")?.setOnPreferenceClickListener {
+            startActivity(Intent(requireContext(), PrivacyReportActivity::class.java))
+            true
+        }
+
         // Local in-app reset (clear ALL app data)
         findPreference<Preference>("pref_reset_app_data")?.setOnPreferenceClickListener {
+            if (isRestrictedSettingsAccess()) {
+                Toast.makeText(requireContext(), R.string.settings_restricted_action_unavailable, Toast.LENGTH_SHORT).show()
+                return@setOnPreferenceClickListener true
+            }
             showResetAllDataDialog()
             true
         }
@@ -566,11 +661,22 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 true
             }
 
+        findPreference<Preference>("pref_about_store")?.setOnPreferenceClickListener {
+            val storeUrl = getString(R.string.about_store_url)
+            runCatching {
+                startActivity(Intent(Intent.ACTION_VIEW, storeUrl.toUri()))
+            }.onFailure {
+                Toast.makeText(requireContext(), R.string.store_open_failed, Toast.LENGTH_SHORT).show()
+            }
+            true
+        }
+
         // Initial UI state
         updateGooglePrefSummary()
         updateCloudPrefVisibility()
         refreshEmergencyPref()
         refreshLockUi()
+        applyRestrictedAccountDataState()
 
         // Live updates from SwitchModeStore
         SwitchModeStore.ensureInit(ctx)
@@ -599,11 +705,11 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
-    /**
-     * Navigate nested PreferenceScreens (Help/Account/...). Some setups do not automatically open nested screens, so we handle it explicitly.
-     */
+    // Navigate nested PreferenceScreens (Help/Account/...). Some setups do not automatically open nested screens, so we handle it explicitly.
     private fun openNestedPreferenceScreen(screenKey: String): Boolean {
-        if (screenKey.isBlank()) return false
+        if (screenKey.isBlank()) {
+            return false
+        }
 
         // Some AndroidX/device combinations can dispatch both callbacks for one tap.
         // Debounce identical navigation to avoid double back-stack entries ("back needs 2 taps").
@@ -615,7 +721,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
         lastNestedNavAtMs = now
 
         val currentRoot = arguments?.getString(ARG_PREFERENCE_ROOT)
-        if (currentRoot == screenKey) return true
+        if (currentRoot == screenKey) {
+            return true
+        }
 
         val fragment = SettingsFragment().apply {
             arguments = Bundle().apply {
@@ -660,7 +768,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
     private fun tintCategoryViewsInList() {
         val list = listView ?: return
-        if (categoryTitles.isEmpty()) return
+        if (categoryTitles.isEmpty()) {
+            return
+        }
         val accent = getCurrentAccentColor(requireContext())
 
         fun tintInView(v: View) {
@@ -708,7 +818,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
         val sp = PreferenceManager.getDefaultSharedPreferences(ctx)
         val show = sp.getBoolean(ToggleOptionsActivity.KEY_SHOW_NEXT_SCHEDULE, false)
         pref.isVisible = show
-        if (!show) return
+        if (!show) {
+            return
+        }
 
         if (!AutomationModeStore.isScheduleAllowed(ctx)) {
             pref.summary = getString(R.string.schedules_next_inactive_control_mode)
@@ -730,8 +842,39 @@ class SettingsFragment : PreferenceFragmentCompat() {
         return TimeFormatPrefs.formatMinutesOfDay(context, minutesOfDay)
     }
 
+    private fun pulseFocusedPreference(focusKey: String) {
+        val title = findPreference<Preference>(focusKey)?.title?.toString()?.takeIf { it.isNotBlank() } ?: return
+        val recycler = listView ?: return
+        recycler.postDelayed({
+            for (index in 0 until recycler.childCount) {
+                val row = recycler.getChildAt(index)
+                val matches = ArrayList<View>()
+                row.findViewsWithText(matches, title, View.FIND_VIEWS_WITH_TEXT)
+                if (matches.isNotEmpty()) {
+                    val originalAlpha = row.alpha
+                    row.animate()
+                        .alpha(minOf(originalAlpha, 0.58f))
+                        .setDuration(120L)
+                        .withEndAction { row.animate().alpha(originalAlpha).setDuration(240L).start() }
+                        .start()
+                    break
+                }
+            }
+        }, 180L)
+    }
+
     override fun onResume() {
         super.onResume()
+        if (!focusApplied) {
+            val focusKey = arguments?.getString(ARG_FOCUS_KEY)
+            if (!focusKey.isNullOrBlank()) {
+                listView?.post {
+                    runCatching { scrollToPreference(focusKey) }
+                    pulseFocusedPreference(focusKey)
+                }
+            }
+            focusApplied = true
+        }
         (activity as? SettingsActivity)?.setToolbarTitle(currentScreenTitle())
         refreshLockUi()
         refreshEmergencyPref()
@@ -739,8 +882,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
         updateNextScheduleIndicator()
         updateGooglePrefSummary()
         updateCloudPrefVisibility()
+        applyRestrictedAccountDataState()
         refreshBlockedInboxPreferenceState()
-        refreshDeveloperModePreference()
+        refreshHomeModeAppearancePrefs()
         CustomAccentApplier.applyIfNeeded(requireActivity())
         tintCategories()
         ensureDeveloperInfoIconAccent()
@@ -860,10 +1004,22 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
         val checked = values.indexOf(current).let { idx -> if (idx >= 0) idx else 0 }
 
+        val summaries = arrayOf(
+            getString(R.string.pref_language_system_summary),
+            getString(R.string.pref_language_en_summary),
+            getString(R.string.pref_language_de_summary)
+        )
+
         showSingleSelectCheckboxDialog(
             title = getString(R.string.pref_language_title),
             entries = entries,
             checkedIndex = checked,
+            summaries = summaries,
+            iconDrawables = arrayOf<Drawable?>(
+                badgeDrawable("AUTO"),
+                badgeDrawable("EN"),
+                badgeDrawable("DE")
+            ),
         ) { which, dialog ->
             val selected = values[which]
             prefs.edit { putString("pref_language", selected) }
@@ -875,28 +1031,6 @@ class SettingsFragment : PreferenceFragmentCompat() {
     }
 
     // Theme Dialog (Mode + Color)
-    private fun showThemeDialog() {
-        val ctx = requireContext()
-        val items = arrayOf(
-            getString(R.string.pref_theme_mode_title),
-            getString(R.string.pref_theme_color_title)
-        )
-
-        val dialog = MaterialAlertDialogBuilder(ctx)
-            .setTitle(getString(R.string.pref_theme_title))
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> showThemeModeDialog()
-                    1 -> showThemeColorDialog()
-                }
-            }
-            .setNegativeButton(getString(R.string.cancel), null)
-            .create()
-
-        dialog.setOnShowListener { dialog.styleSwitchlyDialogButtons() }
-        dialog.show()
-    }
-
     private fun showThemeModeDialog() {
         val ctx = requireContext()
         val prefs = PreferenceManager.getDefaultSharedPreferences(ctx)
@@ -910,10 +1044,22 @@ class SettingsFragment : PreferenceFragmentCompat() {
         val values = arrayOf("system", "light", "dark")
         val checked = values.indexOf(current).coerceAtLeast(0)
 
+        val summaries = arrayOf(
+            getString(R.string.pref_theme_mode_system_summary),
+            getString(R.string.pref_theme_mode_light_summary),
+            getString(R.string.pref_theme_mode_dark_summary)
+        )
+
         showSingleSelectCheckboxDialog(
             title = getString(R.string.pref_theme_mode_title),
             entries = entries,
             checkedIndex = checked,
+            summaries = summaries,
+            iconRes = arrayOf<Int?>(
+                R.drawable.tune_24,
+                R.drawable.light_mode_24,
+                R.drawable.dark_mode_24
+            ),
         ) { which, dialog ->
             val selected = values[which]
             prefs.edit { putString("pref_theme_mode", selected) }
@@ -940,10 +1086,22 @@ class SettingsFragment : PreferenceFragmentCompat() {
         val values = arrayOf("system", "24h", "12h")
         val checked = values.indexOf(current).coerceAtLeast(0)
 
+        val summaries = arrayOf(
+            getString(R.string.pref_time_format_system_summary),
+            getString(R.string.pref_time_format_24h_summary),
+            getString(R.string.pref_time_format_12h_summary)
+        )
+
         showSingleSelectCheckboxDialog(
             title = getString(R.string.pref_time_format_title),
             entries = entries,
             checkedIndex = checked,
+            summaries = summaries,
+            iconDrawables = arrayOf<Drawable?>(
+                badgeDrawable("AUTO"),
+                badgeDrawable("24"),
+                badgeDrawable("12")
+            ),
         ) { which, dialog ->
             TimeFormatPrefs.setMode(ctx, values[which])
             updateTimeFormatSummary(findPreference("pref_time_format"))
@@ -975,10 +1133,29 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
         val checked = values.indexOf(current).let { idx -> if (idx >= 0) idx else 0 }
 
+        val summaries = values.map { value ->
+            when (value) {
+                "default" -> getString(R.string.pref_accent_default_summary)
+                "blue" -> getString(R.string.pref_accent_blue_summary)
+                "orange" -> getString(R.string.pref_accent_orange_summary)
+                "purple" -> getString(R.string.pref_accent_purple_summary)
+                "pink" -> getString(R.string.pref_accent_pink_summary)
+                "teal" -> getString(R.string.pref_accent_teal_summary)
+                "red" -> getString(R.string.pref_accent_red_summary)
+                "amber" -> getString(R.string.pref_accent_amber_summary)
+                "gray" -> getString(R.string.pref_accent_gray_summary)
+                "custom" -> getString(R.string.pref_accent_custom_summary)
+                else -> getString(R.string.pref_theme_color_summary)
+            }
+        }.toTypedArray()
+
         showSingleSelectCheckboxDialog(
             title = getString(R.string.pref_theme_color_title),
+            dialogSubtitle = getString(R.string.pref_theme_color_summary),
             entries = entries,
             checkedIndex = checked,
+            summaries = summaries,
+            iconDrawables = values.map { colorPreviewDrawable(accentColorForValue(ctx, it)) as Drawable? }.toTypedArray(),
         ) { which, dialog ->
             val selected = values[which]
             if (selected == "custom") {
@@ -994,36 +1171,114 @@ class SettingsFragment : PreferenceFragmentCompat() {
     }
 
     /**
-     * Custom single-select dialog that uses MaterialCheckBox items.
-     * This avoids OEM/framework-tinted single-choice list checkmarks that stay green in custom accent mode.
+     * Shared single-select card dialog.
+     * Selection is shown with accent border/background only — no radio/checkmark bubbles.
      */
     private fun showSingleSelectCheckboxDialog(
         title: String,
+        dialogSubtitle: String? = null,
         entries: Array<String>,
         checkedIndex: Int,
+        summaries: Array<String>? = null,
+        iconRes: Array<Int?>? = null,
+        iconDrawables: Array<Drawable?>? = null,
         onSelected: (index: Int, dialog: AlertDialog) -> Unit,
     ) {
-        val ctx = requireContext()
-        val content = layoutInflater.inflate(R.layout.dialog_single_select_list, null)
-        val recycler = content.findViewById<RecyclerView>(R.id.recycler)
-        recycler.layoutManager = LinearLayoutManager(ctx)
-
-        val dialog = MaterialAlertDialogBuilder(ctx)
-            .setTitle(title)
-            .setView(content)
-            .setNegativeButton(getString(R.string.cancel), null)
-            .create()
-
-        val adapter = SingleSelectCheckboxAdapter(
-            entries = entries.toList(),
-            initialSelected = checkedIndex,
+        lateinit var dialog: AlertDialog
+        dialog = requireContext().showSwitchlyOptionDialog(
+            title = title,
+            subtitle = dialogSubtitle,
+            options = entries.mapIndexed { index, label ->
+                SwitchlyDialogOption(
+                    title = label,
+                    summary = summaries?.getOrNull(index),
+                    iconRes = iconRes?.getOrNull(index),
+                    iconDrawable = iconDrawables?.getOrNull(index),
+                    selected = index == checkedIndex
+                )
+            },
+            confirmSelection = true
         ) { which ->
             onSelected(which, dialog)
         }
-        recycler.adapter = adapter
+    }
 
-        dialog.setOnShowListener { dialog.styleSwitchlyDialogButtons() }
-        dialog.show()
+    private fun colorPreviewDrawable(color: Int): Drawable {
+        val outline = MaterialColors.getColor(requireContext(), com.google.android.material.R.attr.colorOutline, 0x33000000)
+        return GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(color)
+            setStroke(dp(2), outline)
+            setSize(dp(28), dp(28))
+        }
+    }
+
+    private fun badgeDrawable(text: String): Drawable {
+        val accent = getCurrentAccentColor(requireContext())
+        val onAccent = if (androidx.core.graphics.ColorUtils.calculateContrast(Color.BLACK, accent) >=
+            androidx.core.graphics.ColorUtils.calculateContrast(Color.WHITE, accent)
+        ) Color.BLACK else Color.WHITE
+        return TextBadgeDrawable(text, accent, onAccent)
+    }
+
+    private fun accentColorForValue(ctx: Context, value: String): Int {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(ctx)
+        return when (value) {
+            "blue" -> ContextCompat.getColor(ctx, R.color.accent_blue)
+            "orange" -> ContextCompat.getColor(ctx, R.color.accent_orange)
+            "purple" -> ContextCompat.getColor(ctx, R.color.accent_purple)
+            "pink" -> ContextCompat.getColor(ctx, R.color.accent_pink)
+            "teal" -> ContextCompat.getColor(ctx, R.color.accent_teal)
+            "red" -> ContextCompat.getColor(ctx, R.color.accent_red)
+            "amber" -> ContextCompat.getColor(ctx, R.color.accent_amber)
+            "gray" -> ContextCompat.getColor(ctx, R.color.accent_gray)
+            "custom" -> runCatching {
+                (prefs.getString("pref_accent_custom", "#2E8B57") ?: "#2E8B57").toColorInt()
+            }.getOrDefault(ContextCompat.getColor(ctx, R.color.accent_green))
+            else -> ContextCompat.getColor(ctx, R.color.accent_green)
+        }
+    }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density + 0.5f).toInt()
+
+    private class TextBadgeDrawable(
+        private val text: String,
+        private val backgroundColor: Int,
+        private val foregroundColor: Int
+    ) : Drawable() {
+        private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = backgroundColor
+        }
+        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = foregroundColor
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+        }
+
+        override fun draw(canvas: Canvas) {
+            val b = bounds
+            val radius = b.width().coerceAtMost(b.height()) / 2f
+            canvas.drawCircle(b.exactCenterX(), b.exactCenterY(), radius, bgPaint)
+            textPaint.textSize = b.height() * if (text.length > 2) 0.28f else 0.42f
+            val y = b.exactCenterY() - (textPaint.descent() + textPaint.ascent()) / 2f
+            canvas.drawText(text, b.exactCenterX(), y, textPaint)
+        }
+
+        override fun setAlpha(alpha: Int) {
+            bgPaint.alpha = alpha
+            textPaint.alpha = alpha
+        }
+
+        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
+            bgPaint.colorFilter = colorFilter
+            textPaint.colorFilter = colorFilter
+        }
+
+        @Deprecated("Required by the Android Drawable API")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
     }
 
     private class SingleSelectCheckboxAdapter(
@@ -1035,7 +1290,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         private var selectedIndex: Int = initialSelected.coerceIn(0, (entries.size - 1).coerceAtLeast(0))
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-            val v = android.view.LayoutInflater.from(parent.context)
+            val v = LayoutInflater.from(parent.context)
                 .inflate(R.layout.item_single_select_checkbox, parent, false)
             return VH(v)
         }
@@ -1069,7 +1324,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 // Avoid any adapter update churn here (can race with dialog dismissal on some OEMs).
                 // Do not treat "position" as stable; view holders can be rebound.
                 val p = holder.bindingAdapterPosition
-                if (p == RecyclerView.NO_POSITION) return
+                if (p == RecyclerView.NO_POSITION) {
+                    return
+                }
                 selectedIndex = p
                 onSelected(p)
             }
@@ -1096,7 +1353,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         val initialHex = prefs.getString("pref_accent_custom", "#2E8B57") ?: "#2E8B57"
         var color = try { initialHex.toColorInt() } catch (_: IllegalArgumentException) { "#2E8B57".toColorInt() }
 
-        val view = layoutInflater.inflate(R.layout.dialog_color_picker, null)
+        val view = layoutInflater.inflate(R.layout.dialog_color_picker, FrameLayout(requireContext()), false)
         val preview = view.findViewById<View>(R.id.colorPreview)
         val sliderR = view.findViewById<SeekBar>(R.id.sliderR)
         val sliderG = view.findViewById<SeekBar>(R.id.sliderG)
@@ -1174,38 +1431,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
         val df = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
         val formatted = df.format(Date(lastBackup))
-        pref.summary = "$base – " + getString(R.string.settings_last_backup, formatted)
-    }
-
-    private fun makeIconAdapter(items: List<IconActionItem>): ArrayAdapter<IconActionItem> {
-        val ctx = requireContext()
-        return object : ArrayAdapter<IconActionItem>(ctx, android.R.layout.select_dialog_item, items) {
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val v = super.getView(position, convertView, parent)
-                val tv = v.findViewById<TextView>(android.R.id.text1)
-                val item = getItem(position) ?: return v
-
-                tv.text = item.title
-                tv.compoundDrawablePadding = (12 * ctx.resources.displayMetrics.density).toInt()
-
-                val normalColor = MaterialColors.getColor(tv, com.google.android.material.R.attr.colorOnSurface)
-                val dangerColor = ContextCompat.getColor(ctx, R.color.status_error)
-                val isDelete = item.iconRes == R.drawable.delete_24
-                val textColor = if (isDelete) dangerColor else normalColor
-                tv.setTextColor(textColor)
-
-                val d = ContextCompat.getDrawable(ctx, item.iconRes)
-                if (d != null) {
-                    val wrap = DrawableCompat.wrap(d.mutate())
-                    DrawableCompat.setTint(wrap, textColor)
-                    tv.setCompoundDrawablesWithIntrinsicBounds(wrap, null, null, null)
-                } else {
-                    tv.setCompoundDrawablesWithIntrinsicBounds(item.iconRes, 0, 0, 0)
-                }
-
-                return v
-            }
-        }
+        pref.summary = "$base\n" + getString(R.string.settings_last_backup, formatted)
     }
 
     private fun showGoogleAccountDialog() {
@@ -1213,111 +1439,325 @@ class SettingsFragment : PreferenceFragmentCompat() {
         val loggedIn = at.saltyy.switchly.auth.Auth.uid() != null
 
         if (!loggedIn) {
-            val items = listOf(
-                IconActionItem(getString(R.string.settings_account_action_sign_in), R.drawable.login_24),
-                IconActionItem(getString(R.string.settings_account_action_create), R.drawable.account_box_24)
-            )
-
-            val dialog = AlertDialog.Builder(ctx)
-                .setTitle(getString(R.string.settings_account_dialog_title))
-                .setAdapter(makeIconAdapter(items)) { _, which ->
-                    when (which) {
-                        0 -> showAccountSignInDialog()
-                        1 -> showAccountCreateDialog()
-                    }
+            ctx.showSwitchlyOptionDialog(
+                title = getString(R.string.settings_account_dialog_title),
+                options = listOf(
+                    SwitchlyDialogOption(
+                        title = getString(R.string.settings_account_action_sign_in),
+                        summary = getString(R.string.settings_account_sign_in_summary),
+                        iconRes = R.drawable.login_24
+                    ),
+                    SwitchlyDialogOption(
+                        title = getString(R.string.settings_account_action_create),
+                        summary = getString(R.string.settings_account_create_summary),
+                        iconRes = R.drawable.account_box_24
+                    )
+                ),
+                compact = false,
+                showCancelButton = false,
+                widthFraction = 0.94f
+            ) { which ->
+                when (which) {
+                    0 -> showAccountSignInDialog()
+                    1 -> showAccountCreateDialog()
                 }
-                .setNegativeButton(getString(R.string.cancel), null)
-                .create()
-
-            dialog.setOnShowListener { dialog.styleSwitchlyDialogButtons() }
-            dialog.show()
+            }
             return
         }
 
-        val items = listOf(
-            IconActionItem(getString(R.string.sign_out), R.drawable.logout_24),
-            IconActionItem(getString(R.string.settings_account_action_delete), R.drawable.delete_24)
-        )
+        val restricted = isRestrictedSettingsAccess()
+        val items = buildList {
+            add(IconActionItem(getString(R.string.sign_out), R.drawable.logout_24))
+            if (!restricted) {
+                add(IconActionItem(getString(R.string.settings_account_action_delete), R.drawable.delete_24))
+            }
+        }
 
-        val dialog = AlertDialog.Builder(ctx)
-            .setTitle(getString(R.string.settings_account_dialog_title))
-            .setAdapter(makeIconAdapter(items)) { _, which ->
-                when (which) {
-                    0 -> confirmAction(
-                        title = getString(R.string.sign_out),
-                        message = getString(R.string.settings_confirm_sign_out_message),
-                        positiveText = getString(R.string.sign_out),
-                    ) {
-                        at.saltyy.switchly.auth.Auth.signOut(ctx) {
-                            PreferenceManager.getDefaultSharedPreferences(ctx).edit {
-                                remove("pref_last_backup_epoch_ms")
-                            }
-                            updateGooglePrefSummary()
-                            updateCloudPrefVisibility()
-                            Toast.makeText(ctx, getString(R.string.settings_signed_out), Toast.LENGTH_SHORT).show()
+        ctx.showSwitchlyOptionDialog(
+            title = getString(R.string.settings_account_dialog_title),
+            options = items.map {
+                SwitchlyDialogOption(
+                    title = it.title,
+                    iconRes = it.iconRes,
+                    destructive = it.iconRes == R.drawable.delete_24
+                )
+            }
+        ) { which ->
+            when (which) {
+                0 -> confirmAction(
+                    title = getString(R.string.sign_out),
+                    message = getString(R.string.settings_confirm_sign_out_message),
+                    positiveText = getString(R.string.sign_out),
+                ) {
+                    at.saltyy.switchly.auth.Auth.signOut(ctx) {
+                        PreferenceManager.getDefaultSharedPreferences(ctx).edit {
+                            remove("pref_last_backup_epoch_ms")
                         }
+                        updateGooglePrefSummary()
+                        updateCloudPrefVisibility()
+                        Toast.makeText(ctx, getString(R.string.settings_signed_out), Toast.LENGTH_SHORT).show()
                     }
+                }
 
-                    1 -> confirmAction(
-                        title = getString(R.string.settings_account_delete_confirm_title),
-                        message = getString(R.string.settings_account_delete_confirm_message),
-                        positiveText = getString(R.string.delete),
-                    ) {
-                        AccountDeletion.deleteAccount(requireActivity())
+                1 -> {
+                    if (isRestrictedSettingsAccess()) {
+                        Toast.makeText(ctx, R.string.settings_restricted_action_unavailable, Toast.LENGTH_SHORT).show()
+                    } else {
+                        confirmAction(
+                            title = getString(R.string.settings_account_delete_confirm_title),
+                            message = getString(R.string.settings_account_delete_confirm_message),
+                            positiveText = getString(R.string.delete),
+                        ) {
+                            beginAccountDeletionFlow()
+                        }
                     }
                 }
             }
-            .setNegativeButton(getString(R.string.cancel), null)
+        }
+    }
+
+    private fun beginAccountDeletionFlow() {
+        val ctx = requireContext()
+        val user = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
+        if (user == null) {
+            Toast.makeText(ctx, R.string.settings_google_logged_out, Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        if (user.isAnonymous) {
+            performAccountDeletion()
+            return
+        }
+
+        val providers = user.providerData
+            .map { it.providerId }
+            .filter { it.isNotBlank() }
+            .toSet()
+        val hasGoogle = "google.com" in providers
+        val hasPassword = "password" in providers
+
+        when {
+            hasGoogle && hasPassword -> {
+                ctx.showSwitchlyOptionDialog(
+                    title = getString(R.string.account_delete_verify_title),
+                    options = listOf(
+                        SwitchlyDialogOption(
+                            title = getString(R.string.account_delete_verify_google),
+                            summary = getString(R.string.account_delete_verify_google_summary),
+                            iconDrawable = ContextCompat.getDrawable(ctx, R.drawable.google_24),
+                        ),
+                        SwitchlyDialogOption(
+                            title = getString(R.string.account_delete_verify_password),
+                            summary = getString(R.string.account_delete_verify_password_summary),
+                            iconRes = R.drawable.lock_24,
+                        ),
+                    ),
+                    compact = false,
+                    showCancelButton = true,
+                    widthFraction = 0.94f,
+                ) { which ->
+                    if (which == 0) reauthenticateForAccountDeletionWithGoogle()
+                    else showAccountDeletionPasswordDialog()
+                }
+            }
+            hasGoogle -> reauthenticateForAccountDeletionWithGoogle()
+            hasPassword -> showAccountDeletionPasswordDialog()
+            else -> {
+                Toast.makeText(
+                    ctx,
+                    R.string.account_delete_reauth_provider_unsupported,
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+    }
+
+    private fun reauthenticateForAccountDeletionWithGoogle() {
+        val activity = activity ?: return
+        at.saltyy.switchly.auth.AuthRuntime.reauthenticateWithGoogle(activity) { success, error ->
+            if (!isAdded) return@reauthenticateWithGoogle
+            if (success) {
+                performAccountDeletion()
+            } else {
+                val message = at.saltyy.switchly.auth.AuthRuntime.userFacingError(
+                    requireContext(),
+                    error,
+                    at.saltyy.switchly.auth.AuthRuntime.AuthAction.GOOGLE_SIGN_IN,
+                )
+                Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun showAccountDeletionPasswordDialog() {
+        val ctx = requireContext()
+        val user = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull() ?: return
+        val email = user.email?.trim().orEmpty()
+        val density = resources.displayMetrics.density
+        val margin = (24 * density).toInt()
+
+        val passwordInput = EditText(ctx).apply {
+            hint = getString(R.string.settings_account_password_hint)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            backgroundTintList = AccentColor.getActiveColor(ctx)
+        }
+        val container = FrameLayout(ctx).apply {
+            setPadding(margin, 0, margin, 0)
+            addView(
+                passwordInput,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+        }
+
+        val message = if (email.isBlank()) {
+            getString(R.string.account_delete_verify_password_message)
+        } else {
+            getString(R.string.account_delete_verify_password_message_email, email)
+        }
+        val dialog = AlertDialog.Builder(ctx)
+            .setTitle(R.string.account_delete_verify_title)
+            .setMessage(message)
+            .setView(container)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.continue_label, null)
             .create()
 
-        dialog.setOnShowListener { dialog.styleSwitchlyDialogButtons() }
+        dialog.setOnShowListener {
+            dialog.styleSwitchlyDialogButtons()
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+                val password = passwordInput.text?.toString().orEmpty()
+                if (password.isBlank()) {
+                    Toast.makeText(ctx, R.string.settings_account_password_required, Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+
+                val positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                positive?.isEnabled = false
+                at.saltyy.switchly.auth.AuthRuntime.reauthenticateWithEmail(ctx, password) { success, error ->
+                    if (!isAdded) return@reauthenticateWithEmail
+                    positive?.isEnabled = true
+                    if (success) {
+                        dialog.dismiss()
+                        performAccountDeletion()
+                    } else {
+                        val errorText = at.saltyy.switchly.auth.AuthRuntime.userFacingError(
+                            ctx,
+                            error,
+                            at.saltyy.switchly.auth.AuthRuntime.AuthAction.EMAIL_SIGN_IN,
+                        )
+                        Toast.makeText(ctx, errorText, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
         dialog.show()
+    }
+
+    private fun performAccountDeletion() {
+        val ctx = context ?: return
+        val loadingDialog = showProgressDialog(
+            ctx,
+            R.string.settings_account_action_delete,
+            R.string.account_delete_progress,
+        )
+        AccountDeletion.deleteAccount(ctx) { result ->
+            activity?.runOnUiThread {
+                if (loadingDialog.isShowing) loadingDialog.dismiss()
+                if (!isAdded) return@runOnUiThread
+
+                if (result.success) {
+                    updateGooglePrefSummary()
+                    updateCloudPrefVisibility()
+                    Toast.makeText(ctx, R.string.account_deleted, Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+
+                val errorText = result.error?.localizedMessage ?: getString(R.string.error_unknown)
+                val message = when (result.stage) {
+                    AccountDeletion.Stage.BACKUPS -> getString(
+                        R.string.account_delete_failed_delete_backups_fmt,
+                        errorText,
+                    )
+                    AccountDeletion.Stage.CLOUD_DATA -> getString(
+                        R.string.account_delete_failed_delete_cloud_data_fmt,
+                        errorText,
+                    )
+                    AccountDeletion.Stage.AUTH_ACCOUNT -> getString(
+                        R.string.account_delete_failed_auth_after_cloud_fmt,
+                        errorText,
+                    )
+                    null -> getString(R.string.account_delete_failed_delete_account_fmt, errorText)
+                }
+                MaterialAlertDialogBuilder(ctx)
+                    .setTitle(R.string.account_delete_failed_title)
+                    .setMessage(message)
+                    .setPositiveButton(R.string.ok, null)
+                    .showAccented()
+            }
+        }
     }
 
     private fun showAccountSignInDialog() {
         val ctx = requireContext()
         val googleAvailable = at.saltyy.switchly.auth.AuthRuntime.isGoogleSignInAvailable(ctx)
         val items = buildList {
-            if (googleAvailable) add(IconActionItem(getString(R.string.settings_account_continue_google), R.drawable.login_24))
+            if (googleAvailable) add(IconActionItem(getString(R.string.settings_account_continue_google), R.drawable.google_24, tintIcon = false))
             add(IconActionItem(getString(R.string.settings_account_sign_in_email), R.drawable.mail_24))
         }
 
-        val dialog = AlertDialog.Builder(ctx)
-            .setTitle(getString(R.string.settings_account_action_sign_in))
-            .setAdapter(makeIconAdapter(items)) { _, which ->
-                when {
-                    googleAvailable && which == 0 -> startGoogleAccountSignIn()
-                    else -> showEmailPasswordDialog(createAccount = false)
-                }
+        ctx.showSwitchlyOptionDialog(
+            title = getString(R.string.settings_account_action_sign_in),
+            options = items.map { item ->
+                val isGoogle = item.iconRes == R.drawable.google_24
+                SwitchlyDialogOption(
+                    title = item.title,
+                    summary = getString(if (isGoogle) R.string.settings_account_google_summary else R.string.settings_account_email_sign_in_summary),
+                    iconRes = if (item.tintIcon) item.iconRes else null,
+                    iconDrawable = if (item.tintIcon) null else ContextCompat.getDrawable(ctx, item.iconRes)
+                )
+            },
+            compact = false,
+            showCancelButton = false,
+            widthFraction = 0.94f
+        ) { which ->
+            when {
+                googleAvailable && which == 0 -> startGoogleAccountSignIn()
+                else -> showEmailPasswordDialog(createAccount = false)
             }
-            .setNegativeButton(getString(R.string.cancel), null)
-            .create()
-
-        dialog.setOnShowListener { dialog.styleSwitchlyDialogButtons() }
-        dialog.show()
+        }
     }
 
     private fun showAccountCreateDialog() {
         val ctx = requireContext()
         val googleAvailable = at.saltyy.switchly.auth.AuthRuntime.isGoogleSignInAvailable(ctx)
         val items = buildList {
-            if (googleAvailable) add(IconActionItem(getString(R.string.settings_account_continue_google), R.drawable.login_24))
+            if (googleAvailable) add(IconActionItem(getString(R.string.settings_account_continue_google), R.drawable.google_24, tintIcon = false))
             add(IconActionItem(getString(R.string.settings_account_create_email), R.drawable.mail_24))
         }
 
-        val dialog = AlertDialog.Builder(ctx)
-            .setTitle(getString(R.string.settings_account_action_create))
-            .setAdapter(makeIconAdapter(items)) { _, which ->
-                when {
-                    googleAvailable && which == 0 -> startGoogleAccountSignIn()
-                    else -> showEmailPasswordDialog(createAccount = true)
-                }
+        ctx.showSwitchlyOptionDialog(
+            title = getString(R.string.settings_account_action_create),
+            options = items.map { item ->
+                val isGoogle = item.iconRes == R.drawable.google_24
+                SwitchlyDialogOption(
+                    title = item.title,
+                    summary = getString(if (isGoogle) R.string.settings_account_google_summary else R.string.settings_account_email_create_summary),
+                    iconRes = if (item.tintIcon) item.iconRes else null,
+                    iconDrawable = if (item.tintIcon) null else ContextCompat.getDrawable(ctx, item.iconRes)
+                )
+            },
+            compact = false,
+            showCancelButton = false,
+            widthFraction = 0.94f
+        ) { which ->
+            when {
+                googleAvailable && which == 0 -> startGoogleAccountSignIn()
+                else -> showEmailPasswordDialog(createAccount = true)
             }
-            .setNegativeButton(getString(R.string.cancel), null)
-            .create()
-
-        dialog.setOnShowListener { dialog.styleSwitchlyDialogButtons() }
-        dialog.show()
+        }
     }
 
     private fun startGoogleAccountSignIn() {
@@ -1489,6 +1929,102 @@ class SettingsFragment : PreferenceFragmentCompat() {
         dialog.show()
     }
 
+    private fun backupConfirmMessage(
+        selection: BackupSelection,
+        fullMessageRes: Int,
+        includedOnlyMessageRes: Int,
+    ): String {
+        return if (selection.hasExcludedCategories()) {
+            getString(fullMessageRes, selection.includedNames(), selection.excludedNames())
+        } else {
+            getString(includedOnlyMessageRes, selection.includedNames())
+        }
+    }
+
+    private fun showBackupSelectionFlow(onSelected: (BackupSelection) -> Unit) {
+        val ctx = context ?: return
+        val presets = listOf(
+            Triple(getString(R.string.backup_preset_full), getString(R.string.backup_preset_full_summary), BackupSelection.full()),
+            Triple(getString(R.string.backup_preset_privacy), getString(R.string.backup_preset_privacy_summary), BackupSelection.privacyFocused()),
+            Triple(getString(R.string.backup_preset_profiles_only), getString(R.string.backup_preset_profiles_only_summary), BackupSelection.profilesOnly()),
+            Triple(getString(R.string.backup_preset_manual_custom), getString(R.string.backup_preset_manual_custom_summary), BackupSelectionStore.load(ctx)),
+        )
+
+        ctx.showSwitchlyOptionDialog(
+            title = getString(R.string.backup_select_preset_title),
+            options = presets.mapIndexed { index, preset ->
+                SwitchlyDialogOption(
+                    title = preset.first,
+                    summary = preset.second,
+                    iconRes = when (index) {
+                        0 -> R.drawable.cloud_upload_24
+                        1 -> R.drawable.security_24
+                        2 -> R.drawable.switch_account_24
+                        else -> R.drawable.tune_24
+                    },
+                )
+            },
+            compact = false,
+            showCancelButton = true,
+            widthFraction = 0.94f,
+        ) { index ->
+            showBackupCategoryDialog(presets[index].third, onSelected)
+        }
+    }
+
+    private fun showBackupCategoryDialog(initial: BackupSelection, onSelected: (BackupSelection) -> Unit) {
+        val ctx = context ?: return
+        val categories = BackupCategory.values()
+        val checked = categories.map { it.id in initial.categoryIds }.toBooleanArray()
+        val options = categories.map { category ->
+            val suffix = if (category.sensitive) getString(R.string.backup_category_sensitive_suffix) else ""
+            SwitchlyDialogOption(
+                title = "${category.displayName}$suffix",
+                summary = category.description,
+                iconRes = backupCategoryIconRes(category)
+            )
+        }
+
+        ctx.showSwitchlyMultiChoiceDialog(
+            title = getString(R.string.backup_select_categories_title),
+            options = options,
+            checked = checked,
+            positiveTextRes = R.string.backup_create_with_selection,
+            compact = false,
+            widthFraction = 0.94f,
+        ) { states ->
+            val selected = categories
+                .filterIndexed { index, _ -> states.getOrNull(index) == true }
+                .map { it.id }
+                .toSet()
+            val selection = BackupSelection.fromIds(selected)
+            if (selection.categoryIds.isEmpty()) {
+                Toast.makeText(ctx, getString(R.string.backup_select_at_least_one), Toast.LENGTH_SHORT).show()
+                return@showSwitchlyMultiChoiceDialog
+            }
+            BackupSelectionStore.save(ctx, selection)
+            onSelected(selection)
+        }
+    }
+
+    private fun backupCategoryIconRes(category: BackupCategory): Int = when (category) {
+        BackupCategory.PROFILES -> R.drawable.switch_account_24
+        BackupCategory.BLOCKED_APPS -> R.drawable.apps_24
+        BackupCategory.WEBSITE_RULES -> R.drawable.language_24
+        BackupCategory.WEBSITE_BROWSER_SETTINGS -> R.drawable.language_24
+        BackupCategory.NOTIFICATION_BLOCKING -> R.drawable.notifications_24
+        BackupCategory.IN_APP_BLOCKING -> R.drawable.app_blocking_black_24
+        BackupCategory.SCHEDULES -> R.drawable.schedule_24
+        BackupCategory.LOCATION_SCHEDULES -> R.drawable.location_on_24
+        BackupCategory.WIFI_SCHEDULES -> R.drawable.wifi_24
+        BackupCategory.BLUETOOTH_SCHEDULES -> R.drawable.bluetooth_24
+        BackupCategory.KEYS -> R.drawable.nfc_24
+        BackupCategory.CONTROL_SETTINGS -> R.drawable.tune_24
+        BackupCategory.STRICT_PROTECTION -> R.drawable.lock_24
+        BackupCategory.STATISTICS -> R.drawable.bar_chart_24
+        BackupCategory.APP_PREFERENCES -> R.drawable.account_box_24
+    }
+
     private fun defaultBackupFileName(): String {
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
         return "switchly-backup-$stamp.json"
@@ -1496,47 +2032,108 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
     private fun writeBackupFile(uri: Uri) {
         val activeCtx = context ?: return
-        val result = FileBackupRuntime.writeLocalBackupToUri(activeCtx, uri)
-        val msg = result.fold(
-            onSuccess = {
-                PreferenceManager.getDefaultSharedPreferences(activeCtx).edit {
-                    putLong("pref_last_backup_epoch_ms", System.currentTimeMillis())
-                }
-                updateGooglePrefSummary()
-                getString(R.string.file_backup_ok)
-            },
-            onFailure = { e ->
-                getString(R.string.file_backup_error_fmt, e.localizedMessage ?: getString(R.string.error_unknown))
-            }
+        val selection = pendingFileBackupSelection ?: BackupSelectionStore.load(activeCtx)
+        pendingFileBackupSelection = null
+        val loadingDialog = showProgressDialog(
+            activeCtx,
+            R.string.settings_confirm_file_backup_title,
+            R.string.file_backup_loading
         )
-        Toast.makeText(activeCtx, msg, Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                FileBackupRuntime.writeLocalBackupToUri(activeCtx, uri, selection)
+            }
+            if (!isAdded) return@launch
+            if (loadingDialog.isShowing) loadingDialog.dismiss()
+            val msg = result.fold(
+                onSuccess = {
+                    PreferenceManager.getDefaultSharedPreferences(activeCtx).edit {
+                        putLong("pref_last_backup_epoch_ms", System.currentTimeMillis())
+                    }
+                    updateGooglePrefSummary()
+                    getString(R.string.file_backup_ok)
+                },
+                onFailure = { e ->
+                    getString(R.string.file_backup_error_fmt, e.localizedMessage ?: getString(R.string.error_unknown))
+                }
+            )
+            Toast.makeText(activeCtx, msg, Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun restoreBackupFile(uri: Uri) {
         val activeCtx = context ?: return
-        val result = FileBackupRuntime.restoreBackupFromUri(activeCtx, uri)
-        val msg = result.fold(
-            onSuccess = { getString(R.string.file_restore_ok_restart) },
-            onFailure = { e ->
-                getString(R.string.file_restore_error_fmt, e.localizedMessage ?: getString(R.string.error_unknown))
-            }
+        val loadingDialog = showProgressDialog(
+            activeCtx,
+            R.string.settings_confirm_file_restore_title,
+            R.string.file_restore_loading,
         )
-        Toast.makeText(activeCtx, msg, Toast.LENGTH_SHORT).show()
-        if (result.isSuccess) {
-            restartAppTask()
+        lifecycleScope.launch {
+            val payloadResult = withContext(Dispatchers.IO) {
+                FileBackupRuntime.readBackupPayloadFromUri(activeCtx, uri)
+            }
+            if (loadingDialog.isShowing) {
+                loadingDialog.dismiss()
+            }
+            if (!isAdded) {
+                return@launch
+            }
+            payloadResult
+                .onFailure { error ->
+                    Toast.makeText(
+                        activeCtx,
+                        getString(
+                            R.string.file_restore_error_fmt,
+                            error.localizedMessage ?: getString(R.string.error_unknown),
+                        ),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+                .onSuccess { payload ->
+                    showRestoreSelectionDialog(activeCtx, payload) { selectedPayload ->
+                        showBackupCompatibilityWarningIfNeeded(activeCtx, selectedPayload) {
+                            val restoreDialog = showProgressDialog(
+                                activeCtx,
+                                R.string.settings_confirm_file_restore_title,
+                                R.string.restore_applying,
+                            )
+                            lifecycleScope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    FileBackupRuntime.restoreBackupPayload(activeCtx, selectedPayload)
+                                }
+                                if (restoreDialog.isShowing) {
+                                    restoreDialog.dismiss()
+                                }
+                                if (!isAdded) {
+                                    return@launch
+                                }
+                                val message = result.fold(
+                                    onSuccess = { getString(R.string.file_restore_ok_restart) },
+                                    onFailure = { error ->
+                                        getString(
+                                            R.string.file_restore_error_fmt,
+                                            error.localizedMessage ?: getString(R.string.error_unknown),
+                                        )
+                                    },
+                                )
+                                Toast.makeText(activeCtx, message, Toast.LENGTH_SHORT).show()
+                                if (result.isSuccess) {
+                                    restartAppTask()
+                                }
+                            }
+                        }
+                    }
+                }
         }
     }
 
     private fun startRestoreFlowWithChoice() {
         val initialCtx = context ?: return
-        val loadingDialog = AlertDialog.Builder(initialCtx)
-            .setTitle(getString(R.string.pref_cloud_restore_title))
-            .setMessage(getString(R.string.cloud_restore_loading))
-            .setCancelable(false)
-            .create()
-
-        loadingDialog.setOnShowListener { loadingDialog.styleSwitchlyDialogButtons() }
-        loadingDialog.show()
+        val loadingDialog = showProgressDialog(
+            initialCtx,
+            R.string.pref_cloud_restore_title,
+            R.string.cloud_restore_loading,
+        )
 
         CloudSyncRuntime.listBackups(initialCtx) { ok, err, backups ->
             val activeCtx = context ?: return@listBackups
@@ -1553,7 +2150,15 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
             val list = backups ?: emptyList()
             if (list.isEmpty()) {
+                val restoreDialog = showProgressDialog(
+                    activeCtx,
+                    R.string.pref_cloud_restore_title,
+                    R.string.restore_applying,
+                )
                 CloudSyncRuntime.pullRemoteState(activeCtx) { ok2, err2 ->
+                    if (restoreDialog.isShowing) {
+                        restoreDialog.dismiss()
+                    }
                     val restoreCtx = context ?: return@pullRemoteState
                     if (!isAdded) return@pullRemoteState
                     if (ok2) {
@@ -1573,34 +2178,211 @@ class SettingsFragment : PreferenceFragmentCompat() {
             val df = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
             val labels = list.map { meta -> df.format(Date(meta.createdAt)) }.toTypedArray()
 
-            val dialog = AlertDialog.Builder(activeCtx)
-                .setTitle(getString(R.string.settings_restore_choose_title))
-                .setItems(labels) { _, which ->
-                    val meta = list[which]
-                    CloudSyncRuntime.pullBackup(activeCtx, meta.id) { ok3, err3 ->
-                        val restoreCtx = context ?: return@pullBackup
-                        if (!isAdded) return@pullBackup
-                        if (ok3) {
-                            Toast.makeText(restoreCtx, getString(R.string.cloud_restore_ok_restart), Toast.LENGTH_SHORT).show()
-                            restartAppTask()
-                        } else {
-                            Toast.makeText(
+            activeCtx.showSwitchlyOptionDialog(
+                title = getString(R.string.settings_restore_choose_title),
+                options = labels.map { SwitchlyDialogOption(title = it) }
+            ) { which ->
+                val meta = list[which]
+                val payloadDialog = showProgressDialog(
+                    activeCtx,
+                    R.string.pref_cloud_restore_title,
+                    R.string.cloud_restore_loading,
+                )
+                CloudSyncRuntime.loadBackupPayload(activeCtx, meta.id) { ok3, err3, payload ->
+                    if (payloadDialog.isShowing) {
+                        payloadDialog.dismiss()
+                    }
+                    val restoreCtx = context ?: return@loadBackupPayload
+                    if (!isAdded) return@loadBackupPayload
+                    if (!ok3 || payload == null) {
+                        Toast.makeText(
+                            restoreCtx,
+                            getString(R.string.cloud_error_fmt, err3 ?: getString(R.string.error_unknown)),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        return@loadBackupPayload
+                    }
+
+                    showRestoreSelectionDialog(restoreCtx, payload) { selectedPayload ->
+                        showBackupCompatibilityWarningIfNeeded(restoreCtx, selectedPayload) {
+                            val restoreDialog = showProgressDialog(
                                 restoreCtx,
-                                getString(R.string.cloud_error_fmt, err3 ?: getString(R.string.error_unknown)),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                                R.string.settings_confirm_restore_title,
+                                R.string.restore_applying,
+                            )
+                            CloudSyncRuntime.applyBackupPayloadAsync(restoreCtx, selectedPayload) { result ->
+                                if (restoreDialog.isShowing) {
+                                    restoreDialog.dismiss()
+                                }
+                                if (!isAdded) {
+                                    return@applyBackupPayloadAsync
+                                }
+                                result.fold(
+                                    onSuccess = {
+                                        Toast.makeText(
+                                            restoreCtx,
+                                            getString(R.string.cloud_restore_ok_restart),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                        restartAppTask()
+                                    },
+                                    onFailure = { error ->
+                                        Toast.makeText(
+                                            restoreCtx,
+                                            getString(
+                                                R.string.cloud_error_fmt,
+                                                error.localizedMessage ?: getString(R.string.error_unknown),
+                                            ),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    },
+                                )
+                            }
                         }
                     }
                 }
-                .setNeutralButton(getString(R.string.delete)) { _, _ ->
-                    showDeleteBackupsDialog(activeCtx, list)
-                }
-                .setNegativeButton(getString(R.string.cancel), null)
-                .create()
-
-	            dialog.setOnShowListener { dialog.styleSwitchlyDialogButtons() }
-            dialog.show()
+            }
         }
+    }
+
+    private fun showBackupCompatibilityWarningIfNeeded(
+        ctx: Context,
+        payload: Map<*, *>,
+        onContinue: () -> Unit,
+    ) {
+        val compatibility = CloudSyncRuntime.inspectBackupCompatibility(payload)
+        if (!compatibility.shouldWarn) {
+            onContinue()
+            return
+        }
+
+        val versionLine = compatibility.createdWithVersion?.let { version ->
+            getString(R.string.restore_compatibility_version_fmt, version)
+        } ?: getString(R.string.restore_compatibility_version_unknown)
+        val message = buildString {
+            append(versionLine)
+            append("\n\n")
+            append(getString(R.string.restore_compatibility_warning_body))
+            if (compatibility.legacyStatistics) {
+                append("\n\n")
+                append(getString(R.string.restore_compatibility_warning_statistics))
+            }
+        }
+
+        val dialog = MaterialAlertDialogBuilder(ctx)
+            .setTitle(R.string.restore_compatibility_warning_title)
+            .setMessage(message)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.settings_confirm_restore_apply) { _, _ -> onContinue() }
+            .create()
+        dialog.setOnShowListener { dialog.styleSwitchlyDialogButtons() }
+        dialog.show()
+    }
+
+    private fun showRestoreSelectionDialog(
+        ctx: Context,
+        payload: Map<*, *>,
+        onConfirm: (Map<*, *>) -> Unit
+    ) {
+        val dialog = MaterialAlertDialogBuilder(ctx)
+            .setTitle(R.string.restore_contents_preview_title)
+            .setMessage(buildRestoreContentsPreview(payload))
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.restore_contents_preview_continue) { _, _ ->
+                showRestoreSelectionChoices(ctx, payload, onConfirm)
+            }
+            .create()
+        dialog.setOnShowListener { dialog.styleSwitchlyDialogButtons() }
+        dialog.show()
+    }
+
+    private fun buildRestoreContentsPreview(payload: Map<*, *>): String {
+        fun mapAt(key: String): Map<*, *> = payload[key] as? Map<*, *> ?: emptyMap<Any, Any>()
+        fun valueCount(value: Any?): Int = when (value) {
+            is Collection<*> -> value.size
+            is Array<*> -> value.size
+            else -> 0
+        }
+        val internalPrefs = mapAt("switchly_prefs")
+        val defaultPrefs = mapAt("prefs")
+        val schedulePrefs = mapAt("schedules_prefs")
+        val profileCount = valueCount(internalPrefs["profiles"])
+        val appRuleCount = internalPrefs.entries.filter { (key, _) ->
+            val name = key?.toString().orEmpty()
+            name.startsWith("blocked_apps_") || name.startsWith("allowed_apps_")
+        }.sumOf { (_, value) -> valueCount(value) }
+        val websiteRuleCount = defaultPrefs.entries.filter { (key, _) ->
+            val name = key?.toString().orEmpty()
+            name.startsWith("domain_block_domains__p__") || name.startsWith("domain_allowed_domains__p__")
+        }.sumOf { (_, value) -> valueCount(value) }
+        val scheduleCount = runCatching {
+            JSONArray(schedulePrefs["items"]?.toString().orEmpty()).length()
+        }.getOrDefault(0)
+        val included = BackupCategoryFilter.includedCategoryIdsFromPayload(payload)
+        val statisticsIncluded = included == null || BackupCategory.STATISTICS.id in included
+        return getString(
+            R.string.restore_contents_preview_body,
+            profileCount,
+            appRuleCount,
+            websiteRuleCount,
+            scheduleCount,
+            getString(if (statisticsIncluded) R.string.restore_contents_statistics_included else R.string.restore_contents_statistics_not_included),
+        )
+    }
+
+    private fun showRestoreSelectionChoices(
+        ctx: Context,
+        payload: Map<*, *>,
+        onConfirm: (Map<*, *>) -> Unit
+    ) {
+        val includedIds = BackupCategoryFilter.includedCategoryIdsFromPayload(payload)
+        val categories = BackupCategory.values()
+            .filter { category -> includedIds == null || category.id in includedIds }
+            .ifEmpty { BackupCategory.values().toList() }
+        val checked = categories.map { true }.toBooleanArray()
+        val options = categories.map { category ->
+            SwitchlyDialogOption(
+                title = category.displayName,
+                summary = category.description,
+                iconRes = backupCategoryIconRes(category)
+            )
+        }
+
+        ctx.showSwitchlyMultiChoiceDialog(
+            title = getString(R.string.restore_select_categories_title),
+            options = options,
+            checked = checked,
+            positiveTextRes = R.string.settings_confirm_restore_apply,
+            compact = false,
+            widthFraction = 0.94f,
+        ) { states ->
+            val selected = categories
+                .filterIndexed { index, _ -> states.getOrNull(index) == true }
+                .map { it.id }
+                .toSet()
+            val selection = BackupSelection.fromIds(selected)
+            if (selection.categoryIds.isEmpty()) {
+                Toast.makeText(ctx, getString(R.string.restore_select_at_least_one), Toast.LENGTH_SHORT).show()
+                return@showSwitchlyMultiChoiceDialog
+            }
+            onConfirm(BackupCategoryFilter.filterPayloadForRestore(payload, selection))
+        }
+    }
+
+    private fun showProgressDialog(ctx: Context, titleRes: Int, messageRes: Int): AlertDialog {
+        val content = LayoutInflater.from(ctx).inflate(R.layout.dialog_progress, null, false)
+        content.findViewById<TextView>(R.id.progressMessage).setText(messageRes)
+        content.findViewById<CircularProgressIndicator>(R.id.progressIndicator)
+            .setIndicatorColor(AccentColor.getAccentColorInt(ctx))
+
+        val dialog = MaterialAlertDialogBuilder(ctx)
+            .setTitle(titleRes)
+            .setView(content)
+            .setCancelable(false)
+            .create()
+
+        dialog.show()
+        return dialog
     }
 
     private fun confirmAction(title: String, message: String, positiveText: String, onConfirm: () -> Unit) {
@@ -1848,53 +2630,55 @@ class SettingsFragment : PreferenceFragmentCompat() {
             )
         }
 
-        val dialog = AlertDialog.Builder(ctx)
-            .setTitle(title)
-            .setItems(actions.toTypedArray()) { _, which ->
-                if (active) {
-                    when (which) {
-                        0 -> {
-                            val ok = EmergencyBypassStore.pause(ctx)
-                            if (ok) {
-                                SwitchModeStore.clearTemporary(ctx)
-                                AppLogStore.append(ctx, "Emergency", "Emergency mode paused from Settings")
-                                Toast.makeText(ctx, getString(R.string.emergency_paused_toast), Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                        1 -> {
-                            AppLogStore.append(ctx, "Emergency", "Emergency mode ended from Settings")
-                            EmergencyBypassStore.cancel(ctx)
+        ctx.showSwitchlyOptionDialog(
+            title = title,
+            options = actions.mapIndexed { index, label ->
+                SwitchlyDialogOption(
+                    title = label,
+                    destructive = index == 1
+                )
+            }
+        ) { which ->
+            if (active) {
+                when (which) {
+                    0 -> {
+                        val ok = EmergencyBypassStore.pause(ctx)
+                        if (ok) {
                             SwitchModeStore.clearTemporary(ctx)
-                            Toast.makeText(ctx, getString(R.string.emergency_ended_toast), Toast.LENGTH_SHORT).show()
+                            AppLogStore.append(ctx, "Emergency", "Emergency mode paused from Settings")
+                            Toast.makeText(ctx, getString(R.string.emergency_paused_toast), Toast.LENGTH_SHORT).show()
                         }
                     }
-                } else {
-                    when (which) {
-                        0 -> {
-                            val ok = EmergencyBypassStore.resume(ctx)
-                            if (ok) {
-                                val remaining = EmergencyBypassStore.minutesRemaining(ctx).coerceAtLeast(1)
-                                SwitchModeStore.setTemporarilyDisabled(ctx, remaining * 60_000L)
-                                AppLogStore.append(ctx, "Emergency", "Emergency mode resumed from Settings with ${remaining}m remaining")
-                                Toast.makeText(ctx, getString(R.string.emergency_resumed_toast), Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                        1 -> {
-                            EmergencyBypassStore.cancel(ctx)
-                            SwitchModeStore.clearTemporary(ctx)
-                            Toast.makeText(ctx, getString(R.string.emergency_ended_toast), Toast.LENGTH_SHORT).show()
-                        }
+                    1 -> {
+                        AppLogStore.append(ctx, "Emergency", "Emergency mode ended from Settings")
+                        EmergencyBypassStore.cancel(ctx)
+                        SwitchModeStore.clearTemporary(ctx)
+                        Toast.makeText(ctx, getString(R.string.emergency_ended_toast), Toast.LENGTH_SHORT).show()
                     }
                 }
-
-                BlockingRuntime.ensureRunning(ctx)
-                refreshEmergencyPref()
+            } else {
+                when (which) {
+                    0 -> {
+                        val ok = EmergencyBypassStore.resume(ctx)
+                        if (ok) {
+                            val remaining = EmergencyBypassStore.minutesRemaining(ctx).coerceAtLeast(1)
+                            SwitchModeStore.setTemporarilyDisabled(ctx, remaining * 60_000L)
+                            AppLogStore.append(ctx, "Emergency", "Emergency mode resumed from Settings with ${remaining}m remaining")
+                            Toast.makeText(ctx, getString(R.string.emergency_resumed_toast), Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    1 -> {
+                        AppLogStore.append(ctx, "Emergency", "Emergency mode ended from Settings")
+                        EmergencyBypassStore.cancel(ctx)
+                        SwitchModeStore.clearTemporary(ctx)
+                        Toast.makeText(ctx, getString(R.string.emergency_ended_toast), Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
-            .setNegativeButton(getString(R.string.cancel), null)
-            .create()
 
-        dialog.setOnShowListener { dialog.styleSwitchlyDialogButtons() }
-        dialog.show()
+            BlockingRuntime.ensureRunning(ctx)
+            refreshEmergencyPref()
+        }
     }
 
     private fun showEmergencyUnlockStartDialog() {
@@ -2031,9 +2815,17 @@ class SettingsFragment : PreferenceFragmentCompat() {
     }
 
     private fun showDeleteBackupsDialog() {
-        CloudSyncRuntime.listBackups(requireContext()) { ok, err, backups ->
+        val initialCtx = context ?: return
+        val loadingDialog = showProgressDialog(
+            initialCtx,
+            R.string.settings_delete_backups_title,
+            R.string.cloud_restore_loading
+        )
+
+        CloudSyncRuntime.listBackups(initialCtx) { ok, err, backups ->
             val activeCtx = context ?: return@listBackups
             if (!isAdded) return@listBackups
+            if (loadingDialog.isShowing) loadingDialog.dismiss()
             if (!ok) {
                 Toast.makeText(activeCtx, getString(R.string.cloud_error_fmt, err ?: getString(R.string.error_unknown)), Toast.LENGTH_SHORT).show()
                 return@listBackups
@@ -2049,25 +2841,57 @@ class SettingsFragment : PreferenceFragmentCompat() {
             val labels = list.map { df.format(Date(it.createdAt)) }.toTypedArray()
             val checked = BooleanArray(labels.size)
 
-            val dialog = AlertDialog.Builder(activeCtx)
-                .setTitle(getString(R.string.settings_delete_backups_title))
-                .setMultiChoiceItems(labels, checked) { _, which, isChecked -> checked[which] = isChecked }
-                .setPositiveButton(getString(R.string.delete)) { _, _ ->
-                    val ids = list.indices.filter { checked[it] }.map { list[it].id }
-                    if (ids.isEmpty()) return@setPositiveButton
-                    // delete sequentially if API supports it; otherwise ignore
-                    ids.forEach { id ->
-                        runCatching {
-                            CloudSyncRuntime.deleteBackup(activeCtx, id) { _, _ -> }
-                        }
-                    }
-                    Toast.makeText(activeCtx, getString(R.string.deleted), Toast.LENGTH_SHORT).show()
-                }
-                .setNegativeButton(getString(R.string.cancel), null)
-                .create()
+            activeCtx.showSwitchlyMultiChoiceDialog(
+                title = getString(R.string.settings_delete_backups_title),
+                options = labels.map { SwitchlyDialogOption(title = it, destructive = true) },
+                checked = checked,
+                positiveTextRes = R.string.delete
+            ) { result ->
+                val ids = list.indices.filter { result[it] }.map { list[it].id }
+                if (ids.isEmpty()) return@showSwitchlyMultiChoiceDialog
 
-            dialog.setOnShowListener { dialog.styleSwitchlyDialogButtons() }
-            dialog.show()
+                val deleteDialog = showProgressDialog(
+                    activeCtx,
+                    R.string.settings_delete_backups_title,
+                    R.string.cloud_delete_backups_loading
+                )
+                var remaining = ids.size
+                var failed = 0
+                var lastError: String? = null
+
+                fun finishOne(ok: Boolean, err: String?) {
+                    if (!ok) {
+                        failed += 1
+                        if (!err.isNullOrBlank()) lastError = err
+                    }
+                    remaining -= 1
+                    if (remaining > 0) {
+                        return
+                    }
+
+                    val ctx = context ?: return
+                    if (!isAdded) {
+                        return
+                    }
+                    if (deleteDialog.isShowing) deleteDialog.dismiss()
+                    val message = if (failed == 0) {
+                        getString(R.string.deleted)
+                    } else {
+                        getString(R.string.cloud_error_fmt, lastError ?: getString(R.string.error_unknown))
+                    }
+                    Toast.makeText(ctx, message, Toast.LENGTH_SHORT).show()
+                }
+
+                ids.forEach { id ->
+                    runCatching {
+                        CloudSyncRuntime.deleteBackup(activeCtx, id) { ok, err ->
+                            finishOne(ok, err)
+                        }
+                    }.onFailure { e ->
+                        finishOne(false, e.localizedMessage)
+                    }
+                }
+            }
         }
     }
 
@@ -2075,12 +2899,12 @@ class SettingsFragment : PreferenceFragmentCompat() {
         val ctx = requireContext()
         MaterialAlertDialogBuilder(ctx)
             .setTitle(getString(R.string.pref_reset_app_data_confirm_title))
-            .setMessage(getString(R.string.pref_reset_app_data_confirm_message))
+            .setMessage(getString(R.string.pref_reset_app_data_confirm_message) + "\n\n" + getString(R.string.destructive_cannot_be_undone))
             .setPositiveButton(getString(R.string.delete)) { _, _ ->
                 resetAllAppDataNow()
             }
             .setNegativeButton(getString(R.string.cancel), null)
-            .showAccented()
+            .showDestructiveAccented()
     }
 
     private fun resetAllAppDataNow() {
@@ -2093,12 +2917,21 @@ class SettingsFragment : PreferenceFragmentCompat() {
         if (!ok) {
             // Fallback for OEMs where clearApplicationUserData may fail silently.
             runCatching {
-                PreferenceManager.getDefaultSharedPreferences(ctx).edit { clear() }
-                ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { clear() }
-                ctx.getSharedPreferences("switchly_prefs_schedules", Context.MODE_PRIVATE).edit { clear() }
-                ctx.deleteDatabase("switchly_db")
-                ctx.cacheDir?.deleteRecursively()
-                ctx.filesDir?.listFiles()?.forEach { it.deleteRecursively() }
+                StatsPersistence.prepareForFullDataDeletion(ctx)
+                try {
+                    PreferenceManager.getDefaultSharedPreferences(ctx).edit(commit = true) { clear() }
+                    ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit(commit = true) { clear() }
+                    ctx.getSharedPreferences("switchly_prefs_schedules", Context.MODE_PRIVATE).edit(commit = true) { clear() }
+                    ctx.getSharedPreferences("switchly_ui_hints", Context.MODE_PRIVATE).edit(commit = true) { clear() }
+                    ctx.getSharedPreferences(ActivityHistoryLogStore.PREFS_NAME, Context.MODE_PRIVATE).edit(commit = true) { clear() }
+                    ctx.databaseList().forEach { databaseName ->
+                        ctx.deleteDatabase(databaseName)
+                    }
+                    ctx.cacheDir?.deleteRecursively()
+                    ctx.filesDir?.listFiles()?.forEach { it.deleteRecursively() }
+                } finally {
+                    StatsPersistence.resumeAfterFullDataDeletion(ctx)
+                }
             }
             Toast.makeText(ctx, getString(R.string.pref_reset_app_data_done), Toast.LENGTH_LONG).show()
             restartAppTask()
@@ -2106,6 +2939,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
     }
 
     companion object {
+        const val ARG_FOCUS_KEY = "switchly.settings.focus_key"
         private const val ARG_PREFERENCE_ROOT = "androidx.preference.PreferenceFragmentCompat.PREFERENCE_ROOT"
         private const val PREFS = "switchly_prefs"
         private const val KEY_DEV_UNLOCKED = "pref_dev_unlocked"

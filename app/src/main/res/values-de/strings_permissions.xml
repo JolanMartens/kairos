@@ -5,26 +5,28 @@
     <!-- Permission sections and banner states -->
     <!-- ====================================================== -->
     <string name="permissions_section_core">Kernberechtigungen</string>
-    <string name="permissions_section_triggers">Trigger &amp; Akku</string>
+    <string name="permissions_section_triggers">Zeitplan-Trigger</string>
+    <string name="permissions_section_battery">Akku &amp; Hintergrund</string>
     <string name="permissions_section_notifications">Benachrichtigungen</string>
     <string name="permissions_section_oem">OEM-Hintergrundeinstellungen</string>
-    <plurals name="permissions_banner_missing_count_short">
-            <item quantity="one">Aktion nötig: %1$d Berechtigung fehlt noch</item>
-            <item quantity="other">Aktion nötig: %1$d Berechtigungen fehlen noch</item>
-        </plurals>
-    <string name="permissions_banner_mismatch_title">Status-Konflikt erkannt</string>
+    <string name="permissions_toolbar_issues">Probleme</string>
     <string name="permissions_status_enabled">Aktiviert</string>
     <string name="permissions_status_disabled">Deaktiviert</string>
+    <string name="permissions_status_not_connected">Aktiviert, nicht verbunden</string>
     <string name="permissions_status_location_approx">Ungefähr (Präzise erforderlich)</string>
     <string name="permissions_status_location_background_missing">Nur während der App-Nutzung (WLAN evtl. weniger zuverlässig; standortbasierte Zeitpläne brauchen „Immer erlauben“)</string>
+    <string name="permissions_status_nearby_wifi_missing">Berechtigung für WLAN-Geräte in der Nähe fehlt</string>
 
     <!-- ====================================================== -->
     <!-- Core permissions -->
     <!-- ====================================================== -->
     <string name="permissions_accessibility_title">Bedienungshilfe-Dienst</string>
-    <string name="permissions_accessibility_desc">Erforderlich für zuverlässigen Schutz: damit Switchly geöffnete Apps und Websites erkennen, auf In-App-Navigation reagieren und Blockierungen, Profile, Zeitpläne und Nutzungslimits durchsetzen kann.</string>
+    <string name="permissions_accessibility_desc">Erforderlich für App-, Website-, unterstützten In-App- und Nutzungslimit-Schutz: damit Switchly Vordergrundwechsel und die für konfigurierte Regeln nötigen sichtbaren Informationen erkennen kann.</string>
+    <string name="permissions_accessibility_desc_advanced_protection">Android Advanced Protection ist aktiviert. Dadurch kann der Bedienungshilfe-Dienst von Switchly nicht verfügbar sein. Für vollständigen Website-, In-App-, Navigations- und Nutzungslimit-Schutz wird die Bedienungshilfe weiterhin benötigt. Wenn Nutzungszugriff erteilt ist, kann Switchly einen eingeschränkten Best-Effort-Fallback für einfache vollständige App-Regeln in „Ausgewählte blockieren“/„Ausgewählte erlauben“ verwenden. Android kann Blocker-Fenster aus dem Hintergrund weiterhin einschränken, daher ersetzt dieser Fallback den vollständigen Bedienungshilfe-Schutz nicht. Für vollständigen Switchly-Schutz deaktiviere Geräteschutz unter Android-Einstellungen → Sicherheit &amp; Datenschutz → Advanced Protection.</string>
     <string name="permissions_usage_access_title">App-Nutzungszugriff</string>
     <string name="permissions_usage_access_desc">Erforderlich für Bildschirmzeit-Statistiken und tägliche App-Limits. Aktiviere den Zugriff auf „App-Nutzungsdaten“ für Switchly.</string>
+    <string name="permissions_battery_oem_note">Manche Geräte bieten keine Akkuoption „Uneingeschränkt“ an. Wenn du für Switchly bereits die höchstmögliche Hintergrund- oder Akku-Einstellung aktiviert hast, ist das auf deinem Gerät möglicherweise bereits das Maximum.</string>
+    <string name="permissions_exact_alarms_note">Wenn exakte Alarme nicht erlaubt sind, können zeitbasierte Zeitpläne verspätet oder nicht zur richtigen Zeit ausgeführt werden.</string>
     <string name="permissions_battery_title">Akku-Optimierung</string>
     <string name="permissions_battery_desc">Setze Switchly auf Uneingeschränkt/Nicht optimiert. Androids „Optimiert“-Modus kann Zeitpläne, Geofences, Empfänger und Hintergrundzuverlässigkeit trotzdem verzögern.</string>
     <string name="permissions_battery_allowed">Uneingeschränkt</string>
@@ -34,12 +36,17 @@
     <string name="permissions_exact_alarms_summary">Erforderlich, damit zeitbasierte Zeitpläne zuverlässig zur richtigen Zeit ausgeführt werden.</string>
     <string name="permissions_exact_alarms_allowed">Erlaubt</string>
     <string name="permissions_exact_alarms_not_allowed">Nicht erlaubt</string>
+    <string name="permissions_nfc_title">Per NFC starten</string>
+    <string name="permissions_nfc_status_manual">Manuell prüfen</string>
+    <string name="permissions_nfc_status_not_allowed">Startberechtigung fehlt</string>
+    <string name="permissions_nfc_status_system_disabled">System-NFC deaktiviert</string>
+    <string name="permissions_nfc_desc">Erforderlich, um Switchly über NFC-Tags zu öffnen. Aktiviere System-NFC und erlaube Switchly, falls vorhanden, unter Spezieller App-Zugriff → Per NFC starten. Android verlangt normalerweise ein entsperrtes Gerät.</string>
 
     <!-- ====================================================== -->
     <!-- Trigger and notification permissions -->
     <!-- ====================================================== -->
     <string name="permissions_location_title">Standort</string>
-    <string name="permissions_location_desc">Benötigt für WLAN-basierte und standortbasierte Zeitpläne. Du kannst das hier schon vor dem Erstellen eines Zeitplans aktivieren. WLAN-Trigger benötigen Standort, um die aktuelle SSID zu lesen, und Standort-Zeitpläne benötigen präzisen Standort. Für Geofence-Zeitpläne im Hintergrund aktiviere zusätzlich „Immer erlauben“.</string>
+    <string name="permissions_location_desc">Erforderlich für WLAN- und Standort-Zeitpläne. WLAN-Auslöser benötigen Standortzugriff, um den Netzwerknamen zu lesen. Standort-Zeitpläne benötigen einen präzisen Standort und „Immer erlauben“ für zuverlässige Geofences im Hintergrund.</string>
     <string name="permissions_bluetooth_title">Bluetooth (Geräte in der Nähe)</string>
     <string name="permissions_bluetooth_desc">Benötigt für Bluetooth-basierte Zeitpläne unter Android 12+. Du kannst das hier schon vor dem Erstellen eines Zeitplans aktivieren.</string>
     <string name="permissions_notifications_title">Benachrichtigungen</string>
@@ -51,8 +58,10 @@
     <!-- ====================================================== -->
     <!-- OEM/autostart permission -->
     <!-- ====================================================== -->
-    <string name="permissions_autostart_title">Autostart (OEM)</string>
-    <string name="permissions_autostart_desc">Einige Hersteller (z. B. Samsung, Xiaomi oder Oppo) schränken Autostart und Hintergrundaktivität zusätzlich ein. Damit Switchly zuverlässig funktioniert, sollte Autostart für diese App erlaubt sein.</string>
+    <string name="permissions_autostart_title">Hersteller-Hintergrundeinstellungen</string>
+    <string name="permissions_autostart_desc">Manche Geräte ergänzen eigene Schlaf-, Akku-, Autostart- oder Hintergrundregeln. Prüfe den Guide für deinen Hersteller, damit Switchly nicht eingeschränkt wird.</string>
+    <string name="permissions_autostart_desc_vivo">vivo/iQOO: Prüfe Autostart, Zugeordneter Start/Associated startup sowie uneingeschränkten Akku-/Hintergrundzugriff. Associated startup ist auf manchen Geräten eine eigene Option und kann nötig sein, damit die Bedienungshilfe nach dem Entfernen von Switchly aus den letzten Apps verbunden bleibt.</string>
+    <string name="permissions_autostart_desc_vivo_accessibility_disabled">vivo/iQOO scheint die Bedienungshilfe ausgeschaltet zu haben, nachdem sie zuvor funktioniert hat. Aktiviere Zugeordneter Start/Associated startup, erlaube Switchly uneingeschränkte Akku-/Hintergrundnutzung und schalte anschließend die Switchly-Bedienungshilfe wieder ein. Wenn Phone Manager eine Warnung zu App-Risiken zeigt, wähle „Wieder einschalten“.</string>
 
     <!-- ====================================================== -->
     <!-- Permission action buttons -->
@@ -62,6 +71,7 @@
     <string name="permissions_btn_allow">Erlauben</string>
     <string name="permissions_btn_permissions">Berechtigungen</string>
     <string name="permissions_btn_open">Einstellungen öffnen</string>
+    <string name="permissions_btn_view_device_guide">Geräte-Guide öffnen</string>
     <string name="permissions_btn_enable_precise">Präzise aktivieren</string>
     <string name="permissions_btn_enable_all_the_time">Immer aktivieren</string>
 
@@ -69,10 +79,26 @@
     <!-- Why dialogs and disclosures -->
     <!-- ====================================================== -->
     <string name="permissions_why_dialog_header">Darum ist das wichtig</string>
-    <string name="accessibility_service_desc">Ermöglicht Switchly, geöffnete Apps und Websites zu erkennen, auf In-App-Navigation zu reagieren und Blockierungen, Profile, Zeitpläne und Nutzungslimits durchzusetzen.</string>
+    <string name="accessibility_service_desc">Ermöglicht Switchly, Vordergrund-Apps, unterstützte Browser-URLs/-Texte und unterstützte In-App-Navigation zu erkennen, wenn dies zum Durchsetzen konfigurierter Schutzregeln und Nutzungslimits nötig ist.</string>
     <string name="accessibility_disclosure_title">Zustimmung zum Bedienungshilfe-Dienst</string>
-    <string name="accessibility_disclosure_message">Switchly verwendet den Android Accessibility Service für seine zentralen Schutzfunktionen.\n\nWorauf Switchly zugreifen kann, während der Dienst aktiv ist:\n• Die aktuell geöffnete App und Fensterwechsel\n• Sichtbaren Text und URLs in unterstützten Browsern, wenn dies zum Prüfen von Website-Regeln nötig ist\n• In-App-Navigationsereignisse in unterstützten Apps, wenn dies für In-App-Regeln und Limits nötig ist\n\nWie Switchly diesen Zugriff verwendet:\n• Um blockierte Apps und Websites zu erkennen und dich davon wegzuleiten\n• Um Profile, Zeitpläne, App-Limits, Website-Limits und In-App-Blockierungen durchzusetzen\n• Um Nutzungs- und Blockierungsstatistiken lokal auf deinem Gerät zu zählen\n\nSwitchly verwendet Accessibility nicht, um Passwörter oder private Nachrichten zu lesen, ändert keine Systemeinstellungen ohne deine Aktion und teilt keine Accessibility-Daten für Werbung.\n\nDu kannst diese Berechtigung ablehnen, aber die zentralen Schutzfunktionen von Switchly benötigen Accessibility und funktionieren ohne diese Berechtigung nicht.</string>
-    <string name="accessibility_disclosure_checkbox">Ich verstehe, dass Switchly Accessibility für seine zentralen Schutzfunktionen benötigt.</string>
+    <string name="accessibility_disclosure_message">Switchly verwendet den Android-Bedienungshilfe-Dienst für App-, Website- und unterstützten In-App-Schutz.
+
+Worauf Switchly zugreifen kann, während der Dienst aktiv ist:
+• Die aktuell geöffnete App und Fensterwechsel
+• Sichtbaren Text und URLs in unterstützten Browsern, wenn dies zum Prüfen von Website-Regeln nötig ist
+• In-App-Navigationsereignisse in unterstützten Apps, wenn dies für In-App-Regeln und Limits nötig ist
+
+Wie Switchly diesen Zugriff verwendet:
+• Um geschützte Apps, Websites und unterstützte In-App-Bereiche zu erkennen und dich daraus wegzuleiten
+• Um App- und Website-Limits durchzusetzen und lokale Nutzungs-/Blockierungsstatistiken zu erfassen
+• Damit der Schutz auf Wechsel der Vordergrund-App oder sichtbaren Seite reagieren kann
+
+Die Bedienungshilfe wird nicht verwendet, um eine Deinstallation zu verhindern, Geräteadmin oder Device Owner zu aktivieren oder Managed-Device-Richtlinien zu ändern. Dafür nutzt Switchly getrennte Android-Geräteverwaltungs-APIs mit separaten Nutzer- oder Bereitstellungsschritten.
+
+Switchly verwendet die Bedienungshilfe nicht zum Lesen von Passwörtern oder privaten Nachrichten und verkauft oder teilt Bedienungshilfe-Daten nicht für Werbung. Die Verarbeitung für diese Schutzfunktionen erfolgt auf deinem Gerät.
+
+Du kannst diese Berechtigung ablehnen. App-, Website- und unterstützter In-App-Schutz, der die Vordergrunderkennung benötigt, funktioniert dann jedoch nicht.</string>
+    <string name="accessibility_disclosure_checkbox">Ich verstehe, worauf Switchly über die Bedienungshilfe zugreifen kann und wie dieser Zugriff für den Schutz verwendet wird.</string>
     <string name="accessibility_disclosure_accept">Ich stimme zu</string>
     <string name="accessibility_disclosure_decline">Nicht jetzt</string>
 
@@ -94,28 +120,31 @@
     <!-- Protection inactive state -->
     <!-- ====================================================== -->
     <string name="protection_inactive_title">Schutz inaktiv</string>
-    <string name="protection_inactive_text">Switchly ist aktiviert, aber der Bedienungshilfe-Dienst ist deaktiviert. Tippe, um ihn zu aktivieren.</string>
+    <string name="protection_inactive_text">Bedienungshilfe ist aus. Tippe zum Prüfen.</string>
+    <string name="protection_accessibility_not_connected_title">Bedienungshilfe nicht verbunden</string>
+    <string name="protection_accessibility_not_connected_text">Android meldet die Bedienungshilfe als aktiviert, aber Switchly empfängt keine Ereignisse. Tippe zum Prüfen.</string>
+    <string name="protection_accessibility_oem_disabled_title">Bedienungshilfe wurde ausgeschaltet</string>
+    <string name="protection_accessibility_oem_disabled_text">Auf vivo/iQOO kann Phone Manager die Switchly-Bedienungshilfe deaktivieren. Aktiviere Associated startup und schalte die Bedienungshilfe danach wieder ein.</string>
+    <string name="permissions_status_oem_accessibility_disabled">Durch System/Phone Manager deaktiviert</string>
+    <string name="permissions_status_advanced_protection">Advanced Protection aktiv - Bedienungshilfe nicht verfügbar</string>
+    <string name="permissions_status_advanced_protection_fallback_starting">Advanced Protection - eingeschränkter App-Fallback startet</string>
+    <string name="permissions_status_advanced_protection_fallback_active">Advanced Protection - eingeschränkter App-Fallback aktiv</string>
+    <string name="protection_advanced_protection_title">Eingeschränkter Schutz - Advanced Protection</string>
+    <string name="protection_advanced_protection_no_fallback_text">Während Advanced Protection aktiv ist, ist die Bedienungshilfe nicht verfügbar. Erteile Nutzungszugriff für eingeschränktes App-Blocking oder deaktiviere den Geräteschutz für vollständigen Switchly-Schutz.</string>
+    <string name="advanced_protection_fallback_channel_name">Eingeschränkter App-Schutz</string>
+    <string name="advanced_protection_fallback_channel_description">Führt einfaches App-Blocking über Nutzungszugriff aus, wenn Android Advanced Protection die Bedienungshilfe nicht verfügbar macht.</string>
+    <string name="advanced_protection_fallback_notification_title">Switchly: eingeschränkter App-Schutz</string>
+    <string name="advanced_protection_fallback_notification_text">Advanced Protection ist aktiv. Einfaches App-Blocking läuft über Nutzungszugriff; Website- und In-App-Regeln sind nicht verfügbar.</string>
 
     <!-- ====================================================== -->
     <!-- Permission health diagnostics -->
     <!-- ====================================================== -->
     <string name="permissions_health_recheck">Neu prüfen</string>
-    <string name="permissions_health_rechecked_all_good">Neuprüfung abgeschlossen: alle erforderlichen Berechtigungen sind gesetzt ✅</string>
-    <string name="permissions_health_rechecked_with_mismatch">Neuprüfung abgeschlossen: Status-Konflikt bei der Bedienungshilfe besteht weiterhin</string>
+    <string name="permissions_health_rechecked_all_good">Neuprüfung abgeschlossen:\nAlle erforderlichen Berechtigungen sind gesetzt</string>
+    <string name="permissions_health_rechecked_with_mismatch">Neuprüfung abgeschlossen:\nDie Bedienungshilfe ist in Android aktiviert, aber Switchly ist nicht verbunden</string>
     <plurals name="permissions_health_rechecked_missing">
-            <item quantity="one">Neuprüfung abgeschlossen: %1$d erforderliche Berechtigung fehlt noch</item>
-            <item quantity="other">Neuprüfung abgeschlossen: %1$d erforderliche Berechtigungen fehlen noch</item>
-        </plurals>
-    <string name="permissions_health_live_unknown">Live-Check ausstehend…</string>
-    <string name="permissions_health_live_ok">Live-Check: Bedienungshilfe ist aktiv ✅</string>
-    <string name="permissions_health_live_disabled">Live-Check: Bedienungshilfe ist derzeit deaktiviert</string>
-    <plurals name="permissions_health_live_missing_count">
-            <item quantity="one">Live-Check: %1$d erforderliche Berechtigung fehlt noch</item>
-            <item quantity="other">Live-Check: %1$d erforderliche Berechtigungen fehlen noch</item>
-        </plurals>
-    <string name="permissions_health_live_sched_battery_bad">Accessibility ist aktiv, aber der Akku-Modus ist noch optimiert/eingeschränkt (Zeitpläne können verzögert werden)</string>
-    <string name="permissions_health_live_ok_with_schedules">Accessibility und uneingeschränkte Akku-Einstellung sehen gut aus ✅</string>
-    <string name="permissions_health_live_mismatch">Status-Konflikt erkannt. Nach dem Öffnen der Bedienungshilfe-Einstellungen bitte erneut prüfen.</string>
-    <string name="permissions_health_last_checked_fmt">Zuletzt geprüft: %1$s</string>
+        <item quantity="one">Neuprüfung abgeschlossen:\n%1$d erforderliche Berechtigung fehlt</item>
+        <item quantity="other">Neuprüfung abgeschlossen:\n%1$d erforderliche Berechtigungen fehlen</item>
+    </plurals>
 
 </resources>

@@ -7,11 +7,18 @@
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
 package at.saltyy.switchly.feature.schedule
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.location.Address
@@ -24,7 +31,6 @@ import android.os.Looper
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.addTextChangedListener
 import androidx.lifecycle.lifecycleScope
@@ -32,6 +38,7 @@ import at.saltyy.switchly.R
 import at.saltyy.switchly.theme.CustomAccentApplier
 import at.saltyy.switchly.ui.EdgeToEdgeUtils
 import at.saltyy.switchly.ui.ThemeUtils
+import at.saltyy.switchly.ui.applySwitchlyStyle
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.GoogleMap
 import com.google.android.gms.maps.SupportMapFragment
@@ -39,6 +46,7 @@ import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.MarkerOptions
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputLayout
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -89,11 +97,7 @@ class LocationMapPickerActivity : AppCompatActivity() {
 
     private val mapLoadTimeout = Runnable {
         if (!mapLoaded && !isFinishing && !isDestroyed) {
-            Toast.makeText(
-                this,
-                getString(R.string.schedules_location_map_picker_load_failed),
-                Toast.LENGTH_LONG
-            ).show()
+            showMapUnavailableMessage()
         }
     }
 
@@ -155,11 +159,7 @@ class LocationMapPickerActivity : AppCompatActivity() {
             .findFragmentById(R.id.mapFragment) as? SupportMapFragment
 
         if (mapFragment == null) {
-            Toast.makeText(
-                this,
-                getString(R.string.schedules_location_map_picker_load_failed),
-                Toast.LENGTH_LONG
-            ).show()
+            showMapUnavailableMessage()
             return
         }
 
@@ -194,6 +194,15 @@ class LocationMapPickerActivity : AppCompatActivity() {
                 renderMarker(point)
             }
         }
+    }
+
+    private fun showMapUnavailableMessage() {
+        val root = findViewById<android.view.View>(R.id.locationMapPickerContent)
+        Snackbar.make(
+            root,
+            R.string.schedules_location_map_picker_load_failed,
+            Snackbar.LENGTH_LONG,
+        ).applySwitchlyStyle().show()
     }
 
     private fun runSearch() {
@@ -239,7 +248,7 @@ class LocationMapPickerActivity : AppCompatActivity() {
                 putExtra(EXTRA_LONGITUDE, point.longitude)
                 putExtra(EXTRA_LABEL, label ?: fallbackLabel)
             }
-            setResult(Activity.RESULT_OK, result)
+            setResult(RESULT_OK, result)
             finish()
         }
     }
@@ -366,7 +375,9 @@ class LocationMapPickerActivity : AppCompatActivity() {
 
     private fun formatGeocoderLabel(address: Address): String? {
         val line = address.getAddressLine(0)
-        if (!line.isNullOrBlank()) return line
+        if (!line.isNullOrBlank()) {
+            return line
+        }
 
         return listOfNotNull(
             address.featureName,

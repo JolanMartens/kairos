@@ -19,14 +19,16 @@
 
 package at.saltyy.switchly.platform.tile
 
-import android.graphics.drawable.Icon
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import android.widget.Toast
 import at.saltyy.switchly.R
+import at.saltyy.switchly.data.prefs.AppLogStore
 import at.saltyy.switchly.data.prefs.AutomationModeStore
 import at.saltyy.switchly.data.prefs.EmergencyBypassStore
+import at.saltyy.switchly.data.prefs.ProfileStore
 import at.saltyy.switchly.data.prefs.SwitchModeStore
+import at.saltyy.switchly.feature.entry.QuickActionIconFactory
 
 class SwitchlyTileService : TileService() {
 
@@ -54,6 +56,7 @@ class SwitchlyTileService : TileService() {
         }
 
         if (!canChange) {
+            AppLogStore.append(ctx, "QuickSettings", "action_result action=toggle result=blocked reason=control_mode enabled=$currentlyEnabled")
             val messageRes = if (currentlyEnabled && AutomationModeStore.isButtonEnableAllowed(ctx)) {
                 R.string.mode_blocked_button_disable_enable_only
             } else {
@@ -75,6 +78,7 @@ class SwitchlyTileService : TileService() {
 
         // Disable only via NFC, when lock is enabled (unless Emergency Bypass is active)
         if (currentlyEnabled && requireNfc && !emergencyActive) {
+            AppLogStore.append(ctx, "QuickSettings", "action_result action=disable result=blocked reason=nfc_required")
             Toast.makeText(
                 applicationContext,
                 getString(R.string.toast_disable_requires_nfc),
@@ -84,7 +88,31 @@ class SwitchlyTileService : TileService() {
             return
         }
 
-        SwitchModeStore.setEnabled(ctx, !currentlyEnabled)
+        val target = !currentlyEnabled
+        val before = SwitchModeStore.isEnabled(ctx)
+        val accepted = SwitchModeStore.setEnabled(ctx, target, allowNfcBypass = false)
+        val after = SwitchModeStore.isEnabled(ctx)
+        if (accepted && before != after) {
+            AppLogStore.append(
+                ctx,
+                "Profiles",
+                "Manual toggle action=${if (target) "enable" else "disable"} profile=${ProfileStore.getCurrent(ctx)}"
+            )
+            AppLogStore.append(ctx, "QuickSettings", "action_result action=${if (target) "enable" else "disable"} result=changed reason=applied")
+        } else if (accepted) {
+            AppLogStore.append(
+                ctx,
+                "QuickSettings",
+                "action_result action=${if (target) "enable" else "disable"} result=noop reason=${if (after) "already_enabled" else "already_disabled"}"
+            )
+            Toast.makeText(
+                applicationContext,
+                getString(if (after) R.string.widget_focus_already_active else R.string.widget_pause_already_disabled),
+                Toast.LENGTH_SHORT
+            ).show()
+        } else {
+            AppLogStore.append(ctx, "QuickSettings", "action_result action=${if (target) "enable" else "disable"} result=blocked reason=state_change_rejected")
+        }
         refreshTile()
     }
 
@@ -101,10 +129,10 @@ class SwitchlyTileService : TileService() {
                 getString(R.string.qs_label_off)
             }
 
-            // App-Icon
-            icon = Icon.createWithResource(
+            // Use a rendered monochrome bitmap so System UI does not need to resolve app-theme colors.
+            icon = QuickActionIconFactory.createTileIcon(
                 this@SwitchlyTileService,
-                R.drawable.app_blocking_white_24
+                R.drawable.qs_switchly_24
             )
             updateTile()
         }

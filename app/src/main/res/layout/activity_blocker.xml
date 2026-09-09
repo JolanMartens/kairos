@@ -3,17 +3,19 @@
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/blocker_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/colorSurface"
     android:padding="16dp"
+    android:background="?attr/colorSurface"
     tools:ignore="Overdraw">
 
+    <!-- Content -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:gravity="center_horizontal"
         android:orientation="vertical"
+        android:gravity="center_horizontal"
         android:padding="24dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
@@ -21,15 +23,35 @@
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintWidth_max="340dp">
 
-        <TextView
-            android:id="@+id/blocker_title"
+        <LinearLayout
+            android:id="@+id/blocker_title_row"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:gravity="center"
-            android:text="@string/blocked_app_default"
-            android:textColor="?attr/colorOnSurface"
-            android:textSize="20sp"
-            android:textStyle="bold" />
+            android:orientation="horizontal"
+            android:gravity="center">
+
+            <TextView
+                android:id="@+id/blocker_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="@string/blocked_app_default"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <ImageButton
+                android:id="@+id/blocker_debug_info"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="4dp"
+                android:padding="10dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:visibility="gone"
+                android:contentDescription="@string/block_reason_info_button_desc"
+                android:src="@drawable/info_24"
+                app:tint="?attr/colorPrimary" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/blocker_app_name"
@@ -37,10 +59,10 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:gravity="center"
+            android:visibility="gone"
             android:textColor="?attr/colorOnSurface"
             android:textSize="16sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/blocker_message"
@@ -52,17 +74,17 @@
             android:textColor="?attr/colorOnSurface"
             android:textSize="14sp" />
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_close"
+            style="@style/Switchly.Button"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
-            android:backgroundTint="?attr/colorPrimary"
             android:minWidth="90dp"
             android:paddingStart="16dp"
             android:paddingEnd="16dp"
             android:text="@android:string/ok"
-            android:textColor="@android:color/white" />
+            android:textColor="@android:color/white"
+            android:backgroundTint="?attr/colorPrimary" />
     </LinearLayout>
-
 </androidx.constraintlayout.widget.ConstraintLayout>

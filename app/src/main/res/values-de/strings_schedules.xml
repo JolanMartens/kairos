@@ -2,27 +2,120 @@
 <resources>
 
     <!-- ====================================================== -->
-    <!-- Schedule list and editor basics -->
+    <!-- Schedule screen -->
     <!-- ====================================================== -->
     <string name="schedules_title">Zeitpläne</string>
-    <string name="schedules_add">Zeitplan hinzufügen</string>
-    <string name="schedules_edit">Zeitplan bearbeiten</string>
-    <string name="schedules_choose_type">Zeitplan-Typ wählen</string>
-    <string name="schedule_item_title_placeholder">Arbeit</string>
-    <string name="schedule_item_subtitle_placeholder">Mo–Fr - 08:00–16:00</string>
+    <string name="schedules_profile_subtitle">Jeder Zeitplan wählt ein Profil</string>
     <string name="schedules_next_title">Nächster Zeitplan</string>
     <string name="schedules_next_at">Nächster Zeitplan: %1$s</string>
     <string name="schedules_next_none">Kein kommender Zeitplan</string>
     <string name="schedules_next_inactive_control_mode">Inaktiv — der Steuerungsmodus blockiert Zeitpläne</string>
+    <string name="schedules_empty_title">Noch keine Zeitpläne</string>
+    <string name="schedules_empty_body">Tippe auf +, um deinen ersten Zeit-, WLAN-, Bluetooth- oder Standort-Zeitplan hinzuzufügen.</string>
+    <string name="empty_action_add_first_schedule">Ersten Zeitplan hinzufügen</string>
 
     <!-- ====================================================== -->
-    <!-- Schedule types and actions -->
+    <!-- Rules hub shortcut -->
+    <!-- ====================================================== -->
+    <string name="rules_schedules_title">Zeitpläne</string>
+    <string name="rules_schedules_summary">Automatische Aktionen für Zeit, WLAN, Bluetooth und Standort erstellen und verwalten</string>
+
+    <!-- ====================================================== -->
+    <!-- Schedule editor -->
+    <!-- ====================================================== -->
+    <string name="schedules_add">Zeitplan hinzufügen</string>
+    <string name="schedules_edit">Zeitplan bearbeiten</string>
+    <string name="schedules_field_action">Das tun</string>
+    <string name="schedules_field_profile">Profil</string>
+    <string name="schedules_field_title_hint">Titel (optional)</string>
+    <string name="schedules_field_note_hint">Notizen (optional)</string>
+    <string name="schedules_days">Tage</string>
+    <string name="schedules_start_time">Startzeit</string>
+    <string name="schedules_end_time">Endzeit</string>
+    <string name="schedules_start_date">Startdatum</string>
+    <string name="schedules_end_date">Enddatum</string>
+
+    <!-- ====================================================== -->
+    <!-- Schedule type, triggers and status messages -->
+    <!-- ====================================================== -->
+    <string name="schedules_choose_type">Zeitplan-Typ wählen</string>
+    <string name="schedule_item_title_placeholder">Arbeit</string>
+    <string name="schedule_item_subtitle_placeholder">Mo–Fr - 08:00–16:00</string>
+    <string name="schedules_time_mode">Zeitmodus</string>
+    <string name="schedules_time_mode_single">Einzelzeit</string>
+    <string name="schedules_time_mode_range">Zeitspanne</string>
+    <string name="schedules_time_mode_date_range">Datumsbereich</string>
+    <string name="schedules_date_range">Datumsbereich</string>
+    <string name="schedules_date_not_set">Nicht festgelegt</string>
+    <string name="schedules_quick_groups">Schnellauswahl</string>
+    <string name="day_short_mon">Mo</string>
+    <string name="day_short_tue">Di</string>
+    <string name="day_short_wed">Mi</string>
+    <string name="day_short_thu">Do</string>
+    <string name="day_short_fri">Fr</string>
+    <string name="day_short_sat">Sa</string>
+    <string name="day_short_sun">So</string>
+    <string name="schedules_time_range_fmt">%1$s-%2$s</string>
+    <string name="schedules_bt_enable_bt">Bitte schalte zuerst Bluetooth ein.</string>
+    <string name="schedules_bt_name_hint">Bluetooth-Gerätename (exakt)</string>
+    <string name="schedules_bt_pick_paired">Gekoppeltes Gerät auswählen</string>
+    <string name="schedules_bt_use_connected">Verbundenes Gerät verwenden</string>
+    <string name="schedules_bt_no_paired">Keine gekoppelten Bluetooth-Geräte gefunden.</string>
+    <string name="schedules_bt_no_connected">Kein verbundenes Bluetooth-Gerät gefunden.</string>
+    <string name="schedules_wifi_enable_wifi">Bitte schalte zuerst WLAN ein.</string>
+    <string name="schedules_wifi_location_required">Der Standort muss aktiviert sein, um die WLAN-SSID zu lesen.</string>
+    <string name="schedules_wifi_location_hint">WLAN-Zeitpläne benötigen Zugriff auf WLAN, um die aktuelle SSID zu lesen. Ab Android 13 muss zusätzlich „Geräte in der Nähe“ erlaubt sein. Aktiviere außerdem den Standort in den Schnelleinstellungen.</string>
+    <string name="schedules_wifi_fix_message">Switchly kann WLAN-Namen nur lesen, wenn du mit WLAN verbunden bist und der Standort aktiviert ist (Android 10+). Wenn du dich gerade erst verbunden hast, kehre zurück und tippe erneut auf „Aktuelles WLAN verwenden“.</string>
+    <string name="schedules_wifi_open_picker">WLAN-Auswahl öffnen</string>
+    <string name="schedules_wifi_pick_title">WLAN-Netzwerk auswählen</string>
+    <string name="schedules_wifi_retry_scan">Scan wiederholen</string>
+    <string name="schedules_wifi_scanning">Suche läuft…</string>
+    <string name="schedules_wifi_scan_empty">Keine WLAN-Netzwerke gefunden.</string>
+    <string name="schedules_wifi_scan_empty_hint">Das WLAN-Scannen ist auf manchen Geräten eingeschränkt. Verbinde dich zuerst mit dem Netzwerk und tippe dann auf „Aktuelles WLAN verwenden“, oder gib die SSID manuell ein.</string>
+    <string name="schedules_wifi_ssid_hint">WLAN-SSID (exakt)</string>
+    <string name="schedules_wifi_enter_manually">Manuell eingeben</string>
+    <string name="schedules_wifi_pick_action">WLAN auswählen</string>
+    <string name="schedules_health_info_title">Zeitplan-Status</string>
+    <string name="schedules_health_info_body">Dieses Banner bleibt Zeitplan-Konflikten oder Automationszuständen vorbehalten, die Aufmerksamkeit brauchen. Fehlende Trigger-Berechtigungen werden direkt in der Zeitplan-Info und im Setup-Status angezeigt.</string>
+    <string name="schedules_health_action_title">Empfohlene Aktion</string>
+    <string name="schedules_health_action_permissions">Berechtigungen beheben</string>
+    <string name="schedules_health_action_toggle_options">Umschaltoptionen öffnen</string>
+    <string name="schedules_health_last_exec_never">nie</string>
+    <string name="schedules_health_generic_issue">Eine Zeitplan-Voraussetzung benötigt Aufmerksamkeit.</string>
+    <string name="schedules_health_last_exec_compact">Letzte Zeitplan-Ausführung: %1$s</string>
+    <string name="schedules_insights_title">Zeitplan-Übersicht</string>
+    <string name="schedules_insights_overlap_title">Zeitplan-Überschneidung</string>
+    <string name="schedules_insights_overlap_body_fmt">Überschneidet sich mit „%1$s“. Der später passende Zeitplan kann das aktive Profil überschreiben.</string>
+    <string name="schedules_insight_active_tag_fmt">Aktive Range: %1$s · %2$s · %3$s-%4$s</string>
+    <string name="schedules_insight_timeline_item_fmt">%1$s - %2$s „%3$s“ (%4$s)</string>
+    <string name="schedules_overlap_warning_title">Zeitplan überschneidet sich</string>
+    <string name="schedules_overlap_warning_message_fmt">Das überschneidet sich mit „%1$s“. Der spätere Zeitplan kann das aktive Profil überschreiben.\n\nTrotzdem speichern?</string>
+    <string name="schedules_overlap_enabled_message_fmt">Überschneidet sich mit „%1$s“. Wenn beide Zeitpläne passen, nutzt Switchly die Zeitplan-Priorität und protokolliert die Entscheidung.</string>
+    <string name="schedules_overlap_warning_save">Trotzdem speichern</string>
+    <string name="schedules_dialog_nfc_lock_hint">NFC-Sperre aktiv: Diese Aktion kann den Switchly-Status erst nach dem Entsperren per NFC/QR ändern.</string>
+    <string name="schedules_nfc_lock_add_dialog_hint">NFC-Sperre ist aktiv. Derzeit werden nur Aktionen angezeigt, die Switchly nicht deaktivieren.</string>
+    <string name="schedules_dialog_nfc_lock_filtered_hint">NFC-Sperre ist aktiv. Konfliktierende Deaktivierungs-/Umschaltaktionen sind ausgeblendet.</string>
+    <plurals name="delete_schedules_confirm">
+        <item quantity="one">%1$d Zeitplan löschen?</item>
+        <item quantity="other">%1$d Zeitpläne löschen?</item>
+    </plurals>
+    <string name="schedules_disabled_title">Zeitpläne sind deaktiviert</string>
+    <string name="schedules_disabled_body">Der aktuelle Steuerungsmodus erlaubt keine Zeitplan-Automationen. Bestehende Zeitpläne bleiben sichtbar, werden aber erst ausgeführt, wenn du den Zeitplan-Modus aktivierst oder im gemischten Modus den Zeitplan-Kanal erlaubst.</string>
+    <string name="schedules_disabled_footer_mode">Aktueller Steuerungsmodus: %1$s</string>
+    <string name="schedules_disabled_footer_mixed_off">Aktueller Steuerungsmodus: %1$s - Zeitplan-Kanal: aus</string>
+    <string name="schedules_disabled_action_open_controls">Schutzsteuerung öffnen</string>
+    <string name="schedules_subtitle_fmt">%1$s - %2$s</string>
+    <string name="schedules_label_value_fmt">%1$s: %2$s</string>
+    <string name="schedules_label_value_multiline_fmt">%1$s\n%2$s</string>
+    <string name="schedules_once_range_fmt">Einmalig - %1$s-%2$s</string>
+
+    <!-- ====================================================== -->
+    <!-- Schedule actions and info -->
     <!-- ====================================================== -->
     <string name="schedules_type_time">Zeitplan nach Uhrzeit</string>
     <string name="schedules_type_wifi">WLAN-Zeitplan</string>
     <string name="schedules_type_bt">Bluetooth-Zeitplan</string>
     <string name="schedules_type_location">Standort-Zeitplan</string>
-    <string name="schedules_field_action">Das tun</string>
     <string name="schedules_action_enable">Aktivieren</string>
     <string name="schedules_action_disable">Deaktivieren</string>
     <string name="schedules_action_toggle">Umschalten</string>
@@ -34,44 +127,17 @@
     <string name="schedules_action_info_toggle_body">Wechselt Switchly je nach aktuellem Zustand zwischen ein und aus.</string>
     <string name="schedules_action_info_enable_disable_body">Schaltet Switchly zur Startzeit ein und zur Endzeit wieder aus.</string>
     <string name="schedules_action_info_disable_enable_body">Schaltet Switchly zur Startzeit aus und zur Endzeit wieder ein.</string>
-    <string name="schedules_action_info_tip">Tipp: Wenn sich Zeitpläne überschneiden, hat die zuletzt ausgeführte Aktion Vorrang.</string>
+    <string name="schedules_action_info_tip">Tipp: Wenn sich Zeitpläne überschneiden, nutzt Switchly die folgende Priorität und protokolliert die Entscheidung.</string>
 
     <!-- ====================================================== -->
-    <!-- Title, notes and profile fields -->
+    <!-- Schedule days and groups -->
     <!-- ====================================================== -->
-    <string name="schedules_field_profile">Profil</string>
-    <string name="schedules_field_title_hint">Titel (optional)</string>
-    <string name="schedules_field_note_hint">Notizen (optional)</string>
-
-    <!-- ====================================================== -->
-    <!-- Time and date configuration -->
-    <!-- ====================================================== -->
-    <string name="schedules_time_mode">Zeitmodus</string>
-    <string name="schedules_time_mode_single">Einzelzeit</string>
-    <string name="schedules_time_mode_range">Zeitspanne</string>
-    <string name="schedules_time_mode_date_range">Datumsbereich</string>
-    <string name="schedules_days">Tage</string>
-    <string name="schedules_start_time">Startzeit</string>
-    <string name="schedules_end_time">Endzeit</string>
-    <string name="schedules_start_date">Startdatum</string>
-    <string name="schedules_end_date">Enddatum</string>
-    <string name="schedules_date_range">Datumsbereich</string>
-    <string name="schedules_date_not_set">Nicht festgelegt</string>
-    <string name="schedules_quick_groups">Schnellauswahl</string>
     <string name="schedules_group_today">Heute</string>
     <string name="schedules_group_weekdays">Wochentage</string>
     <string name="schedules_group_weekend">Wochenende</string>
-    <string name="day_short_mon">Mo</string>
-    <string name="day_short_tue">Di</string>
-    <string name="day_short_wed">Mi</string>
-    <string name="day_short_thu">Do</string>
-    <string name="day_short_fri">Fr</string>
-    <string name="day_short_sat">Sa</string>
-    <string name="day_short_sun">So</string>
-    <string name="schedules_time_range_fmt">%1$s-%2$s</string>
 
     <!-- ====================================================== -->
-    <!-- Connection subtitles -->
+    <!-- Wi-Fi and Bluetooth triggers -->
     <!-- ====================================================== -->
     <string name="schedules_conn_time_all_day">Ganztägig aktiv</string>
     <string name="schedules_conn_time_window">Auf Zeitfenster begrenzen (optional)</string>
@@ -81,7 +147,7 @@
     <string name="schedules_conn_location_fmt">Ort: %1$s</string>
 
     <!-- ====================================================== -->
-    <!-- Location schedule setup -->
+    <!-- Location triggers -->
     <!-- ====================================================== -->
     <string name="schedules_location_label_hint">Ortsname (optional)</string>
     <string name="schedules_location_trigger_title">Standort-Auslöser</string>
@@ -124,11 +190,11 @@
     <string name="schedules_location_map_picker_no_selection">Tippe auf die Karte, um einen Standort auszuwählen.</string>
     <string name="schedules_location_map_picker_selected">Ausgewählt: %1$s</string>
     <string name="schedules_location_picker_premium_title">Standortauswahl ist Premium</string>
-    <string name="schedules_location_picker_premium_message">Standortbasierte Zeitpläne und die visuelle Standortauswahl sind Teil von Switchly Premium. Normale Zeitpläne kannst du weiterhin kostenlos nutzen.</string>
-    <string name="schedules_location_map_picker_load_failed">Die Karte braucht länger als erwartet zum Laden. Bitte prüfe deine Internetverbindung, Private DNS, VPN- oder Adblocker-Einstellungen. Du kannst weiterhin Suche oder aktuellen Standort verwenden.</string>
+    <string name="schedules_location_picker_premium_message">Schalte standortbasierte Zeitpläne und die visuelle Standortauswahl mit Switchly Premium frei.</string>
+    <string name="schedules_location_map_picker_load_failed">Karte nicht verfügbar. Prüfe Verbindung, VPN, Private DNS oder Adblocker. Suche und manuelle Auswahl funktionieren weiterhin.</string>
 
     <!-- ====================================================== -->
-    <!-- Validation errors -->
+    <!-- Schedule status and errors -->
     <!-- ====================================================== -->
     <string name="schedules_error_no_profile">Bitte wähle ein Profil aus.</string>
     <string name="schedules_error_no_days">Bitte wähle mindestens einen Tag aus.</string>
@@ -139,80 +205,66 @@
     <string name="schedules_error_bt_required">Bitte gib einen Bluetooth-Gerätenamen ein.</string>
     <string name="schedules_error_location_required">Bitte wähle zuerst einen Standort aus.</string>
 
-    <!-- ====================================================== -->
-    <!-- Bluetooth schedule setup -->
-    <!-- ====================================================== -->
-    <string name="schedules_bt_enable_bt">Bitte schalte zuerst Bluetooth ein.</string>
-    <string name="schedules_bt_name_hint">Bluetooth-Gerätename (exakt)</string>
-    <string name="schedules_bt_pick_paired">Gekoppeltes Gerät auswählen</string>
-    <string name="schedules_bt_use_connected">Verbundenes Gerät verwenden</string>
-    <string name="schedules_bt_no_paired">Keine gekoppelten Bluetooth-Geräte gefunden.</string>
-    <string name="schedules_bt_no_connected">Kein verbundenes Bluetooth-Gerät gefunden.</string>
+    <string name="schedules_priority_info_body">Priorität bei Überschneidungen:\n1. Manuelle/NFC-Übersteuerung\n2. Notfall-Entsperrung\n3. Temporäre Aktionen\n4. Standort-Zeitpläne\n5. WLAN-/Bluetooth-Zeitpläne\n6. Zeit-Zeitpläne\n\nWenn mehrere Zeitpläne passen, protokolliert Switchly den Konflikt und wendet den Gewinner an, statt ihn still zu verstecken.</string>
 
     <!-- ====================================================== -->
-    <!-- Wi-Fi schedule setup -->
+    <!-- Entry point/dialog -->
     <!-- ====================================================== -->
-    <string name="schedules_wifi_enable_wifi">Bitte schalte zuerst WLAN ein.</string>
-    <string name="schedules_wifi_location_required">Der Standort muss aktiviert sein, um die WLAN-SSID zu lesen.</string>
-    <string name="schedules_wifi_location_hint">WLAN-Zeitpläne benötigen Zugriff auf WLAN, um die aktuelle SSID zu lesen. Ab Android 13 muss zusätzlich „Geräte in der Nähe“ erlaubt sein. Aktiviere außerdem den Standort in den Schnelleinstellungen.</string>
-    <string name="schedules_wifi_fix_message">Switchly kann WLAN-Namen nur lesen, wenn du mit WLAN verbunden bist und der Standort aktiviert ist (Android 10+). Wenn du dich gerade erst verbunden hast, kehre zurück und tippe erneut auf „Aktuelles WLAN verwenden“.</string>
-    <string name="schedules_wifi_open_picker">WLAN-Auswahl öffnen</string>
-    <string name="schedules_wifi_pick_title">WLAN-Netzwerk auswählen</string>
-    <string name="schedules_wifi_retry_scan">Scan wiederholen</string>
-    <string name="schedules_wifi_scanning">Suche läuft…</string>
-    <string name="schedules_wifi_scan_empty">Keine WLAN-Netzwerke gefunden.</string>
-    <string name="schedules_wifi_scan_empty_hint">Das WLAN-Scannen ist auf manchen Geräten eingeschränkt. Verbinde dich zuerst mit dem Netzwerk und tippe dann auf „Aktuelles WLAN verwenden“, oder gib die SSID manuell ein.</string>
-    <string name="schedules_wifi_ssid_hint">WLAN-SSID (exakt)</string>
-    <string name="schedules_wifi_enter_manually">Manuell eingeben</string>
-    <string name="schedules_wifi_pick_action">WLAN auswählen</string>
+    <string name="schedules_test_title">Zeitplan prüfen</string>
 
     <!-- ====================================================== -->
-    <!-- Schedule health diagnostics -->
+    <!-- Dialog fields -->
     <!-- ====================================================== -->
-    <string name="schedules_health_info_title">Zeitplan-Status</string>
-    <string name="schedules_health_info_body">Dieses Banner zeigt häufige Gründe, warum Zeitpläne unzuverlässig auslösen können (Akku-Optimierung, exakte Alarme, erforderliche Berechtigungen und Status des Accessibility-Dienstes).</string>
-    <string name="schedules_health_action_title">Empfohlene Aktion</string>
-    <string name="schedules_health_action_permissions">Berechtigungen beheben</string>
-    <string name="schedules_health_action_toggle_options">Umschaltoptionen öffnen</string>
-    <string name="schedules_health_battery_title">Akkueinstellungen</string>
-    <string name="schedules_health_battery_max_available_body">Dein Gerät bietet möglicherweise keine höhere Akku-Berechtigungsstufe wie „Uneingeschränkt“ an. Wenn du für Switchly bereits die höchstmögliche Hintergrund- oder Akku-Einstellung aktiviert hast, kannst du diesen Schritt als erledigt markieren.</string>
-    <string name="schedules_health_action_mark_battery_done">Höchste verfügbare Stufe bereits aktiviert</string>
-    <string name="schedules_health_last_exec_never">nie</string>
-    <string name="schedules_health_generic_issue">Es sind noch nicht alle Zeitplan-Berechtigungen oder Voraussetzungen korrekt gesetzt.</string>
-    <string name="schedules_health_last_exec_compact">Letzte Zeitplan-Ausführung: %1$s</string>
+    <string name="schedules_test_field_schedule">Zeitplan</string>
+    <string name="schedules_test_field_condition">Bedingung</string>
+    <string name="schedules_test_field_permissions">Berechtigungen</string>
+    <string name="schedules_test_field_detected">Aktuell erkannt</string>
+    <string name="schedules_test_field_action">Aktion</string>
+    <string name="schedules_test_field_result">Ergebnis</string>
 
     <!-- ====================================================== -->
-    <!-- NFC lock hints -->
+    <!-- Field values -->
     <!-- ====================================================== -->
-    <string name="schedules_dialog_nfc_lock_hint">NFC-Sperre aktiv: Diese Aktion kann den Switchly-Status erst nach dem Entsperren per NFC/QR ändern.</string>
-    <string name="schedules_nfc_lock_add_dialog_hint">NFC-Sperre ist aktiv. Derzeit werden nur Aktionen angezeigt, die Switchly nicht deaktivieren.</string>
-    <string name="schedules_dialog_nfc_lock_filtered_hint">NFC-Sperre ist aktiv. Konfliktierende Deaktivierungs-/Umschaltaktionen sind ausgeblendet.</string>
+    <string name="schedules_test_value_enabled">Aktiviert</string>
+    <string name="schedules_test_value_disabled">Deaktiviert</string>
+    <string name="schedules_test_value_condition_met">Erfüllt</string>
+    <string name="schedules_test_value_condition_not_met">Nicht erfüllt</string>
+    <string name="schedules_test_value_permissions_ready">Bereit</string>
+    <string name="schedules_test_value_permission_missing_fmt">Fehlt: %1$s</string>
 
     <!-- ====================================================== -->
-    <!-- Delete and disabled/locked states -->
+    <!-- Detected state -->
     <!-- ====================================================== -->
-    <plurals name="delete_schedules_confirm">
-            <item quantity="one">%1$d Zeitplan löschen?</item>
-            <item quantity="other">%1$d Zeitpläne löschen?</item>
-        </plurals>
-    <string name="schedules_disabled_title">Zeitpläne sind deaktiviert</string>
-    <string name="schedules_disabled_body">Der aktuelle Steuerungsmodus erlaubt keine Zeitplan-Automationen. Bestehende Zeitpläne bleiben sichtbar, werden aber erst ausgeführt, wenn du den Zeitplan-Modus aktivierst oder im gemischten Modus den Zeitplan-Kanal erlaubst.</string>
-    <string name="schedules_disabled_footer_mode">Aktueller Steuerungsmodus: %1$s</string>
-    <string name="schedules_disabled_footer_mixed_off">Aktueller Steuerungsmodus: %1$s - Zeitplan-Kanal: aus</string>
-    <string name="schedules_disabled_action_open_controls">Schutzsteuerung öffnen</string>
-    <string name="schedules_disabled_read_only_toast">Zeitpläne sind schreibgeschützt, bis der aktuelle Steuerungsmodus Zeitplan-Automationen erlaubt.</string>
-    <string name="schedules_locked_title">Zeitpläne sind gesperrt, solange Switchly aktiv ist</string>
-    <string name="schedules_locked_body">Zeitpläne laufen weiterhin normal, aber Hinzufügen, Bearbeiten, Löschen und Umschalten sind gesperrt, bis du Switchly deaktivierst.</string>
-    <string name="schedules_locked_footer">Aktueller Steuerungsmodus: %1$s - Zeitplan-Bearbeitung: gesperrt</string>
-    <string name="schedules_locked_action_open_controls">Schutzsteuerung öffnen</string>
-    <string name="schedules_locked_read_only_toast">Deaktiviere Switchly, um Zeitpläne zu ändern.</string>
+    <string name="schedules_test_status_time_fmt">Zeit %1$s</string>
+    <string name="schedules_test_status_wifi_fmt">WLAN „%1$s“</string>
+    <string name="schedules_test_status_wifi_none">WLAN nicht verbunden/SSID nicht verfügbar</string>
+    <string name="schedules_test_status_bt_fmt">Bluetooth %1$s</string>
+    <string name="schedules_test_status_bt_none">kein passendes Bluetooth-Gerät verbunden</string>
+    <string name="schedules_test_status_location_inside_fmt">im Bereich · %1$d m vom Mittelpunkt</string>
+    <string name="schedules_test_status_location_outside_fmt">außerhalb · %1$d m vom Mittelpunkt</string>
+    <string name="schedules_test_status_location_unknown">aktueller Standort nicht verfügbar</string>
 
     <!-- ====================================================== -->
-    <!-- Other/fallback resources -->
+    <!-- Permission names -->
     <!-- ====================================================== -->
-    <string name="schedules_subtitle_fmt">%1$s - %2$s</string>
-    <string name="schedules_label_value_fmt">%1$s: %2$s</string>
-    <string name="schedules_label_value_multiline_fmt">%1$s\n%2$s</string>
-    <string name="schedules_once_range_fmt">Einmalig - %1$s-%2$s</string>
+    <string name="schedules_test_permission_wifi">WLAN/Standort</string>
+    <string name="schedules_test_permission_bluetooth">Bluetooth</string>
+    <string name="schedules_test_permission_location">Standort</string>
+    <string name="schedules_test_permission_accessibility">Bedienungshilfe</string>
+
+    <!-- ====================================================== -->
+    <!-- Result messages -->
+    <!-- ====================================================== -->
+    <string name="schedules_test_result_would_change">würde den Schutzstatus ändern</string>
+    <string name="schedules_test_result_profile_change">würde das aktive Profil wechseln</string>
+    <string name="schedules_test_result_already_enabled">keine Änderung — bereits aktiviert</string>
+    <string name="schedules_test_result_already_disabled">keine Änderung — bereits deaktiviert</string>
+    <string name="schedules_test_result_waiting">wartet auf die Bedingung</string>
+    <string name="schedules_test_result_schedule_disabled">Zeitplan ist deaktiviert</string>
+    <string name="schedules_test_result_permission_missing">erforderliche Berechtigung fehlt</string>
+    <string name="schedules_test_result_control_mode">durch den aktuellen Kontrollmodus blockiert</string>
+    <string name="schedules_test_result_nfc_lock">Deaktivieren wäre blockiert, weil NFC erforderlich ist</string>
+    <string name="schedules_test_result_emergency">während des Notfallmodus blockiert</string>
+    <string name="schedules_test_result_temp_override">würde den Basiszustand des Zeitplans aktualisieren; die temporäre Aktion bleibt aktiv</string>
 
 </resources>

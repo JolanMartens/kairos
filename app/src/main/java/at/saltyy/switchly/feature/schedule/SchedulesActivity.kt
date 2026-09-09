@@ -20,10 +20,6 @@
 package at.saltyy.switchly.feature.schedule
 
 import android.Manifest
-import android.app.Activity
-import android.app.AlarmManager
-import android.app.DatePickerDialog
-import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.content.Intent
@@ -32,9 +28,13 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.location.Geocoder
+import android.location.Location
 import android.location.LocationManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.net.wifi.ScanResult
+import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
@@ -50,15 +50,15 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
-import android.view.inputmethod.EditorInfo
-import android.widget.ArrayAdapter
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
@@ -72,7 +72,6 @@ import androidx.core.widget.addTextChangedListener
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import at.saltyy.switchly.BuildConfig
@@ -82,6 +81,7 @@ import at.saltyy.switchly.data.prefs.AutomationModeStore
 import at.saltyy.switchly.data.prefs.EmergencyBypassStore
 import at.saltyy.switchly.data.prefs.ExactAlarmPermissionSync
 import at.saltyy.switchly.data.prefs.ProfileStore
+import at.saltyy.switchly.data.prefs.ScheduleInsights
 import at.saltyy.switchly.data.prefs.SchedulePlanner
 import at.saltyy.switchly.data.prefs.ScheduleRuntimeStore
 import at.saltyy.switchly.data.prefs.ScheduleStore
@@ -96,11 +96,22 @@ import at.saltyy.switchly.premium.PremiumManager
 import at.saltyy.switchly.theme.AccentColor
 import at.saltyy.switchly.theme.CustomAccentApplier
 import at.saltyy.switchly.ui.EdgeToEdgeUtils
+import at.saltyy.switchly.ui.SwitchlyDropdownAdapter
 import at.saltyy.switchly.ui.ThemeUtils
+import at.saltyy.switchly.ui.applySwitchlyStyle
+import at.saltyy.switchly.ui.attachEditDeleteSwipe
+import at.saltyy.switchly.ui.updateSelectionSubtitle
 import at.saltyy.switchly.ui.dialog.showAccented
+import at.saltyy.switchly.ui.dialog.showDestructiveAccented
+import at.saltyy.switchly.ui.dialog.styleSwitchlyDestructivePositiveButton
+import at.saltyy.switchly.ui.dialog.SwitchlyDialogOption
+import at.saltyy.switchly.ui.dialog.showSwitchlyOptionDialog
 import at.saltyy.switchly.ui.dialog.styleSwitchlyDialogButtons
+import at.saltyy.switchly.ui.dialog.SwitchlyInfoRow
+import at.saltyy.switchly.ui.dialog.showSwitchlyInfoDialog
+import at.saltyy.switchly.ui.dialog.applySwitchlyDialogWidth
 import at.saltyy.switchly.util.BatteryOptimizationCompat
-import at.saltyy.switchly.util.SystemBarColorCompat
+import at.saltyy.switchly.util.EditingLockGuard
 import at.saltyy.switchly.util.TimeFormatPrefs
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
@@ -110,6 +121,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.chip.Chip
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.datepicker.MaterialDatePicker
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputLayout
 import com.google.android.material.timepicker.MaterialTimePicker
@@ -119,6 +131,7 @@ import java.util.Calendar
 import java.util.Date
 import java.net.InetAddress
 import java.util.Locale
+import java.util.TimeZone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -130,10 +143,10 @@ class SchedulesActivity : AppCompatActivity() {
     private enum class Kind { TIME, WIFI, BT, LOCATION }
     private enum class TimeMode { SINGLE, TIME_RANGE, DATE_RANGE }
 
-    private companion object {
-        const val PREFS_SCHEDULE_HEALTH = "switchly_schedule_health"
-        const val KEY_BATTERY_OPTIMIZATION_CONFIRMED_MAX_AVAILABLE =
-            "battery_optimization_confirmed_max_available"
+    companion object {
+        const val EXTRA_OPEN_ADD_TIME = "extra_open_add_time"
+        private const val PREFS_SCHEDULE_HEALTH = "switchly_schedule_health"
+        const val KEY_BATTERY_OPTIMIZATION_CONFIRMED_MAX_AVAILABLE = "battery_optimization_confirmed_max_available"
         const val GOOGLE_MAPS_DNS_HOST = "clients4.google.com"
         const val GOOGLE_MAPS_REACHABILITY_TIMEOUT_MS = 2_500L
     }
@@ -145,6 +158,8 @@ class SchedulesActivity : AppCompatActivity() {
     )
 
     private lateinit var adapter: ScheduleAdapter
+    private lateinit var toolbar: MaterialToolbar
+    private lateinit var emptyState: View
     private lateinit var cardScheduleHealth: View
     private lateinit var tvStatusTitle: TextView
     private lateinit var tvStatusBody: TextView
@@ -155,7 +170,6 @@ class SchedulesActivity : AppCompatActivity() {
     private lateinit var ivStatusIcon: ImageView
     private lateinit var tvStatusActionTitle: TextView
     private lateinit var dividerStatus: View
-    private lateinit var switchShowNextSchedule: SwitchCompat
 
     private var isScheduleUiReadOnly = false
 
@@ -173,7 +187,7 @@ class SchedulesActivity : AppCompatActivity() {
             val callback = pendingMapPickerCallback
             pendingMapPickerCallback = null
 
-            if (result.resultCode != Activity.RESULT_OK || callback == null) return@registerForActivityResult
+            if (result.resultCode != RESULT_OK || callback == null) return@registerForActivityResult
 
             val data = result.data ?: return@registerForActivityResult
             val latitude = data.getDoubleExtra(LocationMapPickerActivity.EXTRA_LATITUDE, Double.NaN)
@@ -203,11 +217,7 @@ class SchedulesActivity : AppCompatActivity() {
             if (granted) {
                 action?.invoke()
             } else {
-                Toast.makeText(
-                    this,
-                    getString(R.string.perm_location_denied_wifi_schedule),
-                    Toast.LENGTH_SHORT
-                ).show()
+                showScheduleMessage(R.string.perm_location_denied_wifi_schedule)
             }
             refreshList()
         }
@@ -219,11 +229,7 @@ class SchedulesActivity : AppCompatActivity() {
             if (granted) {
                 action?.invoke()
             } else {
-                Toast.makeText(
-                    this,
-                    getString(R.string.perm_location_denied_geofence_schedule),
-                    Toast.LENGTH_SHORT
-                ).show()
+                showScheduleMessage(R.string.perm_location_denied_geofence_schedule)
             }
             refreshList()
         }
@@ -235,43 +241,10 @@ class SchedulesActivity : AppCompatActivity() {
             if (granted) {
                 action?.invoke()
             } else {
-                Toast.makeText(
-                    this,
-                    getString(R.string.perm_bt_denied_schedule),
-                    Toast.LENGTH_SHORT
-                ).show()
+                showScheduleMessage(R.string.perm_bt_denied_schedule)
             }
             refreshList()
         }
-
-    private var externalActivityReturnCallback: (() -> Unit)? = null
-
-    private val externalActivityLauncher =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-            val cb = externalActivityReturnCallback
-            externalActivityReturnCallback = null
-            cb?.invoke()
-        }
-
-    private fun launchExternalActivity(intent: Intent, onReturn: (() -> Unit)? = null) {
-        externalActivityReturnCallback = onReturn
-        runCatching {
-            externalActivityLauncher.launch(intent)
-        }.onFailure {
-            runCatching { startActivity(intent) }
-            if (onReturn != null) {
-                Handler(Looper.getMainLooper()).postDelayed({
-                    if (externalActivityReturnCallback === onReturn) {
-                        val cb = externalActivityReturnCallback
-                        externalActivityReturnCallback = null
-                        cb?.invoke()
-                    }
-                }, 1400L)
-            } else {
-                externalActivityReturnCallback = null
-            }
-        }
-    }
 
     private fun isNfcLockActiveForSchedules(): Boolean {
         return AutomationModeStore.isNfcAllowed(this) &&
@@ -284,7 +257,7 @@ class SchedulesActivity : AppCompatActivity() {
     }
 
     private fun isScheduleEditingLocked(): Boolean {
-        return SwitchModeStore.isEnabled(this) && !EmergencyBypassStore.isActive(this)
+        return EditingLockGuard.isLocked(this)
     }
 
     private fun canEditSchedules(): Boolean {
@@ -312,35 +285,26 @@ class SchedulesActivity : AppCompatActivity() {
         )
     }
 
-    private fun showSchedulesReadOnlyToast() {
-        val msgRes = if (!isScheduleAutomationAllowed()) {
-            R.string.schedules_disabled_read_only_toast
-        } else {
-            R.string.schedules_locked_read_only_toast
-        }
-        Toast.makeText(this, getString(msgRes), Toast.LENGTH_SHORT).show()
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeUtils.applyAccentTheme(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_schedules)
 
-        val toolbar = findViewById<MaterialToolbar>(R.id.toolbar)
+        toolbar = findViewById(R.id.toolbar)
 
         EdgeToEdgeUtils.setupClassic(
             activity = this,
             toolbar = toolbar
         )
-
-        SystemBarColorCompat.setStatusBarColor(window, ContextCompat.getColor(this, android.R.color.black))
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
         setSupportActionBar(toolbar)
+        toolbar.subtitle = getString(R.string.schedules_profile_subtitle)
         toolbar.setNavigationOnClickListener { finish() }
         toolbar.setBackgroundColor(AccentColor.getToolbarColor(this))
 
         val recycler = findViewById<RecyclerView>(R.id.recyclerSchedules)
         recycler.layoutManager = LinearLayoutManager(this)
+        emptyState = findViewById(R.id.tvEmpty)
 
         cardScheduleHealth = findViewById(R.id.cardScheduleHealth)
         tvStatusTitle = cardScheduleHealth.findViewById(R.id.tvStatusTitle)
@@ -358,9 +322,6 @@ class SchedulesActivity : AppCompatActivity() {
         btnStatusInfo.visibility = View.VISIBLE
         btnStatusInfo.setOnClickListener { showScheduleHealthInfoDialog() }
 
-        val rowShowNextSchedule = findViewById<View>(R.id.rowShowNextSchedule)
-        switchShowNextSchedule = findViewById(R.id.switchShowNextSchedule)
-
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 SwitchModeStore.enabledFlow.collect {
@@ -368,30 +329,21 @@ class SchedulesActivity : AppCompatActivity() {
                 }
             }
         }
-        val uiPrefs = PreferenceManager.getDefaultSharedPreferences(this)
-        switchShowNextSchedule.isChecked =
-            uiPrefs.getBoolean(ToggleOptionsActivity.KEY_SHOW_NEXT_SCHEDULE, false)
-        tintSwitchCompat(switchShowNextSchedule)
-
-        rowShowNextSchedule.setOnClickListener { switchShowNextSchedule.toggle() }
-        switchShowNextSchedule.setOnCheckedChangeListener { _, isChecked ->
-            uiPrefs.edit { putBoolean(ToggleOptionsActivity.KEY_SHOW_NEXT_SCHEDULE, isChecked) }
-            SchedulePlanner.notifyNextChanged(this)
-        }
 
         adapter = ScheduleAdapter(
             onToggleEnabled = { schedule, enabled ->
-                if (!canEditSchedules()) {
-                    showSchedulesReadOnlyToast()
-                } else {
+                if (canEditSchedules()) {
                     val list = ScheduleStore.getAll(this).map {
                         if (it.id == schedule.id) it.copy(enabled = enabled) else it
                     }
                     ScheduleStore.saveAll(this, list)
-                    LocationTriggerMonitor.syncNow(this)
+                    LocationTriggerMonitor.syncAsync(this)
                     reapplySchedulesNow()
                     SchedulePlanner.updateNextAlarm(this)
                     SchedulePlanner.notifyNextChanged(this)
+                    if (enabled) {
+                        showEnabledScheduleOverlapWarning(schedule.id, list)
+                    }
                 }
             },
             canInteract = { canEditSchedules() },
@@ -400,24 +352,44 @@ class SchedulesActivity : AppCompatActivity() {
             onToggleSelection = { id -> toggleSelection(id) },
             onEnterSelection = { preselectId -> enterSelectionMode(preselectId) },
             onEdit = { schedule ->
-                if (!canEditSchedules()) {
-                    showSchedulesReadOnlyToast()
-                } else {
+                if (canEditSchedules()) {
                     showScheduleDialog(existing = schedule, preselectedMode = null)
                 }
-            }
+            },
+            onTest = { schedule -> showScheduleTest(schedule) },
         )
         recycler.adapter = adapter
+        recycler.attachEditDeleteSwipe(
+            canSwipe = { !isSelectionMode && canEditSchedules() },
+            onEdit = { position ->
+                adapter.itemAt(position)?.let { schedule ->
+                    showScheduleDialog(existing = schedule, preselectedMode = null)
+                }
+            },
+            onDelete = { position ->
+                adapter.itemAt(position)?.let(::confirmDeleteSchedule)
+            }
+        )
 
-        findViewById<View>(R.id.fabAdd).setOnClickListener {
+        val addScheduleClick = View.OnClickListener {
             if (!canEditSchedules()) {
-                showSchedulesReadOnlyToast()
-                return@setOnClickListener
+                return@OnClickListener
             }
             showNewScheduleTypeDialog()
         }
+        findViewById<View>(R.id.fabAdd).setOnClickListener(addScheduleClick)
+        findViewById<View>(R.id.btnEmptyAddSchedule).setOnClickListener(addScheduleClick)
 
         refreshList()
+
+        if (intent.getBooleanExtra(EXTRA_OPEN_ADD_TIME, false)) {
+            intent.removeExtra(EXTRA_OPEN_ADD_TIME)
+            window.decorView.post {
+                if (canEditSchedules()) {
+                    showScheduleDialog(null, NewScheduleMode.TIME)
+                }
+            }
+        }
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -442,9 +414,7 @@ class SchedulesActivity : AppCompatActivity() {
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         return when (item.itemId) {
             R.id.action_select -> {
-                if (!canEditSchedules()) {
-                    showSchedulesReadOnlyToast()
-                } else {
+                if (canEditSchedules()) {
                     enterSelectionMode(null)
                 }
                 true
@@ -454,9 +424,7 @@ class SchedulesActivity : AppCompatActivity() {
                 true
             }
             R.id.action_delete_selected -> {
-                if (!canEditSchedules()) {
-                    showSchedulesReadOnlyToast()
-                } else {
+                if (canEditSchedules()) {
                     confirmDeleteSelectedSchedules()
                 }
                 true
@@ -477,13 +445,28 @@ class SchedulesActivity : AppCompatActivity() {
     private fun updateMenuState() {
         invalidateOptionsMenu()
         val canInteract = canEditSchedules()
-        findViewById<View>(R.id.fabAdd)?.visibility =
-            if (isSelectionMode || !canInteract) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.fabAdd)?.apply {
+            visibility = if (isSelectionMode) View.GONE else View.VISIBLE
+            isEnabled = canInteract
+            isClickable = canInteract
+            alpha = if (canInteract) 1f else 0.45f
+        }
+        findViewById<View>(R.id.btnEmptyAddSchedule)?.apply {
+            isEnabled = canInteract
+            isClickable = canInteract
+            alpha = if (canInteract) 1f else 0.45f
+        }
+        if (::toolbar.isInitialized) {
+            toolbar.updateSelectionSubtitle(
+                isSelectionMode,
+                selectedScheduleIds.size,
+                getString(R.string.schedules_profile_subtitle)
+            )
+        }
     }
 
     private fun enterSelectionMode(preselectId: Int?) {
         if (!canEditSchedules()) {
-            showSchedulesReadOnlyToast()
             return
         }
         isSelectionMode = true
@@ -501,7 +484,9 @@ class SchedulesActivity : AppCompatActivity() {
     }
 
     private fun toggleSelection(id: Int) {
-        if (!isSelectionMode) return
+        if (!isSelectionMode) {
+            return
+        }
         if (selectedScheduleIds.contains(id)) {
             selectedScheduleIds.remove(id)
         } else {
@@ -512,30 +497,63 @@ class SchedulesActivity : AppCompatActivity() {
     }
 
     private fun confirmDeleteSelectedSchedules() {
-        if (selectedScheduleIds.isEmpty()) return
+        if (!canEditSchedules()) {
+            return
+        }
+        if (selectedScheduleIds.isEmpty()) {
+            return
+        }
         val count = selectedScheduleIds.size
         val dlg = AlertDialog.Builder(this)
             .setTitle(getString(R.string.delete))
-            .setMessage(resources.getQuantityString(R.plurals.delete_schedules_confirm, count, count))
+            .setMessage(resources.getQuantityString(R.plurals.delete_schedules_confirm, count, count) + "\n\n" + getString(R.string.destructive_cannot_be_undone))
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.delete, null)
             .create()
 
         dlg.setOnShowListener {
-            dlg.styleSwitchlyDialogButtons()
+            dlg.styleSwitchlyDestructivePositiveButton()
             dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val remaining = ScheduleStore.getAll(this)
-                    .filterNot { selectedScheduleIds.contains(it.id) }
-                ScheduleStore.saveAll(this, remaining)
-                LocationTriggerMonitor.syncNow(this)
-                SchedulePlanner.updateNextAlarm(this)
-                SchedulePlanner.notifyNextChanged(this)
+                deleteScheduleIds(selectedScheduleIds)
                 exitSelectionMode()
                 refreshList()
                 dlg.dismiss()
             }
         }
         dlg.show()
+    }
+
+    private fun confirmDeleteSchedule(schedule: ScheduleStore.Schedule) {
+        if (!canEditSchedules()) {
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.delete)
+            .setMessage(
+                resources.getQuantityString(R.plurals.delete_schedules_confirm, 1, 1) +
+                    "\n\n" +
+                    getString(R.string.destructive_cannot_be_undone)
+            )
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.delete) { _, _ ->
+                deleteScheduleIds(setOf(schedule.id))
+                refreshList()
+            }
+            .showDestructiveAccented()
+    }
+
+    private fun deleteScheduleIds(ids: Set<Int>) {
+        if (!canEditSchedules()) {
+            return
+        }
+        if (ids.isEmpty()) {
+            return
+        }
+        val remaining = ScheduleStore.getAll(this).filterNot { it.id in ids }
+        ScheduleStore.saveAll(this, remaining)
+        LocationTriggerMonitor.syncAsync(this)
+        SchedulePlanner.updateNextAlarm(this)
+        SchedulePlanner.notifyNextChanged(this)
     }
 
     private fun rootContentView(): View? {
@@ -547,11 +565,6 @@ class SchedulesActivity : AppCompatActivity() {
         super.onResume()
 
         ExactAlarmPermissionSync.syncAndReschedule(this, reason = "schedules_resume")
-
-        val uiPrefs = PreferenceManager.getDefaultSharedPreferences(this)
-        switchShowNextSchedule.isChecked =
-            uiPrefs.getBoolean(ToggleOptionsActivity.KEY_SHOW_NEXT_SCHEDULE, false)
-        tintSwitchCompat(switchShowNextSchedule)
 
         refreshList()
 
@@ -568,7 +581,7 @@ class SchedulesActivity : AppCompatActivity() {
                 rootContentView() ?: findViewById(android.R.id.content),
                 getString(R.string.schedules_wifi_location_hint),
                 Snackbar.LENGTH_LONG
-            ).show()
+            ).applySwitchlyStyle().show()
 
             wifiPrefs.edit {
                 putBoolean("wifi_needs_location_hint", false)
@@ -578,7 +591,6 @@ class SchedulesActivity : AppCompatActivity() {
 
     private fun showNewScheduleTypeDialog() {
         if (!canEditSchedules()) {
-            showSchedulesReadOnlyToast()
             return
         }
 
@@ -596,43 +608,26 @@ class SchedulesActivity : AppCompatActivity() {
             }
         }.toTypedArray()
 
-        val adapter = object : ArrayAdapter<TypeItem>(this, android.R.layout.select_dialog_item, items) {
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val v = convertView ?: LayoutInflater.from(context)
-                    .inflate(android.R.layout.select_dialog_item, parent, false)
-                val tv = v.findViewById<TextView>(android.R.id.text1)
-                val item = getItem(position)!!
-
-                tv.text = item.label
-                tv.setCompoundDrawablesWithIntrinsicBounds(item.iconRes, 0, 0, 0)
-                tv.compoundDrawablePadding = (12 * resources.displayMetrics.density).toInt()
-
-                val onSurface = MaterialColors.getColor(tv, com.google.android.material.R.attr.colorOnSurface)
-                tv.setTextColor(onSurface)
-                tv.alpha = 1f
-                return v
+        val optionList = items.map { item ->
+            SwitchlyDialogOption(
+                title = item.label,
+                iconRes = item.iconRes
+            )
+        }
+        val hint = if (nfcLockOn) getString(R.string.schedules_nfc_lock_add_dialog_hint) else null
+        showSwitchlyOptionDialog(
+            title = getString(R.string.schedules_choose_type),
+            options = if (hint == null) optionList else listOf(SwitchlyDialogOption(title = hint, enabled = false)) + optionList
+        ) { which ->
+            val itemIndex = if (hint == null) which else which - 1
+            val selected = items.getOrNull(itemIndex) ?: return@showSwitchlyOptionDialog
+            when (selected.mode) {
+                NewScheduleMode.TIME -> showScheduleDialog(null, NewScheduleMode.TIME)
+                NewScheduleMode.WIFI -> showScheduleDialog(null, NewScheduleMode.WIFI)
+                NewScheduleMode.BT -> showScheduleDialog(null, NewScheduleMode.BT)
+                NewScheduleMode.LOCATION -> showScheduleDialog(null, NewScheduleMode.LOCATION)
             }
         }
-
-        val builder = AlertDialog.Builder(this)
-            .setTitle(R.string.schedules_choose_type)
-            .setAdapter(adapter) { _, which ->
-                when (items[which].mode) {
-                    NewScheduleMode.TIME -> showScheduleDialog(null, NewScheduleMode.TIME)
-                    NewScheduleMode.WIFI -> showScheduleDialog(null, NewScheduleMode.WIFI)
-                    NewScheduleMode.BT -> showScheduleDialog(null, NewScheduleMode.BT)
-                    NewScheduleMode.LOCATION -> showScheduleDialog(null, NewScheduleMode.LOCATION)
-                }
-            }
-            .setNegativeButton(R.string.cancel, null)
-
-        if (nfcLockOn) {
-            builder.setMessage(R.string.schedules_nfc_lock_add_dialog_hint)
-        }
-
-        val dialog = builder.create()
-        dialog.setOnShowListener { dialog.styleSwitchlyDialogButtons() }
-        dialog.show()
     }
 
     private fun showScheduleActionInfoDialog() {
@@ -662,19 +657,37 @@ class SchedulesActivity : AppCompatActivity() {
             .showAccented()
     }
 
+    private fun showEnabledScheduleOverlapWarning(scheduleId: Int, schedules: List<ScheduleStore.Schedule>) {
+        val overlap = ScheduleInsights.detectOverlaps(schedules).firstOrNull {
+            it.first.id == scheduleId || it.second.id == scheduleId
+        } ?: return
+        val other = if (overlap.first.id == scheduleId) overlap.second else overlap.first
+        AlertDialog.Builder(this)
+            .setTitle(R.string.schedules_overlap_warning_title)
+            .setMessage(
+                getString(
+                    R.string.schedules_overlap_enabled_message_fmt,
+                    ScheduleInsights.scheduleDisplayName(other)
+                )
+            )
+            .setPositiveButton(R.string.ok, null)
+            .showAccented()
+    }
+
     private fun buildScheduleActionInfoBody(): CharSequence {
         val sb = SpannableStringBuilder()
 
         fun addItem(title: String, desc: String) {
             val titleStart = sb.length
-            sb.append("• ").append(title)
+            sb.append(title)
             sb.setSpan(
                 StyleSpan(Typeface.BOLD),
-                titleStart + 2,
-                titleStart + 2 + title.length,
+                titleStart,
+                titleStart + title.length,
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
             )
-            sb.append("  ").append(desc.trim()).append('\n')
+            sb.append('\n')
+            sb.append(desc.trim()).append("\n\n")
         }
 
         addItem(
@@ -699,6 +712,8 @@ class SchedulesActivity : AppCompatActivity() {
         )
 
         sb.append(getString(R.string.schedules_action_info_tip))
+        sb.append("\n\n")
+        sb.append(getString(R.string.schedules_priority_info_body))
         return sb
     }
 
@@ -711,8 +726,8 @@ class SchedulesActivity : AppCompatActivity() {
 
     private fun tintSwitchCompat(switch: SwitchCompat) {
         val accent = AccentColor.getAccentColorInt(this)
-        val thumbOff = ColorUtils.blendARGB(accent, Color.WHITE, 0.72f)
-        val thumbDisabled = ColorUtils.blendARGB(accent, Color.LTGRAY, 0.80f)
+        val thumbOff = Color.WHITE
+        val thumbDisabled = Color.LTGRAY
         val trackOn = ColorUtils.setAlphaComponent(accent, 0x88)
         val trackOff = ColorUtils.setAlphaComponent(Color.DKGRAY, 0x44)
         val trackOffDisabled = ColorUtils.setAlphaComponent(Color.GRAY, 0x33)
@@ -743,6 +758,7 @@ class SchedulesActivity : AppCompatActivity() {
         val readOnlyChanged = isScheduleUiReadOnly != readOnlyNow
         isScheduleUiReadOnly = readOnlyNow
 
+        emptyState.visibility = if (sorted.isEmpty()) View.VISIBLE else View.GONE
         adapter.submitList(sorted) {
             if (readOnlyChanged) {
                 adapter.notifyItemRangeChanged(0, adapter.itemCount)
@@ -789,42 +805,14 @@ class SchedulesActivity : AppCompatActivity() {
     }
 
     private fun openExactAlarmSettings() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return
+        }
         runCatching {
             startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
                 data = "package:$packageName".toUri()
             })
         }
-    }
-
-    private fun openBatteryOptimizationSettings() {
-        val before = isBatteryOptimizationLikelyActive()
-
-        // Play-policy safe: do not trigger the direct ignore-battery-optimization exemption popup. 
-        // Open normal settings pages and let the user manually choose Unrestricted/Not optimized.
-        val intents = listOf(
-            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
-            Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS),
-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                data = "package:$packageName".toUri()
-            }
-        )
-
-        intents.firstOrNull { intent ->
-            runCatching {
-                startActivity(intent)
-                true
-            }.getOrDefault(false)
-        }
-
-        Handler(Looper.getMainLooper()).postDelayed({
-            val stillActive = isBatteryOptimizationLikelyActive()
-            if (before && stillActive && !isBatteryOptimizationUserConfirmedMaxAvailable()) {
-                showBatteryOptimizationMaxAvailableDialog()
-            } else {
-                refreshList()
-            }
-        }, 1400L)
     }
 
     private fun isBatteryOptimizationLikelyActive(): Boolean {
@@ -839,22 +827,6 @@ class SchedulesActivity : AppCompatActivity() {
         getSharedPreferences(PREFS_SCHEDULE_HEALTH, MODE_PRIVATE).edit {
             putBoolean(KEY_BATTERY_OPTIMIZATION_CONFIRMED_MAX_AVAILABLE, value)
         }
-    }
-
-    private fun isBatteryOptimizationEffectivelyOk(): Boolean {
-        return BatteryOptimizationCompat.isEffectivelyOk(this)
-    }
-
-    private fun showBatteryOptimizationMaxAvailableDialog() {
-        AlertDialog.Builder(this)
-            .setTitle(R.string.schedules_health_battery_title)
-            .setMessage(R.string.schedules_health_battery_max_available_body)
-            .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.schedules_health_action_mark_battery_done) { _, _ ->
-                setBatteryOptimizationUserConfirmedMaxAvailable(true)
-                refreshList()
-            }
-            .showAccented()
     }
 
     private fun updateScheduleHealthBanner() {
@@ -882,23 +854,6 @@ class SchedulesActivity : AppCompatActivity() {
             return
         }
 
-        if (isScheduleEditingLocked()) {
-            val modeLabel = currentAutomationModeLabel()
-            cardScheduleHealth.isVisible = true
-            btnStatusInfo.isVisible = false
-            tvStatusTitle.text = getString(R.string.schedules_locked_title)
-            tvStatusBody.isVisible = true
-            tvStatusBody.text = getString(R.string.schedules_locked_body)
-            tvStatusFooter.isVisible = true
-            tvStatusFooter.text = getString(R.string.schedules_locked_footer, modeLabel)
-            btnStatusAction.isVisible = true
-            btnStatusAction.setText(R.string.schedules_locked_action_open_controls)
-            btnStatusAction.setOnClickListener { openProtectionControls() }
-            rowStatusAction.isVisible = true
-            dividerStatus.isVisible = true
-            return
-        }
-
         btnStatusInfo.isVisible = true
 
         if (enabledSchedules.isEmpty()) {
@@ -906,31 +861,20 @@ class SchedulesActivity : AppCompatActivity() {
             return
         }
 
-        val batteryOptimizationActive = !isBatteryOptimizationEffectivelyOk()
-        val exactAlarmsAllowed = canScheduleExactAlarms()
-        val accessibilityActive = BlockingRuntime.isAccessibilityActive(this)
-
-        val wifiSchedulesNeedPerm = enabledSchedules.any { !it.wifiSsid.isNullOrBlank() }
-        val btSchedulesNeedPerm = enabledSchedules.any { !it.btDeviceName.isNullOrBlank() || !it.btDeviceAddress.isNullOrBlank() }
-        val locationSchedulesNeedPerm = enabledSchedules.any { it.isLocationSchedule() }
-        val wifiPermMissing = wifiSchedulesNeedPerm && !hasWifiSsidPermission()
-        val btPermMissing = btSchedulesNeedPerm && !hasBluetoothConnectPermission()
-        val locationPermMissing = locationSchedulesNeedPerm && !hasLocationSchedulePermission()
-
         val nfcLockActiveForSchedules = isNfcLockActiveForSchedules()
-        val nfcConflict = nfcLockActiveForSchedules &&
-            enabledSchedules.any { it.action in nfcLockedActions }
+        val nfcConflict = nfcLockActiveForSchedules && enabledSchedules.any { it.action in nfcLockedActions }
 
         val blockedAt = ScheduleRuntimeStore.getLastDisableBlockedByNfcMs(this)
-        val nfcBlockedRecently = nfcLockActiveForSchedules &&
-            blockedAt > 0L &&
-            (System.currentTimeMillis() - blockedAt) < 24L * 60L * 60L * 1000L
+        val nfcBlockedRecently = nfcLockActiveForSchedules && blockedAt > 0L && (System.currentTimeMillis() - blockedAt) < 24L * 60L * 60L * 1000L
 
-        val hasPermissionIssue = !accessibilityActive || wifiPermMissing || btPermMissing ||
-            locationPermMissing || batteryOptimizationActive || !exactAlarmsAllowed
-        val hasAnyIssue = hasPermissionIssue || nfcConflict || nfcBlockedRecently
+        // Missing trigger permissions are surfaced per schedule through its info action and in Setup Health.
+        // Avoid a second large warning card at the top of this screen.
+        val hasAnyIssue = nfcConflict || nfcBlockedRecently
+        val overlaps = ScheduleInsights.detectOverlaps(enabledSchedules)
+        val activeRangeSummary = ScheduleInsights.activeRangeSummary(this, enabledSchedules)
+        val insightBody = buildScheduleInsightBody(overlaps, activeRangeSummary)
 
-        if (!hasAnyIssue) {
+        if (!hasAnyIssue && insightBody.isBlank()) {
             cardScheduleHealth.isVisible = false
             return
         }
@@ -946,9 +890,13 @@ class SchedulesActivity : AppCompatActivity() {
         }
 
         cardScheduleHealth.isVisible = true
-        tvStatusTitle.text = getString(R.string.schedules_health_generic_issue)
-        tvStatusBody.isVisible = false
-        tvStatusBody.text = ""
+        tvStatusTitle.text = when {
+            overlaps.isNotEmpty() -> getString(R.string.schedules_insights_overlap_title)
+            hasAnyIssue -> getString(R.string.schedules_health_generic_issue)
+            else -> getString(R.string.schedules_insights_title)
+        }
+        tvStatusBody.isVisible = insightBody.isNotBlank()
+        tvStatusBody.text = insightBody
         tvStatusFooter.isVisible = true
         tvStatusFooter.text = getString(R.string.schedules_health_last_exec_compact, lastExecText)
 
@@ -961,14 +909,31 @@ class SchedulesActivity : AppCompatActivity() {
                 }
             }
             else -> {
-                btnStatusAction.isVisible = true
-                btnStatusAction.setText(R.string.schedules_health_action_permissions)
-                btnStatusAction.setOnClickListener { openPermissionsOverview() }
+                btnStatusAction.isVisible = false
+                btnStatusAction.setOnClickListener(null)
             }
         }
 
         rowStatusAction.isVisible = btnStatusAction.isVisible
         dividerStatus.isVisible = rowStatusAction.isVisible
+    }
+
+    private fun buildScheduleInsightBody(
+        overlaps: List<ScheduleInsights.Overlap>,
+        activeRangeSummary: String?
+    ): String {
+        val parts = mutableListOf<String>()
+        val firstOverlap = overlaps.firstOrNull()
+        if (firstOverlap != null) {
+            parts += getString(
+                R.string.schedules_insights_overlap_body_fmt,
+                ScheduleInsights.scheduleDisplayName(firstOverlap.second)
+            )
+        }
+        if (!activeRangeSummary.isNullOrBlank()) {
+            parts += activeRangeSummary
+        }
+        return parts.joinToString(separator = "\n")
     }
 
     private fun showScheduleHealthInfoDialog() {
@@ -978,18 +943,6 @@ class SchedulesActivity : AppCompatActivity() {
                 .setMessage(R.string.schedules_disabled_body)
                 .setPositiveButton(R.string.ok, null)
                 .setNeutralButton(R.string.schedules_disabled_action_open_controls) { _, _ ->
-                    openProtectionControls()
-                }
-                .showAccented()
-            return
-        }
-
-        if (isScheduleEditingLocked()) {
-            AlertDialog.Builder(this)
-                .setTitle(R.string.schedules_locked_title)
-                .setMessage(R.string.schedules_locked_body)
-                .setPositiveButton(R.string.ok, null)
-                .setNeutralButton(R.string.schedules_locked_action_open_controls) { _, _ ->
                     openProtectionControls()
                 }
                 .showAccented()
@@ -1015,7 +968,9 @@ class SchedulesActivity : AppCompatActivity() {
     }
 
     private fun hasNearbyWifiPermission(): Boolean {
-        if (Build.VERSION.SDK_INT < 33) return true
+        if (Build.VERSION.SDK_INT < 33) {
+            return true
+        }
         return ContextCompat.checkSelfPermission(
             this,
             Manifest.permission.NEARBY_WIFI_DEVICES
@@ -1030,7 +985,9 @@ class SchedulesActivity : AppCompatActivity() {
     }
 
     private fun hasBackgroundLocationPermission(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return true
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return true
+        }
         return ContextCompat.checkSelfPermission(
             this,
             Manifest.permission.ACCESS_BACKGROUND_LOCATION
@@ -1049,6 +1006,372 @@ class SchedulesActivity : AppCompatActivity() {
         }
     }
 
+    private data class ScheduleTestSnapshot(
+        val conditionMet: Boolean,
+        val detected: String,
+        val missingPermission: String? = null,
+    )
+
+    private fun showScheduleTest(schedule: ScheduleStore.Schedule) {
+        val missingPermission = when {
+            !BlockingRuntime.isAccessibilityActive(this) && !BlockingRuntime.isAccessibilityEnabledInSettings(this) ->
+                getString(R.string.schedules_test_permission_accessibility)
+            !schedule.wifiSsid.isNullOrBlank() && !hasWifiSsidPermission() ->
+                getString(R.string.schedules_test_permission_wifi)
+            (!schedule.btDeviceName.isNullOrBlank() || !schedule.btDeviceAddress.isNullOrBlank()) && !hasBluetoothConnectPermission() ->
+                getString(R.string.schedules_test_permission_bluetooth)
+            schedule.isLocationSchedule() && !hasLocationSchedulePermission() ->
+                getString(R.string.schedules_test_permission_location)
+            else -> null
+        }
+
+        if (schedule.isLocationSchedule() && missingPermission == null) {
+            val fineGranted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.ACCESS_FINE_LOCATION,
+            ) == PackageManager.PERMISSION_GRANTED
+            val coarseGranted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.ACCESS_COARSE_LOCATION,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!fineGranted && !coarseGranted) {
+                showScheduleTestDialog(
+                    schedule,
+                    evaluateScheduleNow(
+                        schedule,
+                        null,
+                        getString(R.string.schedules_test_permission_location),
+                    ),
+                )
+                return
+            }
+            requestCurrentLocationForScheduleTest(schedule)
+            return
+        }
+
+        showScheduleTestDialog(schedule, evaluateScheduleNow(schedule, null, missingPermission))
+    }
+
+    private fun requestCurrentLocationForScheduleTest(schedule: ScheduleStore.Schedule) {
+        val fineGranted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarseGranted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!fineGranted && !coarseGranted) {
+            showScheduleTestDialog(
+                schedule,
+                evaluateScheduleNow(
+                    schedule,
+                    null,
+                    getString(R.string.schedules_test_permission_location),
+                ),
+            )
+            return
+        }
+
+        val client = LocationServices.getFusedLocationProviderClient(this)
+        val token = CancellationTokenSource()
+        try {
+            client.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, token.token)
+                .addOnSuccessListener { location ->
+                    showScheduleTestDialog(schedule, evaluateScheduleNow(schedule, location, null))
+                }
+                .addOnFailureListener {
+                    showScheduleTestDialog(schedule, evaluateScheduleNow(schedule, null, null))
+                }
+        } catch (_: SecurityException) {
+            showScheduleTestDialog(
+                schedule,
+                evaluateScheduleNow(
+                    schedule,
+                    null,
+                    getString(R.string.schedules_test_permission_location),
+                ),
+            )
+        } catch (_: Throwable) {
+            showScheduleTestDialog(schedule, evaluateScheduleNow(schedule, null, null))
+        }
+    }
+
+    private fun evaluateScheduleNow(
+        schedule: ScheduleStore.Schedule,
+        location: Location?,
+        missingPermissionOverride: String?,
+    ): ScheduleTestSnapshot {
+        val now = Calendar.getInstance()
+        val nowMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+        val todayBit = Days.fromCalendarDay(now.get(Calendar.DAY_OF_WEEK))
+        val ymd = now.get(Calendar.YEAR) * 10000 + (now.get(Calendar.MONTH) + 1) * 100 + now.get(Calendar.DAY_OF_MONTH)
+        val dayMatches = when (schedule.type) {
+            ScheduleStore.Type.WEEKLY -> schedule.daysMask and todayBit != 0
+            ScheduleStore.Type.ONE_TIME -> schedule.startDate > 0 && schedule.endDate > 0 && ymd in schedule.startDate..schedule.endDate
+        }
+        val allDay = schedule.startMinutes == 0 && schedule.endMinutes >= 1439
+        val rangeAction = schedule.action == ScheduleStore.Action.ENABLE_AND_DISABLE ||
+            schedule.action == ScheduleStore.Action.DISABLE_AND_ENABLE
+        val hasConnectionOrLocation = !schedule.wifiSsid.isNullOrBlank() ||
+            !schedule.btDeviceName.isNullOrBlank() || !schedule.btDeviceAddress.isNullOrBlank() ||
+            schedule.isLocationSchedule()
+        val timeMatches = when {
+            allDay -> true
+            rangeAction || hasConnectionOrLocation -> inScheduleTimeRange(nowMinutes, schedule.startMinutes, schedule.endMinutes)
+            else -> nowMinutes == schedule.startMinutes
+        }
+
+        val missingPermission = missingPermissionOverride ?: when {
+            !BlockingRuntime.isAccessibilityActive(this) && !BlockingRuntime.isAccessibilityEnabledInSettings(this) ->
+                getString(R.string.schedules_test_permission_accessibility)
+            !schedule.wifiSsid.isNullOrBlank() && !hasWifiSsidPermission() ->
+                getString(R.string.schedules_test_permission_wifi)
+            (!schedule.btDeviceName.isNullOrBlank() || !schedule.btDeviceAddress.isNullOrBlank()) && !hasBluetoothConnectPermission() ->
+                getString(R.string.schedules_test_permission_bluetooth)
+            schedule.isLocationSchedule() && !hasLocationSchedulePermission() ->
+                getString(R.string.schedules_test_permission_location)
+            else -> null
+        }
+
+        if (!schedule.wifiSsid.isNullOrBlank()) {
+            val ssid = currentWifiSsidForTest()
+            val matches = !ssid.isNullOrBlank() && ssid.equals(schedule.wifiSsid, ignoreCase = true)
+            return ScheduleTestSnapshot(
+                conditionMet = dayMatches && timeMatches && matches && missingPermission == null,
+                detected = if (ssid.isNullOrBlank()) getString(R.string.schedules_test_status_wifi_none)
+                else getString(R.string.schedules_test_status_wifi_fmt, ssid),
+                missingPermission = missingPermission,
+            )
+        }
+
+        if (!schedule.btDeviceName.isNullOrBlank() || !schedule.btDeviceAddress.isNullOrBlank()) {
+            val connected = connectedBluetoothForTest()
+            val match = connected.firstOrNull { (name, address) ->
+                val addressOk = schedule.btDeviceAddress.isNullOrBlank() || schedule.btDeviceAddress.equals(address, ignoreCase = true)
+                val nameOk = schedule.btDeviceName.isNullOrBlank() || schedule.btDeviceName.equals(name, ignoreCase = true)
+                addressOk && nameOk
+            }
+            return ScheduleTestSnapshot(
+                conditionMet = dayMatches && timeMatches && match != null && missingPermission == null,
+                detected = match?.let { (name, address) ->
+                    getString(R.string.schedules_test_status_bt_fmt, name ?: address ?: "-")
+                } ?: getString(R.string.schedules_test_status_bt_none),
+                missingPermission = missingPermission,
+            )
+        }
+
+        if (schedule.isLocationSchedule()) {
+            val lat = schedule.locationLat
+            val lng = schedule.locationLng
+            if (location == null || lat == null || lng == null) {
+                return ScheduleTestSnapshot(
+                    conditionMet = false,
+                    detected = getString(R.string.schedules_test_status_location_unknown),
+                    missingPermission = missingPermission,
+                )
+            }
+            val result = FloatArray(1)
+            Location.distanceBetween(location.latitude, location.longitude, lat, lng, result)
+            val meters = result[0].coerceAtLeast(0f).toInt()
+            val inside = meters <= schedule.locationRadiusMeters
+            val triggerMatches = when (schedule.locationTrigger) {
+                ScheduleStore.LocationTrigger.ENTER -> inside
+                ScheduleStore.LocationTrigger.EXIT -> !inside
+                ScheduleStore.LocationTrigger.ENTER_EXIT, null -> true
+            }
+            return ScheduleTestSnapshot(
+                conditionMet = dayMatches && timeMatches && triggerMatches && missingPermission == null,
+                detected = getString(
+                    if (inside) R.string.schedules_test_status_location_inside_fmt else R.string.schedules_test_status_location_outside_fmt,
+                    meters,
+                ),
+                missingPermission = missingPermission,
+            )
+        }
+
+        return ScheduleTestSnapshot(
+            conditionMet = dayMatches && timeMatches && missingPermission == null,
+            detected = getString(R.string.schedules_test_status_time_fmt, TimeFormatPrefs.formatMinutesOfDay(this, nowMinutes)),
+            missingPermission = missingPermission,
+        )
+    }
+
+    private fun showScheduleTestDialog(schedule: ScheduleStore.Schedule, snapshot: ScheduleTestSnapshot) {
+        val actionLabel = scheduleActionLabel(schedule.action)
+        val profileLabel = schedule.profile.ifBlank { ProfileStore.getCurrent(this).orEmpty() }
+        val currentBaseEnabled = SwitchModeStore.isBaseEnabled(this)
+        val targetEnabled = when (schedule.action) {
+            ScheduleStore.Action.ENABLE, ScheduleStore.Action.ENABLE_AND_DISABLE -> true
+            ScheduleStore.Action.DISABLE, ScheduleStore.Action.DISABLE_AND_ENABLE -> false
+            ScheduleStore.Action.TOGGLE -> !currentBaseEnabled
+        }
+        val currentEffectiveEnabled = SwitchModeStore.isEnabled(this)
+        val temporaryOverrideActive = SwitchModeStore.hasActiveTemporaryOverride(this)
+        val currentProfile = ProfileStore.getCurrent(this)
+        val profileWouldChange = currentProfile != profileLabel && profileLabel.isNotBlank()
+        val result = when {
+            !schedule.enabled -> getString(R.string.schedules_test_result_schedule_disabled)
+            !isScheduleAutomationAllowed() -> getString(R.string.schedules_test_result_control_mode)
+            EmergencyBypassStore.isActive(this) -> getString(R.string.schedules_test_result_emergency)
+            snapshot.missingPermission != null -> getString(R.string.schedules_test_result_permission_missing)
+            !snapshot.conditionMet -> getString(R.string.schedules_test_result_waiting)
+            !targetEnabled && currentEffectiveEnabled && isNfcLockActiveForSchedules() -> getString(R.string.schedules_test_result_nfc_lock)
+            temporaryOverrideActive && (targetEnabled != currentBaseEnabled || profileWouldChange) ->
+                getString(R.string.schedules_test_result_temp_override)
+            profileWouldChange -> getString(R.string.schedules_test_result_profile_change)
+            targetEnabled == currentBaseEnabled -> getString(
+                if (currentBaseEnabled) R.string.schedules_test_result_already_enabled else R.string.schedules_test_result_already_disabled
+            )
+            else -> getString(R.string.schedules_test_result_would_change)
+        }
+
+        val actionValue = listOf(actionLabel, profileLabel)
+            .filter { it.isNotBlank() }
+            .joinToString(" · ")
+        showSwitchlyInfoDialog(
+            title = getString(R.string.schedules_test_title),
+            rows = listOf(
+                SwitchlyInfoRow(
+                    getString(R.string.schedules_test_field_schedule),
+                    getString(if (schedule.enabled) R.string.schedules_test_value_enabled else R.string.schedules_test_value_disabled),
+                ),
+                SwitchlyInfoRow(
+                    getString(R.string.schedules_test_field_condition),
+                    getString(if (snapshot.conditionMet) R.string.schedules_test_value_condition_met else R.string.schedules_test_value_condition_not_met),
+                ),
+                SwitchlyInfoRow(
+                    getString(R.string.schedules_test_field_permissions),
+                    snapshot.missingPermission?.let {
+                        getString(R.string.schedules_test_value_permission_missing_fmt, it)
+                    } ?: getString(R.string.schedules_test_value_permissions_ready),
+                ),
+                SwitchlyInfoRow(
+                    getString(R.string.schedules_test_field_detected),
+                    snapshot.detected,
+                ),
+                SwitchlyInfoRow(
+                    getString(R.string.schedules_test_field_action),
+                    actionValue,
+                ),
+                SwitchlyInfoRow(
+                    getString(R.string.schedules_test_field_result),
+                    result,
+                    emphasized = true,
+                ),
+            ),
+        )
+    }
+
+    private fun scheduleActionLabel(action: ScheduleStore.Action): String = when (action) {
+        ScheduleStore.Action.ENABLE -> getString(R.string.schedules_action_enable)
+        ScheduleStore.Action.DISABLE -> getString(R.string.schedules_action_disable)
+        ScheduleStore.Action.TOGGLE -> getString(R.string.schedules_action_toggle)
+        ScheduleStore.Action.ENABLE_AND_DISABLE -> getString(R.string.schedules_action_enable_disable)
+        ScheduleStore.Action.DISABLE_AND_ENABLE -> getString(R.string.schedules_action_disable_enable)
+    }
+
+    private fun inScheduleTimeRange(nowMinutes: Int, startMinutes: Int, endMinutes: Int): Boolean {
+        return if (startMinutes <= endMinutes) {
+            nowMinutes in startMinutes..endMinutes
+        } else {
+            nowMinutes >= startMinutes || nowMinutes <= endMinutes
+        }
+    }
+
+    private fun currentWifiSsidForTest(): String? {
+        if (!hasWifiSsidPermission()) return null
+
+        val raw = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                currentWifiSsidModern()
+            } else {
+                // API 27/28 have no NetworkCapabilities transportInfo/WifiInfo path yet.
+                currentWifiSsidLegacyApi27To28()
+            }
+        }.getOrNull()?.trim().orEmpty()
+
+        val clean = raw.removePrefix("\"").removeSuffix("\"")
+        return clean.takeIf {
+            it.isNotBlank() &&
+                !it.equals("<unknown ssid>", ignoreCase = true) &&
+                !it.equals("unknown ssid", ignoreCase = true)
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun currentWifiSsidModern(): String? {
+        // WifiTriggerService maintains this cache from a TRANSPORT_WIFI NetworkCallback, so it still works when the default network is a VPN or cellular connection.
+        val cached = getSharedPreferences("switchly_wifi_cache", MODE_PRIVATE)
+            .getString("last_ssid", null)
+            ?.trim()
+            ?.removePrefix("\"")
+            ?.removeSuffix("\"")
+            ?.takeIf {
+                it.isNotBlank() &&
+                    !it.equals("<unknown ssid>", ignoreCase = true) &&
+                    !it.equals("unknown ssid", ignoreCase = true)
+            }
+        if (cached != null) return cached
+
+        // Fallback for the short window before the Wi-Fi callback cache is populated.
+        val connectivity = getSystemService(ConnectivityManager::class.java) ?: return null
+        val network = connectivity.activeNetwork ?: return null
+        val caps = connectivity.getNetworkCapabilities(network) ?: return null
+        if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return null
+        return (caps.transportInfo as? WifiInfo)?.ssid
+    }
+
+    /**
+     * Compatibility path for Android 8.1/9 only (API 27/28).
+     * getConnectionInfo() was the platform API on those releases;
+     * reflection keeps the deprecated symbol out of the modern source path while preserving support for Switchly's minSdk.
+     */
+    private fun currentWifiSsidLegacyApi27To28(): String? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return null
+        val wifiManager = getSystemService(WIFI_SERVICE) as? WifiManager ?: return null
+        return runCatching {
+            wifiManager.javaClass
+                .getMethod("getConnectionInfo")
+                .invoke(wifiManager) as? WifiInfo
+        }.getOrNull()?.ssid
+    }
+
+    private fun connectedBluetoothForTest(): List<Pair<String?, String?>> {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (ContextCompat.checkSelfPermission(
+                    this,
+                    Manifest.permission.BLUETOOTH_CONNECT,
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                return emptyList()
+            }
+        } else if (ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.BLUETOOTH,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return emptyList()
+        }
+        val manager = getSystemService(BLUETOOTH_SERVICE) as? BluetoothManager ?: return emptyList()
+        val adapter = manager.adapter ?: return emptyList()
+        if (!adapter.isEnabled) return emptyList()
+        val out = linkedSetOf<Pair<String?, String?>>()
+        val connectedMethod = runCatching {
+            Class.forName("android.bluetooth.BluetoothDevice").getMethod("isConnected")
+        }.getOrNull()
+        runCatching { adapter.bondedDevices }.getOrDefault(emptySet()).forEach { device ->
+            val connected = runCatching { (connectedMethod?.invoke(device) as? Boolean) ?: false }.getOrDefault(false)
+            if (connected) {
+                out += runCatching { device.name }.getOrNull() to runCatching { device.address }.getOrNull()
+            }
+        }
+        runCatching { manager.getConnectedDevices(BluetoothProfile.GATT) }.getOrDefault(emptyList()).forEach { device ->
+            out += runCatching { device.name }.getOrNull() to runCatching { device.address }.getOrNull()
+        }
+        return out.toList()
+    }
+
     private fun reapplySchedulesNow() {
         ScheduleRuntimeStore.resetActiveScheduleState(this)
         sendBroadcast(
@@ -1060,7 +1383,9 @@ class SchedulesActivity : AppCompatActivity() {
     }
 
     private fun hasBluetoothConnectPermission(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return true
+        }
         return ContextCompat.checkSelfPermission(
             this,
             Manifest.permission.BLUETOOTH_CONNECT
@@ -1143,20 +1468,27 @@ class SchedulesActivity : AppCompatActivity() {
 
     private fun showSnack(msgRes: Int) {
         val root = findViewById<View?>(android.R.id.content)
-        if (root != null) Snackbar.make(root, msgRes, Snackbar.LENGTH_LONG).show()
+        if (root != null) Snackbar.make(root, msgRes, Snackbar.LENGTH_LONG).applySwitchlyStyle().show()
         else Toast.makeText(this, getString(msgRes), Toast.LENGTH_LONG).show()
+    }
+
+    private fun showScheduleMessage(msgRes: Int) {
+        showSnack(msgRes)
     }
 
     private fun showScheduleDialog(
         existing: ScheduleStore.Schedule?,
         preselectedMode: NewScheduleMode? = null
     ) {
+        if (!canEditSchedules()) {
+            return
+        }
         val themedCtx = androidx.appcompat.view.ContextThemeWrapper(
             this,
             R.style.ThemeOverlay_Switchly_Dialog
         )
         val view = LayoutInflater.from(themedCtx)
-            .inflate(R.layout.dialog_schedule_add, null, false)
+            .inflate(R.layout.dialog_schedule_add, FrameLayout(this), false)
 
         val isCustomAccent = CustomAccentApplier.isCustomAccentEnabled(this)
         if (isCustomAccent) {
@@ -1231,19 +1563,12 @@ class SchedulesActivity : AppCompatActivity() {
         val chipToday = view.findViewById<Chip>(R.id.chipToday)
 
         fun applyDayChipColors(chip: Chip) {
-            val primary = if (isCustomAccent) {
-                AccentColor.getAccentColorInt(this@SchedulesActivity)
-            } else {
-                MaterialColors.getColor(chip, androidx.appcompat.R.attr.colorPrimary)
-            }
-
-            val onPrimary = if (isCustomAccent) {
-                val black = ColorUtils.calculateContrast(Color.BLACK, primary)
-                val white = ColorUtils.calculateContrast(Color.WHITE, primary)
-                if (black >= white) Color.BLACK else Color.WHITE
-            } else {
-                MaterialColors.getColor(chip, com.google.android.material.R.attr.colorOnPrimary)
-            }
+            // Always resolve through Switchly's selected accent.
+            // This also covers arbitrary custom colors and prevents a recycled chip from flashing the theme's default green.
+            val primary = AccentColor.getAccentColorInt(this@SchedulesActivity)
+            val black = ColorUtils.calculateContrast(Color.BLACK, primary)
+            val white = ColorUtils.calculateContrast(Color.WHITE, primary)
+            val onPrimary = if (black >= white) Color.BLACK else Color.WHITE
 
             val onSurface =
                 MaterialColors.getColor(chip, com.google.android.material.R.attr.colorOnSurface)
@@ -1339,9 +1664,13 @@ class SchedulesActivity : AppCompatActivity() {
         }
 
         fun cleanSsid(raw: String?): String? {
-            if (raw.isNullOrBlank()) return null
+            if (raw.isNullOrBlank()) {
+                return null
+            }
             val s = raw.trim().removePrefix("\"").removeSuffix("\"")
-            if (s.equals("<unknown ssid>", ignoreCase = true)) return null
+            if (s.equals("<unknown ssid>", ignoreCase = true)) {
+                return null
+            }
             return s
         }
 
@@ -1400,13 +1729,12 @@ class SchedulesActivity : AppCompatActivity() {
                 return
             }
 
-            AlertDialog.Builder(this)
-                .setTitle(R.string.schedules_wifi_pick_title)
-                .setItems(ssids.toTypedArray()) { _, which ->
-                    inputWifiSsid.setText(ssids[which])
-                }
-                .setNegativeButton(R.string.cancel, null)
-                .showAccented()
+            showSwitchlyOptionDialog(
+                title = getString(R.string.schedules_wifi_pick_title),
+                options = ssids.map { SwitchlyDialogOption(title = it, iconRes = R.drawable.wifi_24) }
+            ) { which ->
+                inputWifiSsid.setText(ssids[which])
+            }
         }
 
         fun scanWifi() {
@@ -1416,22 +1744,14 @@ class SchedulesActivity : AppCompatActivity() {
             }
             if (!isLocationEnabled()) {
                 markNeedsLocationHintOnce()
-                Toast.makeText(
-                    this,
-                    getString(R.string.schedules_wifi_location_required),
-                    Toast.LENGTH_LONG
-                ).show()
+                showScheduleMessage(R.string.schedules_wifi_location_required)
                 openLocationSettings()
                 return
             }
 
             val wifi = getSystemService(WIFI_SERVICE) as WifiManager
             if (!wifi.isWifiEnabled) {
-                Toast.makeText(
-                    this,
-                    getString(R.string.schedules_wifi_enable_wifi),
-                    Toast.LENGTH_LONG
-                ).show()
+                showScheduleMessage(R.string.schedules_wifi_enable_wifi)
                 openWifiPickerPanel()
                 return
             }
@@ -1464,7 +1784,7 @@ class SchedulesActivity : AppCompatActivity() {
                 return
             }
 
-            Toast.makeText(this, getString(R.string.schedules_wifi_scanning), Toast.LENGTH_SHORT).show()
+            showScheduleMessage(R.string.schedules_wifi_scanning)
             val started = try {
                 false
             } catch (_: SecurityException) {
@@ -1508,7 +1828,7 @@ class SchedulesActivity : AppCompatActivity() {
             val manager = getSystemService(BLUETOOTH_SERVICE) as BluetoothManager
             val adapter = manager.adapter
             if (adapter == null || !adapter.isEnabled) {
-                Toast.makeText(this, getString(R.string.schedules_bt_enable_bt), Toast.LENGTH_LONG).show()
+                showScheduleMessage(R.string.schedules_bt_enable_bt)
                 runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
                 return
             }
@@ -1569,7 +1889,7 @@ class SchedulesActivity : AppCompatActivity() {
 
             val selected = names.firstOrNull()
             if (selected.isNullOrBlank()) {
-                Toast.makeText(this, getString(R.string.schedules_bt_no_connected), Toast.LENGTH_LONG).show()
+                showScheduleMessage(R.string.schedules_bt_no_connected)
                 btnPickPairedBt.performClick()
                 return
             }
@@ -1584,7 +1904,7 @@ class SchedulesActivity : AppCompatActivity() {
             }
             val adapter = (getSystemService(BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
             if (adapter == null || !adapter.isEnabled) {
-                Toast.makeText(this, getString(R.string.schedules_bt_enable_bt), Toast.LENGTH_LONG).show()
+                showScheduleMessage(R.string.schedules_bt_enable_bt)
                 runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
                 return
             }
@@ -1617,18 +1937,17 @@ class SchedulesActivity : AppCompatActivity() {
                 .sorted()
 
             if (names.isEmpty()) {
-                Toast.makeText(this, getString(R.string.schedules_bt_no_paired), Toast.LENGTH_LONG).show()
+                showScheduleMessage(R.string.schedules_bt_no_paired)
                 runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
                 return
             }
 
-            AlertDialog.Builder(this)
-                .setTitle(R.string.schedules_bt_pick_paired)
-                .setItems(names.toTypedArray()) { _, which ->
-                    inputBtName.setText(names[which])
-                }
-                .setNegativeButton(R.string.cancel, null)
-                .showAccented()
+            showSwitchlyOptionDialog(
+                title = getString(R.string.schedules_bt_pick_paired),
+                options = names.map { SwitchlyDialogOption(title = it, iconRes = R.drawable.bluetooth_24) }
+            ) { which ->
+                inputBtName.setText(names[which])
+            }
         }
 
         btnScanWifi.setOnClickListener { scanWifi() }
@@ -1636,7 +1955,7 @@ class SchedulesActivity : AppCompatActivity() {
             try {
                 useConnectedBt()
             } catch (_: Throwable) {
-                Toast.makeText(this, getString(R.string.schedules_bt_no_connected), Toast.LENGTH_LONG).show()
+                showScheduleMessage(R.string.schedules_bt_no_connected)
                 btnPickPairedBt.performClick()
             }
         }
@@ -1666,10 +1985,14 @@ class SchedulesActivity : AppCompatActivity() {
 
         fun currentLocationLabelText(): String {
             val manual = inputLocationLabel.text?.toString()?.trim().orEmpty()
-            if (manual.isNotBlank()) return manual
+            if (manual.isNotBlank()) {
+                return manual
+            }
             val lat = locationLat
             val lng = locationLng
-            if (lat == null || lng == null) return getString(R.string.schedules_location_not_set)
+            if (lat == null || lng == null) {
+                return getString(R.string.schedules_location_not_set)
+            }
             return getString(R.string.schedules_location_coords_fmt, lat, lng)
         }
 
@@ -1719,7 +2042,7 @@ class SchedulesActivity : AppCompatActivity() {
                     ScheduleStore.LocationTrigger.ENTER_EXIT -> getString(R.string.schedules_location_trigger_both)
                 }
             }
-            spinnerLocationTrigger.setAdapter(ArrayAdapter(this, android.R.layout.simple_list_item_1, labels))
+            spinnerLocationTrigger.setAdapter(SwitchlyDropdownAdapter(this, labels))
             val idx = triggerOptions.indexOf(locationTrigger).takeIf { it >= 0 } ?: 0
             spinnerLocationTrigger.setText(labels[idx], false)
             spinnerLocationTrigger.setOnItemClickListener { _, _, position, _ ->
@@ -1737,7 +2060,7 @@ class SchedulesActivity : AppCompatActivity() {
                     else -> getString(R.string.schedules_location_cooldown_30)
                 }
             }
-            spinnerLocationCooldown.setAdapter(ArrayAdapter(this, android.R.layout.simple_list_item_1, labels))
+            spinnerLocationCooldown.setAdapter(SwitchlyDropdownAdapter(this, labels))
             val idx = cooldownOptions.indexOf(selectedCooldownMinutes).takeIf { it >= 0 } ?: 2
             selectedCooldownMinutes = cooldownOptions[idx]
             spinnerLocationCooldown.setText(labels[idx], false)
@@ -1752,12 +2075,12 @@ class SchedulesActivity : AppCompatActivity() {
                 return
             }
             if (!isLocationEnabled()) {
-                Toast.makeText(this, getString(R.string.schedules_wifi_location_required), Toast.LENGTH_LONG).show()
+                showScheduleMessage(R.string.schedules_wifi_location_required)
                 openLocationSettings()
                 return
             }
 
-            Toast.makeText(this, getString(R.string.schedules_location_fetching), Toast.LENGTH_SHORT).show()
+            showScheduleMessage(R.string.schedules_location_fetching)
             val client = LocationServices.getFusedLocationProviderClient(this)
             val cts = CancellationTokenSource()
             runCatching {
@@ -1773,14 +2096,14 @@ class SchedulesActivity : AppCompatActivity() {
                                 applyPickedLocation(loc.latitude, loc.longitude, label ?: fallbackLabel)
                             }
                         } else {
-                            Toast.makeText(this, getString(R.string.schedules_location_not_set), Toast.LENGTH_SHORT).show()
+                            showScheduleMessage(R.string.schedules_location_not_set)
                         }
                     }
                     .addOnFailureListener {
-                        Toast.makeText(this, getString(R.string.schedules_location_not_set), Toast.LENGTH_SHORT).show()
+                        showScheduleMessage(R.string.schedules_location_not_set)
                     }
             }.onFailure {
-                Toast.makeText(this, getString(R.string.schedules_location_not_set), Toast.LENGTH_SHORT).show()
+                showScheduleMessage(R.string.schedules_location_not_set)
             }
         }
 
@@ -1796,11 +2119,7 @@ class SchedulesActivity : AppCompatActivity() {
 
         fun openVisualLocationPickerDialog() {
             if (!BuildConfig.SWITCHLY_HAS_MAPS_API_KEY) {
-                Toast.makeText(
-                    this,
-                    getString(R.string.schedules_location_map_picker_unavailable),
-                    Toast.LENGTH_LONG
-                ).show()
+                showScheduleMessage(R.string.schedules_location_map_picker_unavailable)
                 openLocationSearchDialog()
                 return
             }
@@ -1834,8 +2153,7 @@ class SchedulesActivity : AppCompatActivity() {
                         startActivity(Intent(this, PremiumInfoActivity::class.java))
                     }
                     .setNegativeButton(android.R.string.cancel, null)
-                    .show()
-                    .styleSwitchlyDialogButtons()
+                    .showAccented()
                 return
             }
 
@@ -1852,25 +2170,32 @@ class SchedulesActivity : AppCompatActivity() {
                     getString(R.string.schedules_location_method_current)
                 )
             }
-            MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.schedules_location_method_title)
-                .setItems(options) { dialog, which ->
-                    if (mapPickerAvailable) {
-                        when (which) {
-                            0 -> openVisualLocationPickerDialog()
-                            1 -> openLocationSearchDialog()
-                            else -> useCurrentLocation()
+            showSwitchlyOptionDialog(
+                title = getString(R.string.schedules_location_method_title),
+                options = options.mapIndexed { index, label ->
+                    SwitchlyDialogOption(
+                        title = label,
+                        iconRes = when {
+                            label == getString(R.string.schedules_location_method_current) -> R.drawable.location_on_24
+                            label == getString(R.string.schedules_location_method_search) -> R.drawable.tune_24
+                            else -> R.drawable.location_on_24
                         }
-                    } else {
-                        when (which) {
-                            0 -> openLocationSearchDialog()
-                            else -> useCurrentLocation()
-                        }
-                    }
-                    dialog.dismiss()
+                    )
                 }
-                .show()
-                .styleSwitchlyDialogButtons()
+            ) { which ->
+                if (mapPickerAvailable) {
+                    when (which) {
+                        0 -> openVisualLocationPickerDialog()
+                        1 -> openLocationSearchDialog()
+                        else -> useCurrentLocation()
+                    }
+                } else {
+                    when (which) {
+                        0 -> openLocationSearchDialog()
+                        else -> useCurrentLocation()
+                    }
+                }
+            }
         }
 
         inputLocationLabel.addTextChangedListener {
@@ -1893,11 +2218,7 @@ class SchedulesActivity : AppCompatActivity() {
                 profiles.toList()
             }
 
-        val profileAdapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_list_item_1,
-            profileList
-        )
+        val profileAdapter = SwitchlyDropdownAdapter(this, profileList)
         spinnerProfile.setAdapter(profileAdapter)
 
         var selectedProfileIndex = 0
@@ -1906,7 +2227,9 @@ class SchedulesActivity : AppCompatActivity() {
         }
 
         fun selectProfile(name: String?) {
-            if (name == null) return
+            if (name == null) {
+                return
+            }
             val idx = profileList.indexOf(name)
             if (idx >= 0) {
                 selectedProfileIndex = idx
@@ -1921,7 +2244,9 @@ class SchedulesActivity : AppCompatActivity() {
         var selectedTimeModeIndex = 0
 
         fun currentTimeMode(): TimeMode {
-            if (kind != Kind.TIME) return TimeMode.SINGLE
+            if (kind != Kind.TIME) {
+                return TimeMode.SINGLE
+            }
             return when (selectedTimeModeIndex) {
                 1 -> TimeMode.TIME_RANGE
                 2 -> TimeMode.DATE_RANGE
@@ -1930,7 +2255,9 @@ class SchedulesActivity : AppCompatActivity() {
         }
 
         fun setupTimeModeSpinner() {
-            if (kind != Kind.TIME) return
+            if (kind != Kind.TIME) {
+                return
+            }
 
             val nfcLockOn = isNfcLockActiveForSchedules()
             val labels = if (nfcLockOn) {
@@ -1943,7 +2270,7 @@ class SchedulesActivity : AppCompatActivity() {
                 )
             }
 
-            val timeModeAdapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
+            val timeModeAdapter = SwitchlyDropdownAdapter(this, labels)
             spinnerTimeMode.setAdapter(timeModeAdapter)
 
             val sel = if (nfcLockOn) {
@@ -1977,7 +2304,7 @@ class SchedulesActivity : AppCompatActivity() {
         fun setActionOptions(options: List<ScheduleStore.Action>, prefer: ScheduleStore.Action?) {
             actionOptions = options
             val labels = options.map { actionLabel(it) }
-            val actionAdapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
+            val actionAdapter = SwitchlyDropdownAdapter(this, labels)
             spinnerAction.setAdapter(actionAdapter)
 
             val pref = prefer ?: options.firstOrNull()
@@ -1994,9 +2321,15 @@ class SchedulesActivity : AppCompatActivity() {
         }
 
         fun filterActionsForNfc(options: List<ScheduleStore.Action>): List<ScheduleStore.Action> {
-            if (!isNfcLockActiveForSchedules()) return options
+            if (!isNfcLockActiveForSchedules()) {
+                return options
+            }
             val filtered = options.filterNot { it in nfcLockedActions }
-            return if (filtered.isNotEmpty()) filtered else listOf(ScheduleStore.Action.ENABLE)
+            return if (filtered.isNotEmpty()) {
+                filtered
+            } else {
+                listOf(ScheduleStore.Action.ENABLE)
+            }
         }
 
         fun updateActionNfcHint() {
@@ -2020,7 +2353,9 @@ class SchedulesActivity : AppCompatActivity() {
         }
 
         fun formatYmd(ymd: Int): String {
-            if (ymd <= 0) return getString(R.string.schedules_date_not_set)
+            if (ymd <= 0) {
+                return getString(R.string.schedules_date_not_set)
+            }
             val y = ymd / 10000
             val mo = (ymd / 100) % 100
             val d = ymd % 100
@@ -2323,24 +2658,59 @@ class SchedulesActivity : AppCompatActivity() {
         }
 
         fun pickDate(initialYmd: Int, onPicked: (Int) -> Unit) {
-            val cal = Calendar.getInstance()
+            val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                clear()
+            }
             if (initialYmd > 0) {
                 val y = initialYmd / 10000
                 val mo = (initialYmd / 100) % 100
                 val d = initialYmd % 100
                 cal.set(y, mo - 1, d)
+            } else {
+                val today = Calendar.getInstance()
+                cal.set(
+                    today.get(Calendar.YEAR),
+                    today.get(Calendar.MONTH),
+                    today.get(Calendar.DAY_OF_MONTH)
+                )
             }
-            DatePickerDialog(
-                this,
-                { _, year, month, dayOfMonth ->
-                    val ymd = year * 10000 + (month + 1) * 100 + dayOfMonth
-                    onPicked(ymd)
-                    updateLabels()
-                },
-                cal.get(Calendar.YEAR),
-                cal.get(Calendar.MONTH),
-                cal.get(Calendar.DAY_OF_MONTH)
-            ).show()
+
+            val picker = MaterialDatePicker.Builder.datePicker()
+                .setTheme(com.google.android.material.R.style.ThemeOverlay_MaterialComponents_MaterialCalendar)
+                .setSelection(cal.timeInMillis)
+                .build()
+            picker.addOnPositiveButtonClickListener { millis ->
+                val selected = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                    timeInMillis = millis
+                }
+                val ymd = selected.get(Calendar.YEAR) * 10000 +
+                    (selected.get(Calendar.MONTH) + 1) * 100 +
+                    selected.get(Calendar.DAY_OF_MONTH)
+                onPicked(ymd)
+                updateLabels()
+            }
+            val shown = runCatching {
+                picker.show(
+                    supportFragmentManager,
+                    "switchly_datepicker_${SystemClock.uptimeMillis()}"
+                )
+            }.isSuccess
+            if (!shown) {
+                return
+            }
+            if (CustomAccentApplier.isCustomAccentEnabled(this)) {
+                window.decorView.post {
+                    picker.dialog?.window?.decorView?.let { decor ->
+                        CustomAccentApplier.applyToView(decor, this)
+                        longArrayOf(120L, 360L).forEach { delay ->
+                            decor.postDelayed(
+                                { runCatching { CustomAccentApplier.applyToView(decor, this) } },
+                                delay
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         textStartTime.setOnClickListener {
@@ -2372,7 +2742,9 @@ class SchedulesActivity : AppCompatActivity() {
         var isUpdatingQuick = false
 
         fun updateQuickChipsFromDays() {
-            if (isUpdatingQuick) return
+            if (isUpdatingQuick) {
+                return
+            }
             isUpdatingQuick = true
 
             val mon = chipMon.isChecked
@@ -2466,10 +2838,17 @@ class SchedulesActivity : AppCompatActivity() {
 
         dialog.setOnShowListener {
             dialog.styleSwitchlyDialogButtons()
+            dialog.applySwitchlyDialogWidth(0.96f)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText(if (existing == null) R.string.create else R.string.save)
             if (CustomAccentApplier.isCustomAccentEnabled(this)) {
                 tintSwitchCompat(switchConnTimeWindow)
             }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (!canEditSchedules()) {
+                    dialog.dismiss()
+                    refreshList()
+                    return@setOnClickListener
+                }
                 layoutWifiSsid.error = null
                 layoutBtName.error = null
                 layoutLocationLabel.error = null
@@ -2645,13 +3024,38 @@ class SchedulesActivity : AppCompatActivity() {
                     oldList.map { if (it.id == existing.id) newSchedule else it }
                 }
 
-                ScheduleStore.saveAll(this, newList)
-                LocationTriggerMonitor.syncNow(this)
-                reapplySchedulesNow()
-                SchedulePlanner.updateNextAlarm(this)
-                SchedulePlanner.notifyNextChanged(this)
-                refreshList()
-                dialog.dismiss()
+                fun persistSchedule() {
+                    ScheduleStore.saveAll(this, newList)
+                    LocationTriggerMonitor.syncAsync(this)
+                    reapplySchedulesNow()
+                    SchedulePlanner.updateNextAlarm(this)
+                    SchedulePlanner.notifyNextChanged(this)
+                    refreshList()
+                    dialog.dismiss()
+                }
+
+                val overlap = ScheduleInsights.detectOverlaps(newList).firstOrNull {
+                    it.first.id == newSchedule.id || it.second.id == newSchedule.id
+                }
+                if (overlap != null) {
+                    val other = if (overlap.first.id == newSchedule.id) overlap.second else overlap.first
+                    AlertDialog.Builder(this)
+                        .setTitle(R.string.schedules_overlap_warning_title)
+                        .setMessage(
+                            getString(
+                                R.string.schedules_overlap_warning_message_fmt,
+                                ScheduleInsights.scheduleDisplayName(other)
+                            )
+                        )
+                        .setNegativeButton(R.string.cancel, null)
+                        .setPositiveButton(R.string.schedules_overlap_warning_save) { _, _ ->
+                            persistSchedule()
+                        }
+                        .showAccented()
+                    return@setOnClickListener
+                }
+
+                persistSchedule()
             }
         }
 
@@ -2660,7 +3064,9 @@ class SchedulesActivity : AppCompatActivity() {
 
     private fun parseLocationCoordinateQuery(raw: String): Pair<Double, Double>? {
         val trimmed = raw.trim()
-        if (trimmed.isEmpty()) return null
+        if (trimmed.isEmpty()) {
+            return null
+        }
 
         val patterns = listOf(
             Regex("""^\s*([+-]?\d+(?:[.,]\d+)?)\s*[,;]\s*([+-]?\d+(?:[.,]\d+)?)\s*$"""),
@@ -2680,7 +3086,9 @@ class SchedulesActivity : AppCompatActivity() {
     }
 
     private fun formatGeocoderLabel(address: android.location.Address?): String? {
-        if (address == null) return null
+        if (address == null) {
+            return null
+        }
 
         val candidates = listOf(
             listOfNotNull(address.featureName, address.subLocality, address.locality)
@@ -2741,7 +3149,7 @@ class SchedulesActivity : AppCompatActivity() {
                 "getFromLocation",
                 java.lang.Double.TYPE,
                 java.lang.Double.TYPE,
-                java.lang.Integer.TYPE
+                Integer.TYPE
             )
             val result = method.invoke(geocoder, latitude, longitude, 1)
             (result as? List<*>)?.filterIsInstance<android.location.Address>().orEmpty()
@@ -2756,7 +3164,7 @@ class SchedulesActivity : AppCompatActivity() {
             val method = Geocoder::class.java.getMethod(
                 "getFromLocationName",
                 String::class.java,
-                java.lang.Integer.TYPE
+                Integer.TYPE
             )
             val result = method.invoke(geocoder, query, 1)
             (result as? List<*>)?.filterIsInstance<android.location.Address>().orEmpty()
@@ -2831,8 +3239,7 @@ class SchedulesActivity : AppCompatActivity() {
             .setPositiveButton(R.string.schedules_location_use_search) { _, _ -> onUseSearch() }
             .setNegativeButton(R.string.schedules_location_use_current) { _, _ -> onUseCurrentLocation() }
             .setNeutralButton(android.R.string.cancel, null)
-            .show()
-            .styleSwitchlyDialogButtons()
+            .showAccented()
     }
 
     private fun showLocationMapPickerDialog(
@@ -2862,7 +3269,7 @@ class SchedulesActivity : AppCompatActivity() {
             R.style.ThemeOverlay_Switchly_Dialog
         )
         val dialogView = LayoutInflater.from(dialogContext)
-            .inflate(R.layout.dialog_location_picker_search, null, false)
+            .inflate(R.layout.dialog_location_picker_search, FrameLayout(this), false)
         val layoutQuery = dialogView.findViewById<TextInputLayout>(R.id.layoutLocationQuery)
         val inputQuery = dialogView.findViewById<EditText>(R.id.inputLocationQuery)
         val btnCurrent = dialogView.findViewById<MaterialButton>(R.id.btnPickerUseCurrentLocation)
@@ -2919,8 +3326,11 @@ private class ScheduleAdapter(
     private val isSelected: (Int) -> Boolean,
     private val onToggleSelection: (Int) -> Unit,
     private val onEnterSelection: (Int) -> Unit,
-    private val onEdit: (ScheduleStore.Schedule) -> Unit
+    private val onEdit: (ScheduleStore.Schedule) -> Unit,
+    private val onTest: (ScheduleStore.Schedule) -> Unit,
 ) : androidx.recyclerview.widget.ListAdapter<ScheduleStore.Schedule, ScheduleViewHolder>(DIFF) {
+
+    fun itemAt(position: Int): ScheduleStore.Schedule? = currentList.getOrNull(position)
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ScheduleViewHolder {
         val v = LayoutInflater.from(parent.context)
@@ -2933,7 +3343,8 @@ private class ScheduleAdapter(
             isSelected,
             onToggleSelection,
             onEnterSelection,
-            onEdit
+            onEdit,
+            onTest,
         )
     }
 
@@ -2965,7 +3376,8 @@ private class ScheduleViewHolder(
     private val isSelected: (Int) -> Boolean,
     private val onToggleSelection: (Int) -> Unit,
     private val onEnterSelection: (Int) -> Unit,
-    private val onEdit: (ScheduleStore.Schedule) -> Unit
+    private val onEdit: (ScheduleStore.Schedule) -> Unit,
+    private val onTest: (ScheduleStore.Schedule) -> Unit,
 ) : RecyclerView.ViewHolder(itemView) {
 
     private val kindIcon = itemView.findViewById<ImageView>(R.id.imgKind)
@@ -2973,9 +3385,10 @@ private class ScheduleViewHolder(
     private val subtitle = itemView.findViewById<TextView>(R.id.textSubtitle)
     private val note = itemView.findViewById<TextView>(R.id.textNote)
     private val switchEnabled = itemView.findViewById<SwitchCompat>(R.id.switchEnabled)
+    private val btnTest = itemView.findViewById<ImageButton>(R.id.btnTestScheduleInfo)
     private val checkSelect =
         itemView.findViewById<com.google.android.material.checkbox.MaterialCheckBox>(R.id.checkSelect)
-    private val cardRoot = itemView.findViewById<View>(R.id.cardRoot)
+    private val cardRoot = itemView.findViewById<com.google.android.material.card.MaterialCardView>(R.id.cardRoot)
 
     private var current: ScheduleStore.Schedule? = null
     private var binding = false
@@ -2983,8 +3396,8 @@ private class ScheduleViewHolder(
     private fun tintEnabledSwitch() {
         val ctx = itemView.context
         val accent = AccentColor.getAccentColorInt(ctx)
-        val thumbOff = ColorUtils.blendARGB(accent, Color.WHITE, 0.72f)
-        val thumbDisabled = ColorUtils.blendARGB(accent, Color.LTGRAY, 0.80f)
+        val thumbOff = Color.WHITE
+        val thumbDisabled = Color.LTGRAY
         val trackOn = ColorUtils.setAlphaComponent(accent, 0x88)
         val trackOff = ColorUtils.setAlphaComponent(Color.DKGRAY, 0x44)
         val trackOffDisabled = ColorUtils.setAlphaComponent(Color.GRAY, 0x33)
@@ -3022,6 +3435,10 @@ private class ScheduleViewHolder(
             }
         }
 
+        btnTest.setOnClickListener {
+            current?.let(onTest)
+        }
+
         cardRoot.setOnLongClickListener {
             val s = current ?: return@setOnLongClickListener true
             if (!isSelectionMode() && canInteract()) {
@@ -3032,6 +3449,9 @@ private class ScheduleViewHolder(
             true
         }
     }
+
+    private fun dp(value: Int): Int =
+        (value * itemView.resources.displayMetrics.density + 0.5f).toInt()
 
     private fun fmtMinutes(m: Int): String {
         val h = m / 60
@@ -3051,13 +3471,25 @@ private class ScheduleViewHolder(
         binding = false
 
         val selecting = isSelectionMode()
+        val selected = selecting && isSelected(s.id)
         checkSelect.visibility = if (selecting) View.VISIBLE else View.GONE
-        checkSelect.isChecked = selecting && isSelected(s.id)
-        cardRoot.isClickable = true
-        cardRoot.isLongClickable = true
+        checkSelect.isChecked = selected
+        btnTest.visibility = if (selecting) View.GONE else View.VISIBLE
+        cardRoot.isClickable = canInteractNow || selecting
+        cardRoot.isLongClickable = canInteractNow
+        val ctx = itemView.context
+        val accent = AccentColor.getAccentColorInt(ctx)
+        if (selected) {
+            cardRoot.strokeWidth = dp(2)
+            cardRoot.strokeColor = accent
+            cardRoot.setCardBackgroundColor(ColorUtils.setAlphaComponent(accent, 0x22))
+        } else {
+            cardRoot.strokeWidth = dp(1)
+            cardRoot.strokeColor = ContextCompat.getColor(ctx, R.color.switchly_card_stroke)
+            cardRoot.setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.switchly_card_bg))
+        }
 
         title.text = s.title.ifBlank { s.profile }
-        val ctx = itemView.context
 
         val hasWifi = !s.wifiSsid.isNullOrBlank()
         val hasBt = (!s.btDeviceName.isNullOrBlank() || !s.btDeviceAddress.isNullOrBlank())
@@ -3070,7 +3502,17 @@ private class ScheduleViewHolder(
             hasBt -> R.drawable.bluetooth_24
             else -> R.drawable.alarm_24
         }
-        kindIcon.setImageResource(iconRes)
+        val tintedIcon = ContextCompat.getDrawable(ctx, iconRes)?.mutate()?.apply {
+            setTint(accent)
+        }
+        if (tintedIcon != null) {
+            kindIcon.setImageDrawable(tintedIcon)
+        } else {
+            kindIcon.setImageResource(iconRes)
+        }
+        kindIcon.imageTintList = ColorStateList.valueOf(accent)
+        kindIcon.setColorFilter(accent)
+        kindIcon.isEnabled = true
 
         val a = when {
             !canInteractNow && s.enabled -> 0.72f
@@ -3078,7 +3520,7 @@ private class ScheduleViewHolder(
             s.enabled -> 1f
             else -> 0.5f
         }
-        kindIcon.alpha = a
+        kindIcon.alpha = 1f
         title.alpha = a
         subtitle.alpha = a
         note.alpha = a

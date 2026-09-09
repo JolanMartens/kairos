@@ -23,13 +23,16 @@ import android.app.Activity
 import android.content.Context
 import android.util.Log
 import at.saltyy.switchly.BuildConfig
+import at.saltyy.switchly.R
 import at.saltyy.switchly.data.prefs.AppLogStore
+import at.saltyy.switchly.security.PlayIntegrityRuntime
 import com.android.billingclient.api.AcknowledgePurchaseParams
 import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClientStateListener
 import com.android.billingclient.api.BillingFlowParams
 import com.android.billingclient.api.BillingResult
 import com.android.billingclient.api.PendingPurchasesParams
+import com.android.billingclient.api.ProductDetails
 import com.android.billingclient.api.ProductDetailsResponseListener
 import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.PurchasesResponseListener
@@ -58,154 +61,683 @@ object PremiumRuntime : PurchasesUpdatedListener {
     @Volatile
     private var appContext: Context? = null
 
-    private var pendingLaunchRequest: (() -> Unit)? = null
+    @Volatile
+    private var cachedPremiumPrice: String? = null
+
+    @Volatile
+    private var purchaseLaunchInProgress: Boolean = false
+
+    @Volatile
+    private var lastAutomaticRefreshAttemptAt: Long = 0L
+
+    private data class BillingConnectionFailure(
+        val responseCode: Int,
+        val debugMessage: String,
+    )
+
+    private data class ConnectionCallback(
+        val onReady: () -> Unit,
+        val onError: (BillingConnectionFailure) -> Unit,
+    )
+
+    private val connectionLock = Any()
+    private val pendingConnectionCallbacks = mutableListOf<ConnectionCallback>()
+    private var connectingClient: BillingClient? = null
+
+    private var purchaseLaunchStartedAt: Long = 0L
+    private var purchaseLaunchGeneration: Long = 0L
+
+    private const val AUTO_REFRESH_MIN_INTERVAL_MS = 15 * 60_000L
+    private const val BILLING_FAILURE_LOG_WINDOW_MS = 6 * 60 * 60_000L
+    private const val PURCHASE_LAUNCH_STALE_AFTER_MS = 30_000L
 
     // Setup & connection
-    private fun ensureClient(context: Context, onReady: () -> Unit) {
+    private fun ensureClient(
+        context: Context,
+        onReady: () -> Unit,
+        onError: (BillingConnectionFailure) -> Unit = {},
+    ) {
         appContext = context.applicationContext
 
-        val existing = billingClient
-        if (existing != null && existing.isReady) {
+        var readyImmediately = false
+        var clientToConnect: BillingClient? = null
+
+        synchronized(connectionLock) {
+            val existing = billingClient
+            if (existing != null && existing.isReady) {
+                readyImmediately = true
+            } else {
+                pendingConnectionCallbacks += ConnectionCallback(onReady, onError)
+                if (!isConnecting) {
+                    isConnecting = true
+                    clientToConnect = BillingClient.newBuilder(context.applicationContext)
+                        .setListener(this)
+                        // Keep the Play service connection recoverable if it drops while the purchase sheet is being opened.
+                        .enableAutoServiceReconnection()
+                        .enablePendingPurchases(
+                            PendingPurchasesParams.newBuilder()
+                                .enableOneTimeProducts()
+                                .build()
+                        )
+                        .build()
+                    billingClient = clientToConnect
+                    connectingClient = clientToConnect
+                }
+            }
+        }
+
+        if (readyImmediately) {
             onReady()
             return
         }
 
-        if (isConnecting) {
-            // If a connection is already in progress, just store the callback
-            pendingLaunchRequest = onReady
-            return
-        }
-
-        isConnecting = true
-
-        val client = BillingClient.newBuilder(context)
-            .setListener(this)
-            .enablePendingPurchases(
-                PendingPurchasesParams.newBuilder()
-                    .enableOneTimeProducts()
-                    .build()
-            )
-            .build()
-
-        billingClient = client
-
+        val client = clientToConnect ?: return
         client.startConnection(object : BillingClientStateListener {
             override fun onBillingSetupFinished(result: BillingResult) {
-                isConnecting = false
+                AppLogStore.append(
+                    context.applicationContext,
+                    "Billing",
+                    "Setup finished code=${result.responseCode} message=${result.debugMessage.ifBlank { "-" }}"
+                )
+                val callbacks = synchronized(connectionLock) {
+                    if (connectingClient !== client) {
+                        emptyList()
+                    } else {
+                        connectingClient = null
+                        isConnecting = false
+                        pendingConnectionCallbacks.toList().also { pendingConnectionCallbacks.clear() }
+                    }
+                }
+                if (callbacks.isEmpty() && billingClient !== client) {
+                    return
+                }
+
                 if (result.responseCode == BillingClient.BillingResponseCode.OK) {
                     if (BuildConfig.DEBUG) Log.d(TAG, "Billing service connected")
-                    val req = pendingLaunchRequest
-                    pendingLaunchRequest = null
-                    if (req != null) {
-                        req()
-                    } else {
-                        // No pending callback – still refresh premium state from Play
-                        appContext?.let { refreshFromPlay(it) }
-                    }
+                    callbacks.forEach { callback -> callback.onReady() }
                 } else {
-                    Log.e(TAG, "Billing setup failed: ${result.debugMessage}")
-                    appContext?.let { AppLogStore.append(it, "Billing", "Restore failed reason=billing_setup_failed") }
+                    val failure = BillingConnectionFailure(
+                        responseCode = result.responseCode,
+                        debugMessage = result.debugMessage,
+                    )
+                    val diagnosticMessage =
+                        "Google Play Billing setup failed code=${result.responseCode} " +
+                            "message=${result.debugMessage.ifBlank { "-" }}"
+                    Log.e(TAG, diagnosticMessage)
+                    synchronized(connectionLock) {
+                        if (billingClient === client) {
+                            billingClient = null
+                        }
+                    }
+                    runCatching { client.endConnection() }
+                    callbacks.forEach { callback -> callback.onError(failure) }
                 }
             }
 
             override fun onBillingServiceDisconnected() {
-                Log.w(TAG, "Billing service disconnected")
+                val message = "Google Play Billing service disconnected."
+                Log.w(TAG, message)
+                AppLogStore.append(context.applicationContext, "Billing", message)
+                // Automatic service reconnection is enabled on this client.
+                // Keep the client and pending callbacks intact so the next Billing API call can reconnect internally.
             }
         })
     }
 
+    private fun resetClient() {
+        val old = synchronized(connectionLock) {
+            val current = billingClient
+            billingClient = null
+            connectingClient = null
+            isConnecting = false
+            pendingConnectionCallbacks.clear()
+            current
+        }
+        runCatching { old?.endConnection() }
+    }
+
+    @Synchronized
+    private fun beginPurchaseLaunch(): Long? {
+        val now = System.currentTimeMillis()
+        val launchStillActive = purchaseLaunchInProgress &&
+            now - purchaseLaunchStartedAt < PURCHASE_LAUNCH_STALE_AFTER_MS
+        if (launchStillActive) {
+            return null
+        }
+
+        purchaseLaunchGeneration += 1L
+        purchaseLaunchInProgress = true
+        purchaseLaunchStartedAt = now
+        return purchaseLaunchGeneration
+    }
+
+    @Synchronized
+    private fun isCurrentPurchaseLaunch(generation: Long): Boolean {
+        return purchaseLaunchInProgress && purchaseLaunchGeneration == generation
+    }
+
+    @Synchronized
+    private fun clearPurchaseLaunch(generation: Long? = null) {
+        if (generation != null && generation != purchaseLaunchGeneration) {
+            return
+        }
+        purchaseLaunchInProgress = false
+        purchaseLaunchStartedAt = 0L
+        if (generation == null) {
+            purchaseLaunchGeneration += 1L
+        }
+    }
+
+    fun cancelPendingPurchaseLaunch() {
+        clearPurchaseLaunch()
+    }
+
     // Refreshes the premium state by querying existing purchases. Typically called on app start.
-    fun refreshFromPlay(context: Context) {
+    fun refreshFromPlay(context: Context, force: Boolean = false) {
         if (!BuildConfig.SWITCHLY_PLAY_BILLING_ENABLED) {
             if (BuildConfig.DEBUG) Log.d(TAG, "Play Billing disabled for this build; skipping refresh")
             return
         }
 
-        ensureClient(context) {
-            val client = billingClient ?: return@ensureClient
-
-            val params = QueryPurchasesParams.newBuilder()
-                .setProductType(BillingClient.ProductType.INAPP)
-                .build()
-
-            client.queryPurchasesAsync(params, object : PurchasesResponseListener {
-                override fun onQueryPurchasesResponse(
-                    result: BillingResult,
-                    purchasesList: MutableList<Purchase>
-                ) {
-                    if (result.responseCode != BillingClient.BillingResponseCode.OK) {
-                        Log.e(TAG, "queryPurchasesAsync failed: ${result.debugMessage}")
-                        return
-                    }
-
-                    val hasPremium = purchasesList.any { purchase ->
-                        purchase.products.contains(PRODUCT_ID) && purchase.purchaseState == Purchase.PurchaseState.PURCHASED
-                    }
-
-                    appContext?.let { PremiumManager.setPremiumFromPlay(it, hasPremium) }
-                }
-            })
+        val now = System.currentTimeMillis()
+        if (!force && now - lastAutomaticRefreshAttemptAt < AUTO_REFRESH_MIN_INTERVAL_MS) {
+            return
         }
+        if (!force) {
+            lastAutomaticRefreshAttemptAt = now
+        }
+
+        PlayIntegrityRuntime.requestSoftCheck(context, "play_purchase_restore")
+        val applicationContext = context.applicationContext
+        ensureClient(
+            context,
+            onReady = {
+                val client = billingClient ?: return@ensureClient
+
+                val params = QueryPurchasesParams.newBuilder()
+                    .setProductType(BillingClient.ProductType.INAPP)
+                    .build()
+
+                client.queryPurchasesAsync(params, object : PurchasesResponseListener {
+                    override fun onQueryPurchasesResponse(
+                        result: BillingResult,
+                        purchasesList: MutableList<Purchase>
+                    ) {
+                        if (result.responseCode != BillingClient.BillingResponseCode.OK) {
+                            Log.e(TAG, "queryPurchasesAsync failed: ${result.debugMessage}")
+                            AppLogStore.appendRateLimited(
+                                applicationContext,
+                                "Billing",
+                                "Premium purchase check unavailable code=${result.responseCode}",
+                                windowMs = BILLING_FAILURE_LOG_WINDOW_MS,
+                            )
+                            return
+                        }
+
+                        val hasPremium = purchasesList.any { purchase ->
+                            purchase.products.contains(PRODUCT_ID) && purchase.purchaseState == Purchase.PurchaseState.PURCHASED
+                        }
+
+                        PremiumManager.setPremiumFromPlay(applicationContext, hasPremium)
+                    }
+                })
+            },
+            onError = { failure ->
+                AppLogStore.appendRateLimited(
+                    applicationContext,
+                    "Billing",
+                    "Premium purchase check unavailable",
+                    IllegalStateException(
+                        "Billing setup code=${failure.responseCode} " +
+                            "message=${failure.debugMessage.ifBlank { "-" }}"
+                    ),
+                    BILLING_FAILURE_LOG_WINDOW_MS,
+                )
+            },
+        )
     }
 
-    // Starts the purchase flow for the given product.
-    fun launchPurchase(activity: Activity, productId: String) {
+    fun queryPremiumPrice(
+        context: Context,
+        productId: String = PRODUCT_ID,
+        onResult: (String?) -> Unit,
+    ) {
         if (!BuildConfig.SWITCHLY_PLAY_BILLING_ENABLED) {
-            if (BuildConfig.DEBUG) Log.d(TAG, "Play Billing disabled for this build; purchase ignored")
+            onResult(null)
             return
         }
 
-        ensureClient(activity) {
-            val client = billingClient ?: return@ensureClient
+        val cached = cachedPremiumPrice
+        if (!cached.isNullOrBlank() && productId == PRODUCT_ID) {
+            onResult(cached)
+            return
+        }
 
-            val productList = listOf(
-                QueryProductDetailsParams.Product.newBuilder()
-                    .setProductId(productId)
-                    .setProductType(BillingClient.ProductType.INAPP)
-                    .build()
+        fun fail(message: String) {
+            Log.w(TAG, message)
+            AppLogStore.appendRateLimited(
+                context.applicationContext,
+                "Billing",
+                message,
+                windowMs = BILLING_FAILURE_LOG_WINDOW_MS,
             )
+            onResult(null)
+        }
 
-            val params = QueryProductDetailsParams.newBuilder()
-                .setProductList(productList)
-                .build()
+        ensureClient(
+            context,
+            onReady = {
+                val client = billingClient ?: run {
+                    onResult(null)
+                    return@ensureClient
+                }
 
-            client.queryProductDetailsAsync(
-                params,
-                object : ProductDetailsResponseListener {
-                    override fun onProductDetailsResponse(
-                        billingResult: BillingResult,
-                        result: QueryProductDetailsResult
-                    ) {
-                        if (billingResult.responseCode != BillingClient.BillingResponseCode.OK) {
-                            Log.e(TAG, "queryProductDetailsAsync failed: " + "${billingResult.responseCode} ${billingResult.debugMessage}")
-                            return
-                        }
-
-                        val details = result.productDetailsList.firstOrNull()
-                        if (details == null) {
-                            Log.e(TAG, "No ProductDetails for $productId")
-                            return
-                        }
-
-                        val productDetailsParams = listOf(
-                            BillingFlowParams.ProductDetailsParams.newBuilder()
-                                .setProductDetails(details)
+                val params = QueryProductDetailsParams.newBuilder()
+                    .setProductList(
+                        listOf(
+                            QueryProductDetailsParams.Product.newBuilder()
+                                .setProductId(productId)
+                                .setProductType(BillingClient.ProductType.INAPP)
                                 .build()
                         )
+                    )
+                    .build()
 
-                        val flowParams = BillingFlowParams.newBuilder()
-                            .setProductDetailsParamsList(productDetailsParams)
-                            .build()
-
-                        runCatching {
-                            val res = client.launchBillingFlow(activity, flowParams)
-                            if (BuildConfig.DEBUG) Log.d(TAG, "launchBillingFlow result: ${res.responseCode} ${res.debugMessage}")
-                        }.onFailure { t ->
-                            Log.e(TAG, "launchBillingFlow threw", t)
-                        }
+                client.queryProductDetailsAsync(params) { billingResult, result ->
+                    if (billingResult.responseCode != BillingClient.BillingResponseCode.OK) {
+                        fail("Google Play price query failed: ${billingResult.responseCode} ${billingResult.debugMessage}")
+                        return@queryProductDetailsAsync
                     }
+
+                    val details = result.productDetailsList.firstOrNull { it.productId == productId }
+                    if (details == null) {
+                        fail(
+                            "Google Play returned no product details for '$productId'. " +
+                                "unfetched=${result.unfetchedDiagnostics()}"
+                        )
+                        return@queryProductDetailsAsync
+                    }
+
+                    val offer = details.preferredPremiumBuyOffer()
+                    val price = offer?.details?.formattedPrice?.takeIf { it.isNotBlank() }
+                    if (offer == null) {
+                        fail(
+                            "Google Play returned '$productId' without an eligible permanent buy offer. " +
+                                "offers=${details.oneTimePurchaseOfferDetailsList.orEmpty().size} " +
+                                "unfetched=${result.unfetchedDiagnostics()}"
+                        )
+                        return@queryProductDetailsAsync
+                    }
+
+                    if (!price.isNullOrBlank() && productId == PRODUCT_ID) {
+                        cachedPremiumPrice = price
+                    }
+                    onResult(price)
                 }
+            },
+            onError = { failure ->
+                fail(
+                    "Google Play price connection failed code=${failure.responseCode} " +
+                        "message=${failure.debugMessage.ifBlank { "-" }}"
+                )
+            }
+        )
+    }
+
+    private data class PremiumBuyOffer(
+        val details: ProductDetails.OneTimePurchaseOfferDetails,
+        val offerToken: String,
+    )
+
+    private fun ProductDetails.eligiblePremiumBuyOffers(): List<PremiumBuyOffer> =
+        oneTimePurchaseOfferDetailsList
+            .orEmpty()
+            .mapNotNull { offer ->
+                if (offer.rentalDetails != null || offer.preorderDetails != null) {
+                    return@mapNotNull null
+                }
+                val offerToken = offer.offerToken?.takeIf { it.isNotBlank() }
+                    ?: return@mapNotNull null
+                PremiumBuyOffer(offer, offerToken)
+            }
+
+    private fun ProductDetails.preferredPremiumBuyOffer(): PremiumBuyOffer? =
+        eligiblePremiumBuyOffers().minByOrNull { offer -> offer.details.priceAmountMicros }
+
+    private fun QueryProductDetailsResult.unfetchedDiagnostics(): String =
+        unfetchedProductList.joinToString(
+            prefix = "[",
+            postfix = "]",
+        ) { product ->
+            "${product.productId}:${product.productType}:status=${product.statusCode}"
+        }
+
+    // Starts the purchase flow for the given product.
+    fun launchPurchase(
+        activity: Activity,
+        productId: String,
+        onResult: ((started: Boolean, message: String?) -> Unit)? = null,
+    ) {
+        launchPurchaseInternal(activity, productId, retryAfterDisconnect = true, onResult = onResult)
+    }
+
+    private fun launchPurchaseInternal(
+        activity: Activity,
+        productId: String,
+        retryAfterDisconnect: Boolean,
+        onResult: ((started: Boolean, message: String?) -> Unit)? = null,
+    ) {
+        AppLogStore.append(
+            activity.applicationContext,
+            "Billing",
+            "Purchase requested product=$productId playBilling=${BuildConfig.SWITCHLY_PLAY_BILLING_ENABLED} variant=${BuildConfig.SWITCHLY_APK_VARIANT}"
+        )
+
+        PlayIntegrityRuntime.requestSoftCheck(activity, "play_purchase_requested", force = true)
+
+        if (!BuildConfig.SWITCHLY_PLAY_BILLING_ENABLED) {
+            val diagnostic =
+                "Google Play Billing is disabled for this build. Variant=${BuildConfig.SWITCHLY_APK_VARIANT}."
+            if (BuildConfig.DEBUG) Log.d(TAG, diagnostic)
+            AppLogStore.append(activity.applicationContext, "Billing", diagnostic)
+            onResult?.invoke(false, activity.getString(R.string.premium_payments_unavailable))
+            return
+        }
+
+        val launchGeneration = beginPurchaseLaunch()
+        if (launchGeneration == null) {
+            AppLogStore.append(
+                activity.applicationContext,
+                "Billing",
+                "Purchase ignored reason=launch_already_in_progress"
             )
+            activity.runOnUiThread {
+                onResult?.invoke(false, activity.getString(R.string.premium_purchase_already_opening))
+            }
+            return
+        }
+
+        fun failWithUserMessage(userMessage: String, diagnosticMessage: String) {
+            clearPurchaseLaunch(launchGeneration)
+            Log.e(TAG, diagnosticMessage)
+            AppLogStore.append(activity.applicationContext, "Billing", diagnosticMessage)
+            activity.runOnUiThread { onResult?.invoke(false, userMessage) }
+        }
+
+        fun failGeneric(diagnosticMessage: String) {
+            failWithUserMessage(
+                activity.getString(R.string.premium_purchase_error_generic),
+                diagnosticMessage,
+            )
+        }
+
+        fun failConnection(diagnosticMessage: String) {
+            failWithUserMessage(
+                activity.getString(R.string.premium_purchase_google_play_unavailable),
+                diagnosticMessage,
+            )
+        }
+
+        fun retryDisconnectedStage(stage: String, diagnosticMessage: String) {
+            if (!retryAfterDisconnect) {
+                failConnection(diagnosticMessage)
+                return
+            }
+
+            AppLogStore.append(
+                activity.applicationContext,
+                "Billing",
+                "Purchase stage=$stage disconnected; resetting Billing client and retrying once"
+            )
+            resetClient()
+            clearPurchaseLaunch(launchGeneration)
+            launchPurchaseInternal(
+                activity,
+                productId,
+                retryAfterDisconnect = false,
+                onResult = onResult,
+            )
+        }
+
+        fun restoreOwnedPurchase(diagnosticMessage: String) {
+            clearPurchaseLaunch(launchGeneration)
+            AppLogStore.append(activity.applicationContext, "Billing", diagnosticMessage)
+            refreshFromPlay(activity.applicationContext, force = true)
+            activity.runOnUiThread {
+                onResult?.invoke(false, activity.getString(R.string.premium_already_owned))
+            }
+        }
+
+        fun isDuplicateQuickAttempt(result: BillingResult): Boolean {
+            return result.responseCode == BillingClient.BillingResponseCode.DEVELOPER_ERROR &&
+                result.debugMessage.contains("duplicate", ignoreCase = true)
+        }
+
+        ensureClient(
+            activity,
+            onReady = {
+                if (!isCurrentPurchaseLaunch(launchGeneration)) {
+                    return@ensureClient
+                }
+
+                val client = billingClient
+                if (client == null || !client.isReady) {
+                    failConnection("Google Play Billing was not ready when opening the purchase.")
+                    return@ensureClient
+                }
+
+                queryOwnedPremium(client) { ownedResult, alreadyOwned ->
+                    if (!isCurrentPurchaseLaunch(launchGeneration)) {
+                        return@queryOwnedPremium
+                    }
+
+                    if (ownedResult.responseCode != BillingClient.BillingResponseCode.OK) {
+                        val diagnostic =
+                            "Owned purchase query failed code=${ownedResult.responseCode} " +
+                                "message=${ownedResult.debugMessage.ifBlank { "-" }}"
+                        if (ownedResult.responseCode == BillingClient.BillingResponseCode.SERVICE_DISCONNECTED) {
+                            retryDisconnectedStage("owned_purchase_query", diagnostic)
+                        } else {
+                            failGeneric(diagnostic)
+                        }
+                        return@queryOwnedPremium
+                    }
+
+                    if (alreadyOwned) {
+                        restoreOwnedPurchase("Google Play purchase already exists; restoring Premium.")
+                        return@queryOwnedPremium
+                    }
+
+                    val productList = listOf(
+                        QueryProductDetailsParams.Product.newBuilder()
+                            .setProductId(productId)
+                            .setProductType(BillingClient.ProductType.INAPP)
+                            .build()
+                    )
+
+                    val params = QueryProductDetailsParams.newBuilder()
+                        .setProductList(productList)
+                        .build()
+
+                    client.queryProductDetailsAsync(
+                        params,
+                        object : ProductDetailsResponseListener {
+                            override fun onProductDetailsResponse(
+                                billingResult: BillingResult,
+                                result: QueryProductDetailsResult
+                            ) {
+                                if (!isCurrentPurchaseLaunch(launchGeneration)) {
+                                    return
+                                }
+                                if (billingResult.responseCode != BillingClient.BillingResponseCode.OK) {
+                                    val diagnostic =
+                                        "Google Play product query failed code=${billingResult.responseCode} " +
+                                            "message=${billingResult.debugMessage.ifBlank { "-" }}"
+                                    if (billingResult.responseCode == BillingClient.BillingResponseCode.SERVICE_DISCONNECTED) {
+                                        retryDisconnectedStage("product_details", diagnostic)
+                                    } else {
+                                        failGeneric(diagnostic)
+                                    }
+                                    return
+                                }
+
+                                AppLogStore.append(
+                                    activity.applicationContext,
+                                    "Billing",
+                                    "Product query code=${billingResult.responseCode} " +
+                                        "products=${result.productDetailsList.size} " +
+                                        "unfetched=${result.unfetchedDiagnostics()}"
+                                )
+                                val details = result.productDetailsList.firstOrNull { it.productId == productId }
+                                if (details == null) {
+                                    failGeneric(
+                                        "Google Play returned no product details for '$productId'. " +
+                                            "unfetched=${result.unfetchedDiagnostics()}"
+                                    )
+                                    return
+                                }
+
+                                val offer = details.preferredPremiumBuyOffer()
+                                if (offer == null) {
+                                    failGeneric(
+                                        "Google Play returned '$productId' without an eligible permanent buy offer. " +
+                                            "offers=${details.oneTimePurchaseOfferDetailsList.orEmpty().size} " +
+                                            "unfetched=${result.unfetchedDiagnostics()}"
+                                    )
+                                    return
+                                }
+
+                                val offerDetails = offer.details
+
+                                AppLogStore.append(
+                                    activity.applicationContext,
+                                    "Billing",
+                                    "Selected Premium offer purchaseOption=${offerDetails.purchaseOptionId} " +
+                                        "offerId=${offerDetails.offerId ?: "-"} " +
+                                        "price=${offerDetails.formattedPrice}"
+                                )
+
+                                val productDetailsParams = listOf(
+                                    BillingFlowParams.ProductDetailsParams.newBuilder()
+                                        .setProductDetails(details)
+                                        .setOfferToken(offer.offerToken)
+                                        .build()
+                                )
+
+                                val flowParams = BillingFlowParams.newBuilder()
+                                    .setProductDetailsParamsList(productDetailsParams)
+                                    .build()
+
+                                activity.runOnUiThread {
+                                    if (!isCurrentPurchaseLaunch(launchGeneration)) {
+                                        return@runOnUiThread
+                                    }
+                                    if (activity.isFinishing || activity.isDestroyed) {
+                                        failGeneric(
+                                            "Google Play purchase flow could not open because the Premium screen was closing."
+                                        )
+                                        return@runOnUiThread
+                                    }
+
+                                    runCatching {
+                                        val response = client.launchBillingFlow(activity, flowParams)
+                                        AppLogStore.append(
+                                            activity.applicationContext,
+                                            "Billing",
+                                            "Purchase flow launch code=${response.responseCode} " +
+                                                "message=${response.debugMessage.ifBlank { "-" }}"
+                                        )
+                                        if (BuildConfig.DEBUG) {
+                                            Log.d(
+                                                TAG,
+                                                "launchBillingFlow result: ${response.responseCode} ${response.debugMessage}"
+                                            )
+                                        }
+                                        when (response.responseCode) {
+                                            BillingClient.BillingResponseCode.OK -> {
+                                                // Keep the guard active until Play Billing calls onPurchasesUpdated
+                                                // or the Premium screen resumes after the billing UI closes.
+                                                onResult?.invoke(true, null)
+                                            }
+
+                                            BillingClient.BillingResponseCode.SERVICE_DISCONNECTED -> {
+                                                val diagnostic =
+                                                    "Google Play purchase flow did not open code=${response.responseCode} " +
+                                                        "message=${response.debugMessage.ifBlank { "-" }}"
+                                                retryDisconnectedStage("launch_billing_flow", diagnostic)
+                                            }
+
+                                            BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> {
+                                                restoreOwnedPurchase(
+                                                    "Google Play reports Premium is already owned; restoring purchase."
+                                                )
+                                            }
+
+                                            else -> {
+                                                if (isDuplicateQuickAttempt(response)) {
+                                                    restoreOwnedPurchase(
+                                                        "Google Play is still processing the previous purchase attempt. " +
+                                                            "Checking existing purchases."
+                                                    )
+                                                } else {
+                                                    failGeneric(
+                                                        "Google Play purchase flow did not open " +
+                                                            "code=${response.responseCode} " +
+                                                            "message=${response.debugMessage.ifBlank { "-" }}"
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }.onFailure { throwable ->
+                                        failGeneric(
+                                            "Google Play purchase flow crashed: " +
+                                                (throwable.message ?: throwable::class.java.simpleName)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    )
+                }
+            },
+            onError = { failure ->
+                val diagnostic =
+                    "Google Play Billing setup failed code=${failure.responseCode} " +
+                        "message=${failure.debugMessage.ifBlank { "-" }}"
+                if (failure.responseCode == BillingClient.BillingResponseCode.SERVICE_DISCONNECTED) {
+                    retryDisconnectedStage("billing_setup", diagnostic)
+                } else {
+                    failConnection(diagnostic)
+                }
+            }
+        )
+    }
+
+    private fun queryOwnedPremium(
+        client: BillingClient,
+        onResult: (BillingResult, Boolean) -> Unit,
+    ) {
+        val params = QueryPurchasesParams.newBuilder()
+            .setProductType(BillingClient.ProductType.INAPP)
+            .build()
+        client.queryPurchasesAsync(params) { result, purchasesList ->
+            appContext?.let { context ->
+                AppLogStore.append(
+                    context,
+                    "Billing",
+                    "Owned purchase query code=${result.responseCode} purchases=${purchasesList.size} " +
+                        "message=${result.debugMessage.ifBlank { "-" }}"
+                )
+            }
+            val alreadyOwned = if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+                purchasesList.any { purchase ->
+                    purchase.products.contains(PRODUCT_ID) &&
+                        purchase.purchaseState == Purchase.PurchaseState.PURCHASED
+                }
+            } else {
+                false
+            }
+            onResult(result, alreadyOwned)
         }
     }
 
@@ -214,10 +746,13 @@ object PremiumRuntime : PurchasesUpdatedListener {
         billingResult: BillingResult,
         purchases: MutableList<Purchase>?
     ) {
+        clearPurchaseLaunch()
         if (billingResult.responseCode == BillingClient.BillingResponseCode.OK && purchases != null) {
             handlePurchases(purchases)
         } else if (billingResult.responseCode == BillingClient.BillingResponseCode.USER_CANCELED) {
             if (BuildConfig.DEBUG) Log.d(TAG, "Purchase canceled by user")
+        } else if (billingResult.responseCode == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) {
+            appContext?.let { refreshFromPlay(it, force = true) }
         } else {
             Log.e(TAG, "onPurchasesUpdated error: ${billingResult.responseCode} ${billingResult.debugMessage}")
         }
@@ -237,6 +772,7 @@ object PremiumRuntime : PurchasesUpdatedListener {
                 // Immediately update local + cloud premium state
                 if (ctx != null) {
                     PremiumManager.setPremiumFromPlay(ctx, true)
+                    PlayIntegrityRuntime.requestSoftCheck(ctx, "play_purchase_success", force = true)
                 }
 
                 // Acknowledge purchase if required

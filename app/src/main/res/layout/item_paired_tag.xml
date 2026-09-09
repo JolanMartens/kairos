@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+<com.google.android.material.card.MaterialCardView
+    xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     style="@style/Switchly.Card"
     android:layout_width="match_parent"
@@ -10,8 +11,8 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
         android:orientation="horizontal"
+        android:gravity="center_vertical"
         android:padding="14dp">
 
         <ImageView
@@ -34,36 +35,43 @@
                 android:id="@+id/tvName"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:maxLines="1"
-                android:ellipsize="end"
                 android:text="@string/paired_tag_default_name"
                 android:textSize="16sp"
-                android:textStyle="bold" />
+                android:textStyle="bold"
+                android:maxLines="1"
+                android:ellipsize="end" />
 
             <TextView
                 android:id="@+id/tvUid"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:fontFamily="monospace"
-                android:maxLines="1"
-                android:ellipsize="end"
+                android:alpha="0.8"
                 android:text="@string/paired_tag_uid_placeholder"
                 android:textSize="13sp"
-                android:alpha="0.8" />
+                android:fontFamily="monospace"
+                android:maxLines="1"
+                android:ellipsize="end" />
 
             <TextView
                 android:id="@+id/tvNote"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:maxLines="2"
-                android:ellipsize="end"
+                android:visibility="gone"
+                android:alpha="0.86"
                 android:text="@string/paired_tag_note_placeholder"
                 android:textSize="14sp"
-                android:alpha="0.86"
-                android:visibility="gone" />
+                android:maxLines="2"
+                android:ellipsize="end" />
         </LinearLayout>
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/swTagEnabled"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:contentDescription="@string/paired_tag_enabled_toggle" />
 
         <com.google.android.material.checkbox.MaterialCheckBox
             android:id="@+id/cbSelect"
@@ -73,5 +81,4 @@
             android:focusable="false"
             android:visibility="gone" />
     </LinearLayout>
-
 </com.google.android.material.card.MaterialCardView>

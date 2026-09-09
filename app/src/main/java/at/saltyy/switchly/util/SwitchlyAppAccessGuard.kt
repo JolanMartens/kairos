@@ -21,32 +21,43 @@ package at.saltyy.switchly.util
 
 import android.app.Activity
 import android.content.Context
-import android.widget.Toast
 import at.saltyy.switchly.R
-import at.saltyy.switchly.data.prefs.AutomationModeStore
+import at.saltyy.switchly.data.prefs.EmergencyBypassStore
 import at.saltyy.switchly.data.prefs.SwitchModeStore
-import at.saltyy.switchly.util.ActivityTransitionCompat
 
 object SwitchlyAppAccessGuard {
 
     fun isLocked(context: Context): Boolean {
-        return SwitchModeStore.isEnabled(context) &&
-            AutomationModeStore.isSwitchlyAppAccessLockEnabled(context)
+        return EditingLockGuard.isLocked(context)
     }
 
-    fun showLockedToast(context: Context) {
-        Toast.makeText(
-            context,
-            context.getString(R.string.toast_switchly_settings_locked_while_enabled),
-            Toast.LENGTH_LONG
-        ).show()
+    /**
+     * Recovery access is intentionally narrow: an active Emergency Unlock or Temporary Disable may be used to repair control settings that could otherwise leave the user locked out.
+     * Temporary Enable is not a recovery state and must keep the normal editing lock.
+     */
+    fun isControlSettingsRecoveryActive(context: Context): Boolean {
+        return EmergencyBypassStore.isActive(context) ||
+            SwitchModeStore.getTemporaryRemainingMillis(context) > 0L
+    }
+
+    fun isControlSettingsLocked(context: Context): Boolean {
+        return isLocked(context) && !isControlSettingsRecoveryActive(context)
+    }
+
+    fun blockControlSettingsIfLocked(activity: Activity): Boolean {
+        if (!isControlSettingsLocked(activity)) {
+            return false
+        }
+        return EditingLockGuard.blockWithDialog(
+            activity = activity,
+            messageRes = R.string.settings_restricted_action_unavailable,
+        )
     }
 
     fun blockIfLocked(activity: Activity): Boolean {
-        if (!isLocked(activity)) return false
-        showLockedToast(activity)
-        activity.finish()
-        ActivityTransitionCompat.finishWithoutAnimation(activity)
-        return true
+        return EditingLockGuard.blockWithDialog(
+            activity = activity,
+            messageRes = R.string.settings_restricted_action_unavailable,
+        )
     }
 }

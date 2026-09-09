@@ -21,7 +21,6 @@ package at.saltyy.switchly.blocking
 
 import android.app.Notification
 import android.content.SharedPreferences
-import android.os.Build
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -30,8 +29,11 @@ import androidx.core.content.edit
 import at.saltyy.switchly.data.prefs.BlockedInboxStore
 import at.saltyy.switchly.data.prefs.BlockedNotificationEvent
 import at.saltyy.switchly.data.prefs.EmergencyBypassStore
+import at.saltyy.switchly.data.prefs.IgnoredUsageAppsStore
 import at.saltyy.switchly.data.prefs.ProfileStore
+import at.saltyy.switchly.data.prefs.ProfileRuleModeStore
 import at.saltyy.switchly.data.prefs.SwitchModeStore
+import at.saltyy.switchly.util.AppBlockSafety
 import at.saltyy.switchly.widget.BlockedNotificationsWidgetProvider
 
 /**
@@ -45,6 +47,8 @@ class NotificationBlockerService : NotificationListenerService() {
     @Volatile private var cachedEnabled: Boolean = true
     @Volatile private var cachedProfile: String? = null
     @Volatile private var cachedBlockedPrefixes: List<String> = emptyList()
+    @Volatile private var cachedAllowMode: Boolean = false
+    @Volatile private var cachedAllowEssentials: Boolean = true
     @Volatile private var dirty: Boolean = true
 
     // Reduce repeated SharedPreferences reads for chatty apps.
@@ -66,7 +70,7 @@ class NotificationBlockerService : NotificationListenerService() {
             key == KEY_CURRENT_PROFILE -> {
                 dirty = true
             }
-            key.startsWith(KEY_BLOCKED_PREFIX) -> {
+            key.startsWith(KEY_BLOCKED_PREFIX) || key.startsWith(KEY_RULE_MODE_PREFIX) || key.startsWith(KEY_ALLOW_ESSENTIALS_PREFIX) -> {
                 dirty = true
             }
             key.startsWith(KEY_TEMP_ALLOW_PREFIX) -> {
@@ -98,20 +102,30 @@ class NotificationBlockerService : NotificationListenerService() {
     }
 
     private fun refreshPolicyIfNeeded() {
-        if (!dirty) return
+        if (!dirty) {
+            return
+        }
 
         val profile = ProfileStore.getCurrent(this)
-        val blocked = if (profile.isNullOrBlank()) {
+        val allowMode = profile?.let { ProfileRuleModeStore.isAllowMode(this, it) } == true
+        val selected = if (profile.isNullOrBlank()) {
             emptyList()
         } else {
-            ProfileStore.getBlockedForProfile(this, profile)
+            val packages = if (allowMode) {
+                ProfileStore.getAllowedForProfile(this, profile)
+            } else {
+                ProfileStore.getBlockedForProfile(this, profile)
+            }
+            packages
                 .asSequence()
                 .filter { it.isNotBlank() }
                 .toList()
         }
 
         cachedProfile = profile
-        cachedBlockedPrefixes = blocked
+        cachedBlockedPrefixes = selected
+        cachedAllowMode = allowMode
+        cachedAllowEssentials = profile?.let { ProfileRuleModeStore.shouldAllowEssentialSystemApps(this, it) } ?: true
         dirty = false
     }
 
@@ -121,7 +135,9 @@ class NotificationBlockerService : NotificationListenerService() {
         synchronized(tempAllowCache) {
             val cachedUntil = tempAllowCache.get(pkg)
             if (cachedUntil != null) {
-                if (cachedUntil > now) return true
+                if (cachedUntil > now) {
+                    return true
+                }
                 tempAllowCache.remove(pkg)
             }
         }
@@ -145,17 +161,37 @@ class NotificationBlockerService : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val pkg = sbn.packageName ?: return
 
+        // App-list hidden packages are intentionally outside Switchly protection.
+        if (IgnoredUsageAppsStore.isExcludedFromProtection(this, pkg)) {
+            return
+        }
+
         // Global toggle (cached + refreshed via prefs listener)
-        if (!cachedEnabled) return
+        if (!cachedEnabled) {
+            return
+        }
 
         // Dynamic policy checks (time-based): must be evaluated live.
-        if (EmergencyBypassStore.isActive(this)) return
-        if (!SwitchModeStore.isEnabled(this)) return
-        if (isTempAllowedCached(pkg)) return
+        if (EmergencyBypassStore.isActive(this)) {
+            return
+        }
+        if (!SwitchModeStore.isEnabled(this)) {
+            return
+        }
+        if (isTempAllowedCached(pkg)) {
+            return
+        }
 
         refreshPolicyIfNeeded()
-        val blocked = cachedBlockedPrefixes
-        if (blocked.any { pkg.startsWith(it) }) {
+        val selected = cachedBlockedPrefixes.any { pkg.startsWith(it) }
+        val essentialAllowed = cachedAllowMode && cachedAllowEssentials && AppBlockSafety.isProtected(this, pkg)
+        val shouldBlockNotification = if (cachedAllowMode) {
+            !selected && !essentialAllowed
+        } else {
+            selected
+        }
+
+        if (shouldBlockNotification) {
             // Remove the notification right away.
             // Note: some devices may still briefly show a heads-up before it disappears.
             safelyCancelNotification(sbn.key, pkg)
@@ -166,7 +202,7 @@ class NotificationBlockerService : NotificationListenerService() {
                 val last = inboxThrottle.get(pkg) ?: 0L
                 if (now - last > 15_000L) {
                     inboxThrottle.put(pkg, now)
-                    
+
                     val n = sbn.notification
                     val extras = n.extras
                     val t = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim()
@@ -180,8 +216,14 @@ class NotificationBlockerService : NotificationListenerService() {
 
                     fun clip(s: String?, max: Int): String? {
                         val v = s?.replace("\n", " ")?.trim().orEmpty()
-                        if (v.isBlank()) return null
-                        return if (v.length > max) v.take(max) + "…" else v
+                        if (v.isBlank()) {
+                            return null
+                        }
+                        return if (v.length > max) {
+                            v.take(max) + "…"
+                        } else {
+                            v
+                        }
                     }
 
                     BlockedInboxStore.add(
@@ -224,6 +266,8 @@ class NotificationBlockerService : NotificationListenerService() {
         private const val KEY_NOTIF_ENABLED = "block_notifications_enabled"
         private const val KEY_CURRENT_PROFILE = "current_profile"
         private const val KEY_BLOCKED_PREFIX = "blocked_apps_"
+        private const val KEY_RULE_MODE_PREFIX = "profile_rule_mode__"
+        private const val KEY_ALLOW_ESSENTIALS_PREFIX = "profile_rule_allow_essentials__"
         private const val KEY_TEMP_ALLOW_PREFIX = "temp_allow_"
     }
 }

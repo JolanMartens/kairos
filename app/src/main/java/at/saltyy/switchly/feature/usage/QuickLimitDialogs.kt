@@ -23,7 +23,8 @@ import android.content.res.ColorStateList
 import android.text.InputType
 import android.view.LayoutInflater
 import android.view.View
-import android.widget.ArrayAdapter
+import android.widget.FrameLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -34,23 +35,28 @@ import at.saltyy.switchly.data.prefs.DomainBlockStore
 import at.saltyy.switchly.data.prefs.DomainLimitStore
 import at.saltyy.switchly.data.prefs.LimitReachedStore
 import at.saltyy.switchly.data.prefs.OpenCountStore
+import at.saltyy.switchly.data.prefs.ProfileRuleModeStore
 import at.saltyy.switchly.data.prefs.ProfileStore
-import at.saltyy.switchly.data.prefs.SwitchModeStore
+import at.saltyy.switchly.data.prefs.SessionLimitStore
 import at.saltyy.switchly.data.prefs.UsageLimitStore
+import at.saltyy.switchly.data.prefs.UsageLimitResetStore
 import at.saltyy.switchly.data.prefs.UsageStore
 import at.saltyy.switchly.theme.AccentColor
 import at.saltyy.switchly.theme.CustomAccentApplier
 import at.saltyy.switchly.ui.dialog.Dialogs
+import at.saltyy.switchly.ui.SwitchlyDropdownAdapter
 import at.saltyy.switchly.ui.dialog.showAccented
+import at.saltyy.switchly.ui.dialog.applySwitchlyDialogWidth
 import at.saltyy.switchly.util.AppBlockSafety
+import at.saltyy.switchly.util.EditingLockGuard
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import java.util.Locale
 
 /**
  * Quick-edit dialogs for app/website limits.
- *
  * Goal: one consistent entry point (icon) to set either a time limit or an open-attempt limit.
  */
 object QuickLimitDialogs {
@@ -68,13 +74,15 @@ object QuickLimitDialogs {
     ) {
         val safety = AppBlockSafety.resolve(activity, pkg)
         when (safety.level) {
-            AppBlockSafety.Level.HARD_EXCLUDED -> {
-                Toast.makeText(
-                    activity,
-                    safety.hint ?: activity.getString(R.string.app_picker_protected_generic_hint),
-                    Toast.LENGTH_LONG
-                ).show()
-                return
+            AppBlockSafety.Level.PROTECTED -> {
+                AlertDialog.Builder(activity)
+                    .setTitle(safety.warningTitle ?: activity.getString(R.string.app_picker_protected_warning_title))
+                    .setMessage(safety.warningMessage ?: activity.getString(R.string.app_picker_protected_warning_message))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.app_picker_block_protected_confirm) { _, _ ->
+                        showForAppInternal(activity, pkg, label, startOnAttempts, onChanged)
+                    }
+                    .showAccented()
             }
             AppBlockSafety.Level.SOFT_WARNING -> {
                 AlertDialog.Builder(activity)
@@ -97,8 +105,8 @@ object QuickLimitDialogs {
         startOnAttempts: Boolean? = null,
         onChanged: (() -> Unit)? = null
     ) {
-        if (SwitchModeStore.isEnabled(activity)) {
-            Toast.makeText(activity, R.string.toast_disable_switchly_to_edit_app_limits, Toast.LENGTH_SHORT).show()
+        if (EditingLockGuard.isLocked(activity)) {
+            EditingLockGuard.showLockedDialog(activity, R.string.toast_disable_switchly_to_edit_app_limits)
             return
         }
 
@@ -108,67 +116,187 @@ object QuickLimitDialogs {
             return
         }
 
+        showAppLimitEditor(
+            activity = activity,
+            profile = profile,
+            pkg = pkg,
+            label = label,
+            focusAttempts = startOnAttempts == true,
+            onChanged = onChanged,
+        )
+    }
+
+    /**
+     * App limits intentionally use one editor instead of hopping through separate Time / Attempts /
+     * Session dialogs. This keeps combinations such as “4 opens/day + 8 min per visit” visible and editable as one atomic configuration.
+     */
+    private fun showAppLimitEditor(
+        activity: AppCompatActivity,
+        profile: String,
+        pkg: String,
+        label: String,
+        focusAttempts: Boolean,
+        onChanged: (() -> Unit)?,
+    ) {
+        val v = LayoutInflater.from(activity).inflate(R.layout.dialog_app_limits, FrameLayout(activity), false)
+        val tvSubtitle = v.findViewById<TextView>(R.id.tvAppLimitSubtitle)
+        val tilResetMode = v.findViewById<TextInputLayout>(R.id.tilAppLimitResetMode)
+        val etResetMode = v.findViewById<MaterialAutoCompleteTextView>(R.id.etAppLimitResetMode)
+        val tilTime = v.findViewById<TextInputLayout>(R.id.tilAppLimitTime)
+        val etTime = v.findViewById<TextInputEditText>(R.id.etAppLimitTime)
+        val tilAttempts = v.findViewById<TextInputLayout>(R.id.tilAppLimitAttempts)
+        val etAttempts = v.findViewById<TextInputEditText>(R.id.etAppLimitAttempts)
+        val tilPerVisit = v.findViewById<TextInputLayout>(R.id.tilAppLimitPerVisit)
+        val etPerVisit = v.findViewById<TextInputEditText>(R.id.etAppLimitPerVisit)
+        val btnClear = v.findViewById<MaterialButton>(R.id.btnAppLimitClear)
+        val btnCancel = v.findViewById<MaterialButton>(R.id.btnAppLimitCancel)
+        val btnSave = v.findViewById<MaterialButton>(R.id.btnAppLimitSave)
+
         val currentTime = UsageLimitStore.getLimitMinutes(activity, profile, pkg)
         val currentAttempts = AttemptLimitStore.getLimitAttempts(activity, profile, pkg)
+        val currentPerVisit = SessionLimitStore.getLimitMinutes(activity, profile, pkg)
+        val currentResetMode = UsageLimitResetStore.getMode(activity, profile, pkg)
 
-        val initialMode = when (startOnAttempts) {
-            true -> MODE_ATTEMPTS
-            false -> MODE_TIME
-            else -> if (currentAttempts > 0 && currentTime == 0) MODE_ATTEMPTS else MODE_TIME
+        tvSubtitle.text = activity.getString(
+            R.string.app_limit_editor_subtitle_fmt,
+            label,
+            activity.getString(R.string.profile_active_fmt, profile),
+        )
+        etTime.setText(currentTime.takeIf { it > 0 }?.let { String.format(Locale.getDefault(), "%d", it) }.orEmpty())
+        etAttempts.setText(currentAttempts.takeIf { it > 0 }?.let { String.format(Locale.getDefault(), "%d", it) }.orEmpty())
+        etPerVisit.setText(currentPerVisit.takeIf { it > 0 }?.let { String.format(Locale.getDefault(), "%d", it) }.orEmpty())
+
+        val resetModes = listOf(UsageLimitResetStore.MODE_DAY, UsageLimitResetStore.MODE_SESSION)
+        val resetLabels = listOf(
+            activity.getString(R.string.limit_reset_per_day),
+            activity.getString(R.string.limit_reset_per_session),
+        )
+        val activeResetMode = arrayOf(
+            if (currentResetMode == UsageLimitResetStore.MODE_SESSION) {
+                UsageLimitResetStore.MODE_SESSION
+            } else {
+                UsageLimitResetStore.MODE_DAY
+            }
+        )
+        etResetMode.setAdapter(SwitchlyDropdownAdapter(activity, resetLabels))
+        etResetMode.setText(resetLabels[resetModes.indexOf(activeResetMode[0]).coerceAtLeast(0)], false)
+        etResetMode.setOnItemClickListener { _, _, position, _ ->
+            activeResetMode[0] = resetModes.getOrNull(position) ?: UsageLimitResetStore.MODE_DAY
         }
 
-        val titled = "$label · ${activity.getString(R.string.profile_active_fmt, profile)}"
+        val accent = AccentColor.getAccentColorInt(activity)
+        val accentList = ColorStateList.valueOf(accent)
+        listOf(tilResetMode, tilTime, tilAttempts, tilPerVisit).forEach { til ->
+            til.boxStrokeColor = accent
+            til.hintTextColor = accentList
+            til.defaultHintTextColor = accentList
+        }
+        tilResetMode.setEndIconTintList(accentList)
 
-        showCompactLimitDialog(
-            activity = activity,
-            title = titled,
-            supportedModes = intArrayOf(MODE_TIME, MODE_ATTEMPTS),
-            initialMode = initialMode,
-            initialValueProvider = { mode ->
-                when (mode) {
-                    MODE_ATTEMPTS -> currentAttempts
-                    else -> currentTime
-                }
+        btnCancel.setTextColor(accent)
+        btnCancel.isAllCaps = false
+        btnCancel.backgroundTintList = null
+        runCatching { btnCancel.setBackgroundColor(android.graphics.Color.TRANSPARENT) }
+
+        val error = android.graphics.Color.rgb(186, 26, 26)
+        btnClear.setTextColor(error)
+        btnClear.isAllCaps = false
+        btnClear.backgroundTintList = null
+        runCatching { btnClear.setBackgroundColor(android.graphics.Color.TRANSPARENT) }
+
+        val onAccent = if (androidx.core.graphics.ColorUtils.calculateLuminance(accent) > 0.5) {
+            android.graphics.Color.BLACK
+        } else {
+            android.graphics.Color.WHITE
+        }
+        btnSave.setTextColor(onAccent)
+        btnSave.isAllCaps = false
+        btnSave.backgroundTintList = AccentColor.getActiveColor(activity)
+
+        fun parseNumber(field: TextInputEditText, max: Int): Int? {
+            val raw = field.text?.toString()?.trim().orEmpty()
+            if (raw.isBlank()) return 0
+            val value = raw.toIntOrNull() ?: return null
+            return value.takeIf { it in 0..max }
+        }
+
+        fun applyValues(timeMinutes: Int, attempts: Int, perVisitMinutes: Int) {
+            UsageLimitStore.setLimitMinutes(activity, profile, pkg, timeMinutes)
+            SessionLimitStore.setLimitMinutes(activity, profile, pkg, perVisitMinutes)
+            AttemptLimitStore.setLimitAttempts(activity, profile, pkg, attempts)
+
+            LimitReachedStore.clearToday(activity, pkg)
+            if (timeMinutes > 0) {
+                UsageLimitResetStore.setMode(activity, profile, pkg, activeResetMode[0])
+            } else {
+                UsageLimitResetStore.clearMode(activity, profile, pkg)
+                UsageStore.setUsageMsToday(activity, pkg, 0L)
             }
-        ) { mode, value ->
-            when (mode) {
-                MODE_TIME -> {
-                    val m = value.coerceAtLeast(0)
-                    UsageLimitStore.setLimitMinutes(activity, profile, pkg, m)
-                    LimitReachedStore.clearToday(activity, pkg)
-                    if (m > 0) ensureManaged(activity, profile, pkg)
-                    if (m == 0) UsageStore.setUsageMsToday(activity, pkg, 0L)
-                }
-                MODE_ATTEMPTS -> {
-                    val n = value.coerceAtLeast(0)
-                    AttemptLimitStore.setLimitAttempts(activity, profile, pkg, n)
-                    if (n > 0) ensureManaged(activity, profile, pkg)
-                    if (n == 0) OpenCountStore.setToday(activity, profile, pkg, 0)
-                }
+            if (attempts == 0) {
+                OpenCountStore.setToday(activity, profile, pkg, 0)
             }
+            if (timeMinutes > 0 || attempts > 0 || perVisitMinutes > 0) {
+                ensureManaged(activity, profile, pkg)
+            }
+
             BlockingRuntime.ensureRunning(activity)
             onChanged?.invoke()
         }
+
+        val dlg = Dialogs.builder(activity)
+            .setTitle(activity.getString(R.string.edit_limits))
+            .setView(v)
+            .create()
+
+        btnClear.setOnClickListener {
+            applyValues(0, 0, 0)
+            dlg.dismiss()
+        }
+        btnCancel.setOnClickListener { dlg.dismiss() }
+        btnSave.setOnClickListener {
+            val time = parseNumber(etTime, 24 * 60)
+            val attempts = parseNumber(etAttempts, 200)
+            val perVisit = parseNumber(etPerVisit, 24 * 60)
+            if (time == null || attempts == null || perVisit == null) {
+                Toast.makeText(activity, R.string.invalid_value, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            applyValues(time, attempts, perVisit)
+            dlg.dismiss()
+        }
+
+        dlg.setOnShowListener {
+            dlg.applySwitchlyDialogWidth(0.94f)
+            runCatching { CustomAccentApplier.applyToDialog(dlg) }
+            val focus = if (focusAttempts) etAttempts else etTime
+            focus.post {
+                focus.requestFocus()
+                focus.setSelection(focus.text?.length ?: 0)
+            }
+        }
+        dlg.show()
     }
 
     fun showForWebsite(activity: AppCompatActivity, domain: String, label: String, onChanged: (() -> Unit)? = null) {
-        if (SwitchModeStore.isEnabled(activity)) {
-            Toast.makeText(activity, R.string.toast_disable_switchly_to_edit_websites, Toast.LENGTH_SHORT).show()
+        if (EditingLockGuard.isLocked(activity)) {
+            EditingLockGuard.showLockedDialog(activity, R.string.toast_disable_switchly_to_edit_websites)
             return
         }
 
         // Websites support: time limit OR always-block rule.
         val normalized = DomainBlockStore.normalize(domain) ?: domain
+        val isAllowMode = ProfileStore.getCurrent(activity)?.let { ProfileRuleModeStore.isAllowMode(activity, it) } == true
         val isAlways = DomainBlockStore.getDomains(activity).contains(normalized)
         val current = DomainLimitStore.getLimitMinutes(activity, normalized)
 
         showCompactLimitDialog(
             activity = activity,
-            title = label,
+            title = activity.getString(R.string.edit_limits),
+            subtitle = label,
             supportedModes = intArrayOf(MODE_TIME, MODE_ALWAYS_BLOCK),
             initialMode = if (isAlways) MODE_ALWAYS_BLOCK else MODE_TIME,
             initialValueProvider = { current }
-        ) { mode, value ->
+        ) { mode, value, _ ->
             when (mode) {
                 MODE_ALWAYS_BLOCK -> {
                     if (value > 0) {
@@ -186,7 +314,11 @@ object QuickLimitDialogs {
                         DomainLimitStore.clear(activity, normalized)
                         DomainBlockStore.removeDomain(activity, normalized)
                     } else {
-                        DomainBlockStore.removeDomain(activity, normalized)
+                        if (isAllowMode) {
+                            DomainBlockStore.addDomain(activity, normalized)
+                        } else {
+                            DomainBlockStore.removeDomain(activity, normalized)
+                        }
                         DomainLimitStore.setLimitMinutes(activity, normalized, m)
                     }
                 }
@@ -198,27 +330,36 @@ object QuickLimitDialogs {
     }
 
     private fun ensureManaged(activity: AppCompatActivity, profile: String, pkg: String) {
-        if (AppBlockSafety.isHardExcluded(activity, pkg)) return
-        val blocked = ProfileStore.getBlockedForProfile(activity, profile).toMutableSet()
-        if (!blocked.contains(pkg)) {
-            blocked.add(pkg)
-            ProfileStore.setBlockedForProfile(activity, profile, blocked)
+        if (AppBlockSafety.isAlwaysExcluded(activity, pkg)) {
+            return
+        }
+        val selected = ProfileStore.getSelectedForProfileMode(activity, profile).toMutableSet()
+        if (!selected.contains(pkg)) {
+            selected.add(pkg)
+            ProfileStore.setSelectedForProfileMode(activity, profile, selected)
         }
     }
 
     private fun showCompactLimitDialog(
         activity: AppCompatActivity,
         title: String,
+        subtitle: CharSequence? = null,
         supportedModes: IntArray,
         initialMode: Int,
         initialValueProvider: (mode: Int) -> Int,
-        onApply: (mode: Int, value: Int) -> Unit
+        showTimeResetMode: Boolean = false,
+        initialResetMode: String = UsageLimitResetStore.MODE_DAY,
+        onApply: (mode: Int, value: Int, resetMode: String?) -> Unit
     ) {
-        val v = LayoutInflater.from(activity).inflate(R.layout.dialog_quick_limit_compact, null)
+        val v = LayoutInflater.from(activity).inflate(R.layout.dialog_quick_limit_compact, FrameLayout(activity), false)
         val tilType = v.findViewById<TextInputLayout>(R.id.tilType)
+        val tvSubtitle = v.findViewById<TextView>(R.id.tvLimitSubtitle)
+        val tvModeSummary = v.findViewById<TextView>(R.id.tvLimitModeSummary)
         val etType = v.findViewById<MaterialAutoCompleteTextView>(R.id.etType)
         val tilValue = v.findViewById<TextInputLayout>(R.id.tilValue)
         val etValue = v.findViewById<TextInputEditText>(R.id.etValue)
+        val tilResetMode = v.findViewById<TextInputLayout>(R.id.tilResetMode)
+        val etResetMode = v.findViewById<MaterialAutoCompleteTextView>(R.id.etResetMode)
 
         // Ensure the dialog matches the currently selected accent (including custom colors).
         val accent = AccentColor.getAccentColorInt(activity)
@@ -233,8 +374,15 @@ object QuickLimitDialogs {
             tilType.hintTextColor = accentList
             tilType.defaultHintTextColor = accentList
             tilType.setEndIconTintList(accentList)
+
+            tilResetMode.boxStrokeColor = accent
+            tilResetMode.hintTextColor = accentList
+            tilResetMode.defaultHintTextColor = accentList
+            tilResetMode.setEndIconTintList(accentList)
         }
         accentInputs()
+        tvSubtitle.text = subtitle?.toString() ?: ""
+        tvSubtitle.visibility = if (subtitle.isNullOrBlank()) View.GONE else View.VISIBLE
 
         val modeLabels = supportedModes.map { mode ->
             when (mode) {
@@ -244,7 +392,24 @@ object QuickLimitDialogs {
             }
         }
 
-        etType.setAdapter(ArrayAdapter(activity, android.R.layout.simple_list_item_1, modeLabels))
+        val resetModes = listOf(UsageLimitResetStore.MODE_DAY, UsageLimitResetStore.MODE_SESSION)
+        val resetLabels = listOf(
+            activity.getString(R.string.limit_reset_per_day),
+            activity.getString(R.string.limit_reset_per_session)
+        )
+        val activeResetMode = arrayOf(
+            when (initialResetMode) {
+                UsageLimitResetStore.MODE_SESSION -> UsageLimitResetStore.MODE_SESSION
+                else -> UsageLimitResetStore.MODE_DAY
+            }
+        )
+        etResetMode.setAdapter(SwitchlyDropdownAdapter(activity, resetLabels))
+        etResetMode.setText(resetLabels[resetModes.indexOf(activeResetMode[0]).coerceAtLeast(0)], false)
+        etResetMode.setOnItemClickListener { _, _, position, _ ->
+            activeResetMode[0] = resetModes.getOrNull(position) ?: UsageLimitResetStore.MODE_DAY
+        }
+
+        etType.setAdapter(SwitchlyDropdownAdapter(activity, modeLabels))
         if (supportedModes.size <= 1) tilType.visibility = View.GONE
 
         fun applyMode(mode: Int, keepTypedValue: Boolean) {
@@ -254,11 +419,20 @@ object QuickLimitDialogs {
 
             if (mode == MODE_ALWAYS_BLOCK) {
                 tilValue.visibility = View.GONE
+                tilResetMode.visibility = View.GONE
                 etValue.setText("")
+                tvModeSummary.setText(R.string.limit_always_block_action_summary)
                 return
             }
 
             tilValue.visibility = View.VISIBLE
+            tilResetMode.visibility = if (showTimeResetMode && mode == MODE_TIME) View.VISIBLE else View.GONE
+            tvModeSummary.setText(
+                when (mode) {
+                    MODE_ATTEMPTS -> R.string.limit_attempts_action_summary
+                    else -> R.string.limit_time_action_summary
+                }
+            )
             tilValue.hint = when (mode) {
                 MODE_ATTEMPTS -> activity.getString(R.string.opens_hint)
                 else -> activity.getString(R.string.minutes_hint_day)
@@ -293,12 +467,16 @@ object QuickLimitDialogs {
         // - Cancel/Clear = text-only accent
         val onAccent = if (androidx.core.graphics.ColorUtils.calculateLuminance(accent) > 0.5) android.graphics.Color.BLACK else android.graphics.Color.WHITE
 
-        listOf(btnClear, btnCancel).forEach {
-            it.setTextColor(accent)
-            it.isAllCaps = false
-            it.backgroundTintList = null
-            runCatching { it.setBackgroundColor(android.graphics.Color.TRANSPARENT) }
-        }
+        btnCancel.setTextColor(accent)
+        btnCancel.isAllCaps = false
+        btnCancel.backgroundTintList = null
+        runCatching { btnCancel.setBackgroundColor(android.graphics.Color.TRANSPARENT) }
+
+        val error = android.graphics.Color.rgb(186, 26, 26)
+        btnClear.setTextColor(error)
+        btnClear.isAllCaps = false
+        btnClear.backgroundTintList = null
+        runCatching { btnClear.setBackgroundColor(android.graphics.Color.TRANSPARENT) }
 
         btnOk.setTextColor(onAccent)
         btnOk.isAllCaps = false
@@ -306,14 +484,14 @@ object QuickLimitDialogs {
         btnOk.backgroundTintList = AccentColor.getActiveColor(activity)
 
         btnClear.setOnClickListener {
-            onApply(activeMode[0], 0)
+            onApply(activeMode[0], 0, activeResetMode[0])
             dlg.dismiss()
         }
         btnCancel.setOnClickListener { dlg.dismiss() }
         btnOk.setOnClickListener {
             if (activeMode[0] == MODE_ALWAYS_BLOCK) {
                 // Pass a non-zero sentinel to mean "enable always block".
-                onApply(activeMode[0], 1)
+                onApply(activeMode[0], 1, activeResetMode[0])
                 dlg.dismiss()
                 return@setOnClickListener
             }
@@ -328,11 +506,12 @@ object QuickLimitDialogs {
                 Toast.makeText(activity, R.string.invalid_value, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            onApply(activeMode[0], n)
+            onApply(activeMode[0], n, activeResetMode[0])
             dlg.dismiss()
         }
 
         dlg.setOnShowListener {
+            dlg.applySwitchlyDialogWidth(0.94f)
             // Retint in CUSTOM accent mode so the dialog matches the rest of the app.
             runCatching { CustomAccentApplier.applyToDialog(dlg) }
         }

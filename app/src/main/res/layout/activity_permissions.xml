@@ -19,16 +19,18 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:minHeight="?attr/actionBarSize"
-            app:title="@string/pref_permissions_title"
-            app:navigationIcon="@drawable/arrow_back_ios_24" />
+            app:navigationIcon="@drawable/keyboard_arrow_left_24"
+            app:title="@string/pref_permissions_title" />
     </com.google.android.material.appbar.AppBarLayout>
 
+    <!-- Content -->
     <ScrollView
+        android:id="@+id/permissionsScroll"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:paddingStart="16dp"
-        android:paddingEnd="16dp"
         android:paddingTop="16dp"
+        android:paddingEnd="16dp"
         android:paddingBottom="24dp"
         app:layout_behavior="@string/appbar_scrolling_view_behavior">
 
@@ -38,28 +40,21 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <!-- Permissions: Action needed + Health check -->
-            <include
-                android:id="@+id/cardPermissionHeartbeat"
-                layout="@layout/view_status_card"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="18dp" />
-
             <!-- SECTION: Core -->
             <TextView
-                style="@style/TextAppearance.Material3.TitleMedium"
+                android:id="@+id/sectionCore"
+                android:textAppearance="?attr/textAppearanceTitleMedium"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="10dp"
+                android:layout_marginBottom="8dp"
                 android:text="@string/permissions_section_core" />
 
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:cardUseCompatPadding="true"
-                app:cardCornerRadius="20dp"
-                app:cardElevation="2dp">
+                app:cardCornerRadius="16dp"
+                app:cardElevation="1dp"
+                app:cardUseCompatPadding="true">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -72,7 +67,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:padding="14dp">
+                        android:padding="12dp">
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -83,9 +78,9 @@
                             <ImageView
                                 android:layout_width="22dp"
                                 android:layout_height="22dp"
-                                android:src="@drawable/security_24"
                                 android:contentDescription="@null"
-                                app:tint="?attr/colorOnSurface" />
+                                android:src="@drawable/security_24"
+                                app:tint="?attr/colorPrimary" />
 
                             <Space
                                 android:layout_width="12dp"
@@ -98,14 +93,14 @@
                                 android:orientation="vertical">
 
                                 <TextView
-                                    style="@style/TextAppearance.Material3.BodyLarge"
+                                    android:textAppearance="?attr/textAppearanceBodyLarge"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="@string/permissions_accessibility_title" />
 
                                 <TextView
                                     android:id="@+id/tvAccessibilityStatus"
-                                    style="@style/TextAppearance.Material3.BodyMedium"
+                                    android:textAppearance="?attr/textAppearanceBodyMedium"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
@@ -116,16 +111,16 @@
                                 android:id="@+id/btnWhyAccessibility"
                                 android:layout_width="44dp"
                                 android:layout_height="44dp"
+                                android:padding="10dp"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:contentDescription="@string/info"
-                                android:padding="10dp"
                                 android:src="@drawable/info_24"
-                                app:tint="?attr/colorOnSurface" />
+                                app:tint="?attr/colorPrimary" />
                         </LinearLayout>
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnOpenAccessibility"
-                            style="?attr/materialButtonOutlinedStyle"
+                            style="@style/Switchly.OutlinedButton"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
@@ -135,15 +130,15 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
 
                     <!-- Usage access -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:padding="14dp">
+                        android:padding="12dp">
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -154,9 +149,9 @@
                             <ImageView
                                 android:layout_width="22dp"
                                 android:layout_height="22dp"
-                                android:src="@drawable/bar_chart_24"
                                 android:contentDescription="@null"
-                                app:tint="?attr/colorOnSurface" />
+                                android:src="@drawable/bar_chart_24"
+                                app:tint="?attr/colorPrimary" />
 
                             <Space
                                 android:layout_width="12dp"
@@ -169,14 +164,14 @@
                                 android:orientation="vertical">
 
                                 <TextView
-                                    style="@style/TextAppearance.Material3.BodyLarge"
+                                    android:textAppearance="?attr/textAppearanceBodyLarge"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="@string/permissions_usage_access_title" />
 
                                 <TextView
                                     android:id="@+id/tvUsageAccessStatus"
-                                    style="@style/TextAppearance.Material3.BodyMedium"
+                                    android:textAppearance="?attr/textAppearanceBodyMedium"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
@@ -187,40 +182,40 @@
                                 android:id="@+id/btnWhyUsageAccess"
                                 android:layout_width="44dp"
                                 android:layout_height="44dp"
+                                android:padding="10dp"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:contentDescription="@string/info"
-                                android:padding="10dp"
                                 android:src="@drawable/info_24"
-                                app:tint="?attr/colorOnSurface" />
+                                app:tint="?attr/colorPrimary" />
                         </LinearLayout>
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnOpenUsageAccess"
-                            style="?attr/materialButtonOutlinedStyle"
+                            style="@style/Switchly.OutlinedButton"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
                             android:text="@string/permissions_btn_open" />
                     </LinearLayout>
-
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
             <!-- SECTION: Notifications -->
             <TextView
-                style="@style/TextAppearance.Material3.TitleMedium"
+                android:id="@+id/sectionNotifications"
+                android:textAppearance="?attr/textAppearanceTitleMedium"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="22dp"
-                android:layout_marginBottom="10dp"
+                android:layout_marginTop="18dp"
+                android:layout_marginBottom="8dp"
                 android:text="@string/permissions_section_notifications" />
 
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:cardUseCompatPadding="true"
-                app:cardCornerRadius="20dp"
-                app:cardElevation="2dp">
+                app:cardCornerRadius="16dp"
+                app:cardElevation="1dp"
+                app:cardUseCompatPadding="true">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -233,7 +228,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:padding="14dp">
+                        android:padding="12dp">
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -244,9 +239,9 @@
                             <ImageView
                                 android:layout_width="22dp"
                                 android:layout_height="22dp"
-                                android:src="@drawable/notifications_24"
                                 android:contentDescription="@null"
-                                app:tint="?attr/colorOnSurface" />
+                                android:src="@drawable/notifications_24"
+                                app:tint="?attr/colorPrimary" />
 
                             <Space
                                 android:layout_width="12dp"
@@ -259,14 +254,14 @@
                                 android:orientation="vertical">
 
                                 <TextView
-                                    style="@style/TextAppearance.Material3.BodyLarge"
+                                    android:textAppearance="?attr/textAppearanceBodyLarge"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="@string/permissions_notifications_title" />
 
                                 <TextView
                                     android:id="@+id/tvNotificationsStatus"
-                                    style="@style/TextAppearance.Material3.BodyMedium"
+                                    android:textAppearance="?attr/textAppearanceBodyMedium"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
@@ -277,16 +272,16 @@
                                 android:id="@+id/btnWhyNotifications"
                                 android:layout_width="44dp"
                                 android:layout_height="44dp"
+                                android:padding="10dp"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:contentDescription="@string/info"
-                                android:padding="10dp"
                                 android:src="@drawable/info_24"
-                                app:tint="?attr/colorOnSurface" />
+                                app:tint="?attr/colorPrimary" />
                         </LinearLayout>
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnOpenNotifications"
-                            style="?attr/materialButtonOutlinedStyle"
+                            style="@style/Switchly.OutlinedButton"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
@@ -296,15 +291,15 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
 
                     <!-- Notification access -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:padding="14dp">
+                        android:padding="12dp">
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -315,9 +310,9 @@
                             <ImageView
                                 android:layout_width="22dp"
                                 android:layout_height="22dp"
-                                android:src="@drawable/security_24"
                                 android:contentDescription="@null"
-                                app:tint="?attr/colorOnSurface" />
+                                android:src="@drawable/security_24"
+                                app:tint="?attr/colorPrimary" />
 
                             <Space
                                 android:layout_width="12dp"
@@ -330,14 +325,14 @@
                                 android:orientation="vertical">
 
                                 <TextView
-                                    style="@style/TextAppearance.Material3.BodyLarge"
+                                    android:textAppearance="?attr/textAppearanceBodyLarge"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="@string/permissions_notification_access_title" />
 
                                 <TextView
                                     android:id="@+id/tvNotificationAccessStatus"
-                                    style="@style/TextAppearance.Material3.BodyMedium"
+                                    android:textAppearance="?attr/textAppearanceBodyMedium"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
@@ -348,40 +343,40 @@
                                 android:id="@+id/btnWhyNotificationAccess"
                                 android:layout_width="44dp"
                                 android:layout_height="44dp"
+                                android:padding="10dp"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:contentDescription="@string/info"
-                                android:padding="10dp"
                                 android:src="@drawable/info_24"
-                                app:tint="?attr/colorOnSurface" />
+                                app:tint="?attr/colorPrimary" />
                         </LinearLayout>
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnOpenNotificationAccess"
-                            style="?attr/materialButtonOutlinedStyle"
+                            style="@style/Switchly.OutlinedButton"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
                             android:text="@string/permissions_btn_open" />
                     </LinearLayout>
-
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
             <!-- SECTION: Extra triggers -->
             <TextView
-                style="@style/TextAppearance.Material3.TitleMedium"
+                android:id="@+id/sectionTriggers"
+                android:textAppearance="?attr/textAppearanceTitleMedium"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="22dp"
-                android:layout_marginBottom="10dp"
+                android:layout_marginTop="18dp"
+                android:layout_marginBottom="8dp"
                 android:text="@string/permissions_section_triggers" />
 
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:cardUseCompatPadding="true"
-                app:cardCornerRadius="20dp"
-                app:cardElevation="2dp">
+                app:cardCornerRadius="16dp"
+                app:cardElevation="1dp"
+                app:cardUseCompatPadding="true">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -394,7 +389,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:padding="14dp">
+                        android:padding="12dp">
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -405,9 +400,9 @@
                             <ImageView
                                 android:layout_width="22dp"
                                 android:layout_height="22dp"
-                                android:src="@drawable/alarm_24"
                                 android:contentDescription="@null"
-                                app:tint="?attr/colorOnSurface" />
+                                android:src="@drawable/alarm_24"
+                                app:tint="?attr/colorPrimary" />
 
                             <Space
                                 android:layout_width="12dp"
@@ -420,14 +415,14 @@
                                 android:orientation="vertical">
 
                                 <TextView
-                                    style="@style/TextAppearance.Material3.BodyLarge"
+                                    android:textAppearance="?attr/textAppearanceBodyLarge"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="@string/permissions_exact_alarms_title" />
 
                                 <TextView
                                     android:id="@+id/tvExactAlarmsStatus"
-                                    style="@style/TextAppearance.Material3.BodyMedium"
+                                    android:textAppearance="?attr/textAppearanceBodyMedium"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
@@ -438,16 +433,16 @@
                                 android:id="@+id/btnWhyExactAlarms"
                                 android:layout_width="44dp"
                                 android:layout_height="44dp"
+                                android:padding="10dp"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:contentDescription="@string/info"
-                                android:padding="10dp"
                                 android:src="@drawable/info_24"
-                                app:tint="?attr/colorOnSurface" />
+                                app:tint="?attr/colorPrimary" />
                         </LinearLayout>
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnOpenExactAlarms"
-                            style="?attr/materialButtonOutlinedStyle"
+                            style="@style/Switchly.OutlinedButton"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
@@ -457,15 +452,15 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
 
-                    <!-- Location -->
+                    <!-- NFC launch access -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:padding="14dp">
+                        android:padding="12dp">
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -476,9 +471,9 @@
                             <ImageView
                                 android:layout_width="22dp"
                                 android:layout_height="22dp"
-                                android:src="@drawable/location_on_24"
                                 android:contentDescription="@null"
-                                app:tint="?attr/colorOnSurface" />
+                                android:src="@drawable/nfc_24"
+                                app:tint="?attr/colorPrimary" />
 
                             <Space
                                 android:layout_width="12dp"
@@ -491,14 +486,85 @@
                                 android:orientation="vertical">
 
                                 <TextView
-                                    style="@style/TextAppearance.Material3.BodyLarge"
+                                    android:textAppearance="?attr/textAppearanceBodyLarge"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/permissions_nfc_title" />
+
+                                <TextView
+                                    android:id="@+id/tvNfcStatus"
+                                    android:textAppearance="?attr/textAppearanceBodyMedium"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/permissions_nfc_status_manual" />
+                            </LinearLayout>
+
+                            <androidx.appcompat.widget.AppCompatImageButton
+                                android:id="@+id/btnWhyNfc"
+                                android:layout_width="44dp"
+                                android:layout_height="44dp"
+                                android:padding="10dp"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:contentDescription="@string/info"
+                                android:src="@drawable/info_24"
+                                app:tint="?attr/colorPrimary" />
+                        </LinearLayout>
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnOpenNfc"
+                            style="@style/Switchly.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="@string/permissions_btn_open" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
+
+                    <!-- Location -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="12dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical">
+
+                            <ImageView
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/location_on_24"
+                                app:tint="?attr/colorPrimary" />
+
+                            <Space
+                                android:layout_width="12dp"
+                                android:layout_height="1dp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:textAppearance="?attr/textAppearanceBodyLarge"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="@string/permissions_location_title" />
 
                                 <TextView
                                     android:id="@+id/tvLocationStatus"
-                                    style="@style/TextAppearance.Material3.BodyMedium"
+                                    android:textAppearance="?attr/textAppearanceBodyMedium"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
@@ -509,16 +575,16 @@
                                 android:id="@+id/btnWhyLocation"
                                 android:layout_width="44dp"
                                 android:layout_height="44dp"
+                                android:padding="10dp"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:contentDescription="@string/info"
-                                android:padding="10dp"
                                 android:src="@drawable/info_24"
-                                app:tint="?attr/colorOnSurface" />
+                                app:tint="?attr/colorPrimary" />
                         </LinearLayout>
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnReqLocation"
-                            style="?attr/materialButtonOutlinedStyle"
+                            style="@style/Switchly.OutlinedButton"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
@@ -526,7 +592,7 @@
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnOpenLocation"
-                            style="?attr/materialButtonOutlinedStyle"
+                            style="@style/Switchly.OutlinedButton"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
@@ -536,15 +602,15 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
 
                     <!-- Bluetooth -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:padding="14dp">
+                        android:padding="12dp">
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -555,9 +621,9 @@
                             <ImageView
                                 android:layout_width="22dp"
                                 android:layout_height="22dp"
-                                android:src="@drawable/bluetooth_24"
                                 android:contentDescription="@null"
-                                app:tint="?attr/colorOnSurface" />
+                                android:src="@drawable/bluetooth_24"
+                                app:tint="?attr/colorPrimary" />
 
                             <Space
                                 android:layout_width="12dp"
@@ -570,14 +636,14 @@
                                 android:orientation="vertical">
 
                                 <TextView
-                                    style="@style/TextAppearance.Material3.BodyLarge"
+                                    android:textAppearance="?attr/textAppearanceBodyLarge"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="@string/permissions_bluetooth_title" />
 
                                 <TextView
                                     android:id="@+id/tvBluetoothStatus"
-                                    style="@style/TextAppearance.Material3.BodyMedium"
+                                    android:textAppearance="?attr/textAppearanceBodyMedium"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
@@ -588,16 +654,16 @@
                                 android:id="@+id/btnWhyBluetooth"
                                 android:layout_width="44dp"
                                 android:layout_height="44dp"
+                                android:padding="10dp"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:contentDescription="@string/info"
-                                android:padding="10dp"
                                 android:src="@drawable/info_24"
-                                app:tint="?attr/colorOnSurface" />
+                                app:tint="?attr/colorPrimary" />
                         </LinearLayout>
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnReqBluetooth"
-                            style="?attr/materialButtonOutlinedStyle"
+                            style="@style/Switchly.OutlinedButton"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
@@ -605,92 +671,102 @@
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnOpenBluetooth"
-                            style="?attr/materialButtonOutlinedStyle"
+                            style="@style/Switchly.OutlinedButton"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:text="@string/permissions_btn_open" />
                     </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
 
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
+            <!-- SECTION: Battery and background -->
+            <TextView
+                android:id="@+id/sectionBattery"
+                android:textAppearance="?attr/textAppearanceTitleMedium"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:layout_marginBottom="8dp"
+                android:text="@string/permissions_section_battery" />
 
-                    <!-- Battery -->
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="1dp"
+                app:cardUseCompatPadding="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="14dp">
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/battery_24"
+                            app:tint="?attr/colorPrimary" />
+
+                        <Space
+                            android:layout_width="12dp"
+                            android:layout_height="1dp" />
 
                         <LinearLayout
-                            android:layout_width="match_parent"
+                            android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:orientation="horizontal"
-                            android:gravity="center_vertical">
+                            android:layout_weight="1"
+                            android:orientation="vertical">
 
-                            <ImageView
-                                android:layout_width="22dp"
-                                android:layout_height="22dp"
-                                android:src="@drawable/battery_24"
-                                android:contentDescription="@null"
-                                app:tint="?attr/colorOnSurface" />
-
-                            <Space
-                                android:layout_width="12dp"
-                                android:layout_height="1dp" />
-
-                            <LinearLayout
-                                android:layout_width="0dp"
+                            <TextView
+                                android:textAppearance="?attr/textAppearanceBodyLarge"
+                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:orientation="vertical">
+                                android:text="@string/permissions_battery_title" />
 
-                                <TextView
-                                    style="@style/TextAppearance.Material3.BodyLarge"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="@string/permissions_battery_title" />
-
-                                <TextView
-                                    android:id="@+id/tvBatteryStatus"
-                                    style="@style/TextAppearance.Material3.BodyMedium"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
-                                    android:text="@string/permissions_status_disabled" />
-                            </LinearLayout>
-
-                            <androidx.appcompat.widget.AppCompatImageButton
-                                android:id="@+id/btnWhyBattery"
-                                android:layout_width="44dp"
-                                android:layout_height="44dp"
-                                android:background="?attr/selectableItemBackgroundBorderless"
-                                android:contentDescription="@string/info"
-                                android:padding="10dp"
-                                android:src="@drawable/info_24"
-                                app:tint="?attr/colorOnSurface" />
+                            <TextView
+                                android:id="@+id/tvBatteryStatus"
+                                android:textAppearance="?attr/textAppearanceBodyMedium"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/permissions_status_disabled" />
                         </LinearLayout>
 
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnReqBattery"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:text="@string/permissions_btn_allow" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnOpenBattery"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:text="@string/permissions_btn_open" />
+                        <androidx.appcompat.widget.AppCompatImageButton
+                            android:id="@+id/btnWhyBattery"
+                            android:layout_width="44dp"
+                            android:layout_height="44dp"
+                            android:padding="10dp"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:contentDescription="@string/info"
+                            android:src="@drawable/info_24"
+                            app:tint="?attr/colorPrimary" />
                     </LinearLayout>
 
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnReqBattery"
+                        style="@style/Switchly.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="@string/permissions_btn_allow" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnOpenBattery"
+                        style="@style/Switchly.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/permissions_btn_open" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
@@ -699,29 +775,29 @@
                 android:id="@+id/groupAutostart"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="22dp"
+                android:layout_marginTop="18dp"
                 android:orientation="vertical"
                 android:visibility="gone">
 
                 <TextView
-                    style="@style/TextAppearance.Material3.TitleMedium"
+                    android:textAppearance="?attr/textAppearanceTitleMedium"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="10dp"
+                    android:layout_marginBottom="8dp"
                     android:text="@string/permissions_section_oem" />
 
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    app:cardUseCompatPadding="true"
-                    app:cardCornerRadius="20dp"
-                    app:cardElevation="2dp">
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="1dp"
+                    app:cardUseCompatPadding="true">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:padding="14dp">
+                        android:padding="12dp">
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -732,16 +808,16 @@
                             <ImageView
                                 android:layout_width="22dp"
                                 android:layout_height="22dp"
-                                android:src="@drawable/battery_24"
                                 android:contentDescription="@null"
-                                app:tint="?attr/colorOnSurface" />
+                                android:src="@drawable/battery_24"
+                                app:tint="?attr/colorPrimary" />
 
                             <Space
                                 android:layout_width="12dp"
                                 android:layout_height="1dp" />
 
                             <TextView
-                                style="@style/TextAppearance.Material3.BodyLarge"
+                                android:textAppearance="?attr/textAppearanceBodyLarge"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
@@ -751,16 +827,16 @@
                                 android:id="@+id/btnWhyAutostart"
                                 android:layout_width="44dp"
                                 android:layout_height="44dp"
+                                android:padding="10dp"
                                 android:background="?attr/selectableItemBackgroundBorderless"
                                 android:contentDescription="@string/info"
-                                android:padding="10dp"
                                 android:src="@drawable/info_24"
-                                app:tint="?attr/colorOnSurface" />
+                                app:tint="?attr/colorPrimary" />
                         </LinearLayout>
 
                         <TextView
                             android:id="@+id/tvAutostartHint"
-                            style="@style/TextAppearance.Material3.BodyMedium"
+                            android:textAppearance="?attr/textAppearanceBodyMedium"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
@@ -768,17 +844,14 @@
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnOpenAutostart"
-                            style="?attr/materialButtonOutlinedStyle"
+                            style="@style/Switchly.OutlinedButton"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:text="@string/permissions_btn_open" />
+                            android:text="@string/permissions_btn_view_device_guide" />
                     </LinearLayout>
-
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
-
         </LinearLayout>
     </ScrollView>
-
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

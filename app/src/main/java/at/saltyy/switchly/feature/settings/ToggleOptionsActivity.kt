@@ -19,19 +19,28 @@
 
 package at.saltyy.switchly.feature.settings
 
+import android.Manifest
 import android.content.Context
+import android.content.ComponentName
+import android.appwidget.AppWidgetManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
-import android.view.ContextThemeWrapper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.ScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.content.withStyledAttributes
 import androidx.core.graphics.ColorUtils
@@ -41,7 +50,11 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.preference.PreferenceManager
 import at.saltyy.switchly.R
-import at.saltyy.switchly.blocking.BlockingRuntime
+import at.saltyy.switchly.widget.QrScanWidgetProvider
+import at.saltyy.switchly.widget.NextScheduleWidgetProvider
+import at.saltyy.switchly.widget.BlockedNotificationsWidgetProvider
+import at.saltyy.switchly.widget.BarcodeScanWidgetProvider
+import at.saltyy.switchly.feature.widget.ActiveTimerWidgetProvider
 import at.saltyy.switchly.data.prefs.AutomationModeStore
 import at.saltyy.switchly.data.prefs.AutostartStore
 import at.saltyy.switchly.data.prefs.BlockingToggleKeys
@@ -54,8 +67,12 @@ import at.saltyy.switchly.theme.AccentColor
 import at.saltyy.switchly.theme.CustomAccentApplier
 import at.saltyy.switchly.ui.EdgeToEdgeUtils
 import at.saltyy.switchly.ui.ThemeUtils
+import at.saltyy.switchly.ui.applySwitchlyStyle
+import at.saltyy.switchly.ui.dialog.SwitchlyDialogOption
+import at.saltyy.switchly.ui.dialog.showSwitchlyOptionDialog
 import at.saltyy.switchly.ui.dialog.styleSwitchlyDialogButtons
 import at.saltyy.switchly.util.LocaleHelper
+import at.saltyy.switchly.util.PersistentStatusNotifier
 import at.saltyy.switchly.util.SwitchlyAppAccessGuard
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
@@ -71,9 +88,6 @@ open class ToggleOptionsActivity : AppCompatActivity() {
 
     private lateinit var cardNfcLockedHint: MaterialCardView
     private lateinit var btnNfcLockedHowTo: ImageButton
-    private lateinit var btnInfoEnablePairedUids: ImageButton
-    private lateinit var btnInfoLockSwitchlyAppAccess: ImageButton
-    private lateinit var tvControlModeLockHint: TextView
     private val accentSwitches = mutableListOf<SwitchMaterial>()
     private val detailButtons = mutableListOf<ImageButton>()
     private var ignoreControlModeListener = false
@@ -88,13 +102,18 @@ open class ToggleOptionsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeUtils.applyAccentTheme(this)
         super.onCreate(savedInstanceState)
-        if (SwitchlyAppAccessGuard.blockIfLocked(this)) return
+        if (blockIfProtectionLockedForThisSection()) {
+            return
+        }
         setContentView(R.layout.activity_toggle_options)
         CustomAccentApplier.applyIfNeeded(this)
 
         val requestedSection = normalizeSection(
             intent?.getStringExtra(EXTRA_SCROLL_TO_SECTION)
                 ?: intent?.getStringExtra(EXTRA_VIEW_SECTION)
+        )
+        val requestedDisplayTarget = normalizeDisplayTarget(
+            intent?.getStringExtra(EXTRA_DISPLAY_TARGET)
         )
 
         val toolbar = findViewById<MaterialToolbar>(R.id.toolbar)
@@ -110,10 +129,6 @@ open class ToggleOptionsActivity : AppCompatActivity() {
 
         cardNfcLockedHint = findViewById(R.id.cardNfcLockedHint)
         btnNfcLockedHowTo = findViewById(R.id.btnNfcLockedHowTo)
-        tvControlModeLockHint = findViewById(R.id.tvControlModeLockHint)
-
-        btnInfoEnablePairedUids = findViewById(R.id.btnInfoEnablePairedUids)
-        btnInfoLockSwitchlyAppAccess = findViewById(R.id.btnInfoLockSwitchlyAppAccess)
 
         findViewById<MaterialButton>(R.id.btnOpenFaqTips).setOnClickListener {
             startActivity(Intent(this, FaqActivity::class.java))
@@ -121,8 +136,6 @@ open class ToggleOptionsActivity : AppCompatActivity() {
 
         // Info icon should follow the selected accent color.
         tintInfoIcon(btnNfcLockedHowTo)
-        tintInfoIcon(btnInfoEnablePairedUids)
-        tintInfoIcon(btnInfoLockSwitchlyAppAccess)
 
         btnNfcLockedHowTo.setOnClickListener {
             val dialog = MaterialAlertDialogBuilder(this)
@@ -134,37 +147,7 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             dialog.show()
         }
 
-        btnInfoEnablePairedUids.setOnClickListener {
-            val dialog = MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.toggle_info_paired_uids_title)
-                .setMessage(
-                    if (PreferenceManager.getDefaultSharedPreferences(this)
-                            .getBoolean(BlockingToggleKeys.KEY_ENABLE_PAIRED_UIDS, false)
-                    ) {
-                        R.string.toggle_info_paired_uids_body_enabled
-                    } else {
-                        R.string.toggle_info_paired_uids_body_disabled
-                    }
-                )
-                .setPositiveButton(R.string.ok, null)
-                .create()
-            dialog.setOnShowListener { dialog.styleSwitchlyDialogButtons() }
-            dialog.show()
-        }
-
-        val showLockAndTempInfo: () -> Unit = {
-            val dialog = MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.toggle_info_lock_and_temp_title)
-                .setMessage(R.string.toggle_info_lock_and_temp_body)
-                .setPositiveButton(R.string.ok, null)
-                .create()
-            dialog.setOnShowListener { dialog.styleSwitchlyDialogButtons() }
-            dialog.show()
-        }
-
-        btnInfoLockSwitchlyAppAccess.setOnClickListener { showLockAndTempInfo() }
-
-        // --- Switches (Control mode)
+        // Switches (Control mode)
         val switchModeSchedule = findViewById<SwitchMaterial>(R.id.switchModeSchedule)
         val switchModeNfc = findViewById<SwitchMaterial>(R.id.switchModeNfc)
         val switchModeQr = findViewById<SwitchMaterial>(R.id.switchModeQr)
@@ -172,7 +155,7 @@ open class ToggleOptionsActivity : AppCompatActivity() {
         val switchModeMixed = findViewById<SwitchMaterial>(R.id.switchModeMixed)
         val switchAllowButtonEnable = findViewById<SwitchMaterial>(R.id.switchAllowButtonEnable)
 
-        // --- Switches (Mixed mode channels)
+        // Switches (Mixed mode channels)
         val cardMixedChannels = findViewById<MaterialCardView>(R.id.cardMixedChannels)
         val tvMixedChannelsSection = findViewById<TextView>(R.id.tvMixedChannelsSection)
         val tvMixedChannelsSectionSummary = findViewById<TextView>(R.id.tvMixedChannelsSectionSummary)
@@ -185,22 +168,25 @@ open class ToggleOptionsActivity : AppCompatActivity() {
         val switchMixedAllowProfileSwitching = findViewById<SwitchMaterial>(R.id.switchMixedAllowProfileSwitching)
         val switchMixedAllowScheduleEditing = findViewById<SwitchMaterial>(R.id.switchMixedAllowScheduleEditing)
         val switchMixedAllowNfcTagWriting = findViewById<SwitchMaterial>(R.id.switchMixedAllowNfcTagWriting)
-        val switchLockSwitchlyAppAccess = findViewById<SwitchMaterial>(R.id.switchLockSwitchlyAppAccess)
 
-        // --- Switches (Additional features)
+        // Switches (Additional features)
         val switchRequireNfcUnlock = findViewById<SwitchMaterial>(R.id.switchRequireNfcUnlock)
 
-        // --- Switches (Protection)
+        // Switches (Protection)
         val switchBlockNotifications = findViewById<SwitchMaterial>(R.id.switchBlockNotifications)
         val switchAutostart = findViewById<SwitchMaterial>(R.id.switchAutostart)
 
-        // --- Switches (UI & Info)
+        // Switches (UI & Info)
         val switchEmergency = findViewById<SwitchMaterial>(R.id.switchEmergency)
         val switchShowQuickActions = findViewById<SwitchMaterial>(R.id.switchShowQuickActions)
         val switchShowTemporaryMode = findViewById<SwitchMaterial>(R.id.switchShowTemporaryMode)
+        val switchLockActiveTemporaryTimer = findViewById<SwitchMaterial>(R.id.switchLockActiveTemporaryTimer)
+        val switchShowActiveDuration = findViewById<SwitchMaterial>(R.id.switchShowActiveDuration)
         val switchShowEmergencyUnlock = findViewById<SwitchMaterial>(R.id.switchShowEmergencyUnlock)
+        val switchPersistentStatusNotification = findViewById<SwitchMaterial>(R.id.switchPersistentStatusNotification)
+        val tvHomeLayoutModeValue = findViewById<TextView>(R.id.tvHomeLayoutModeValue)
 
-        // --- Switches (In-app)
+        // Switches (In-app)
         val switchEnablePairedUids = findViewById<SwitchMaterial>(R.id.switchEnablePairedUids)
         val switchAutoPairOnWrite = findViewById<SwitchMaterial>(R.id.switchAutoPairOnWrite)
 
@@ -226,25 +212,77 @@ open class ToggleOptionsActivity : AppCompatActivity() {
         val dividerAfterMixedAllowQr = findViewById<View>(R.id.dividerAfterMixedAllowQr)
         val dividerAfterMixedAllowBarcode = findViewById<View>(R.id.dividerAfterMixedAllowBarcode)
         val dividerAfterMixedAllowProfileSwitching = findViewById<View>(R.id.dividerAfterMixedAllowProfileSwitching)
-        val rowLockSwitchlyAppAccess = findViewById<View>(R.id.rowLockSwitchlyAppAccess)
 
         val rowRequireNfcUnlock = findViewById<View>(R.id.rowRequireNfcUnlock)
         val rowQuickTile = findViewById<View>(R.id.rowQuickTile)
         val rowQrQuickTile = findViewById<View>(R.id.rowQrQuickTile)
         val rowBarcodeQuickTile = findViewById<View>(R.id.rowBarcodeQuickTile)
-        val dividerAfterQrQuickTile = findViewById<View>(R.id.dividerAfterQrQuickTile)
-        val dividerAfterBarcodeQuickTile = findViewById<View>(R.id.dividerAfterBarcodeQuickTile)
 
         val rowBlockNotifs = findViewById<View>(R.id.rowBlockNotifications)
         val rowAutostart = findViewById<View>(R.id.rowAutostart)
 
         val rowEmergency = findViewById<View>(R.id.rowEmergency)
-        val dividerAfterEmergency = findViewById<View>(R.id.dividerAfterEmergency)
+        val dividerBeforeEmergency = findViewById<View>(R.id.dividerAfterAutostart)
         val rowShowQuickActions = findViewById<View>(R.id.rowShowQuickActions)
         val rowShowTemporaryMode = findViewById<View>(R.id.rowShowTemporaryMode)
+        val rowLockActiveTemporaryTimer = findViewById<View>(R.id.rowLockActiveTemporaryTimer)
         val rowShowEmergencyUnlock = findViewById<View>(R.id.rowShowEmergencyUnlock)
+        val rowPersistentStatusNotification = findViewById<View>(R.id.rowPersistentStatusNotification)
+        val rowPersistentStatusNotificationMode = findViewById<View>(R.id.rowPersistentStatusNotificationMode)
+        val dividerPersistentStatusNotificationMode = findViewById<View>(R.id.dividerPersistentStatusNotificationMode)
+        val tvPersistentStatusNotificationModeValue = findViewById<TextView>(R.id.tvPersistentStatusNotificationModeValue)
+        val rowHomeLayoutDetailed = findViewById<View>(R.id.rowHomeLayoutDetailed)
+        val dividerAfterHomeLayoutDetailed = findViewById<View>(R.id.dividerAfterHomeLayoutDetailed)
+        val rowHomeLayoutCustom = findViewById<View>(R.id.rowHomeLayoutCustom)
+        val dividerAfterHomeLayoutCustom = findViewById<View>(R.id.dividerAfterHomeLayoutCustom)
+        val showHomeModeRowsInControls = false
+        rowHomeLayoutDetailed.visibility = if (showHomeModeRowsInControls) View.VISIBLE else View.GONE
+        dividerAfterHomeLayoutDetailed.visibility = if (showHomeModeRowsInControls) View.VISIBLE else View.GONE
+        val rowWidgetBarcode = findViewById<View>(R.id.rowWidgetBarcode)
+        val rowWidgetQr = findViewById<View>(R.id.rowWidgetQr)
+        val rowWidgetNextSchedule = findViewById<View>(R.id.rowWidgetNextSchedule)
+        val rowWidgetActiveTimer = findViewById<View>(R.id.rowWidgetActiveTimer)
+        val rowWidgetBlockedNotifications = findViewById<View>(R.id.rowWidgetBlockedNotifications)
         val rowEnablePairedUids = findViewById<View>(R.id.rowEnablePairedUids)
         val rowAutoPairOnWrite = findViewById<View>(R.id.rowAutoPairOnWrite)
+        val accent = AccentColor.getAccentColorInt(this)
+        tintLeadingIcon(rowModeSchedule, accent)
+        tintLeadingIcon(rowModeNfc, accent)
+        tintLeadingIcon(rowModeQr, accent)
+        tintLeadingIcon(rowModeBarcode, accent)
+        tintLeadingIcon(rowModeMixed, accent)
+        tintLeadingIcon(rowAllowButtonEnable, accent)
+        tintLeadingIcon(rowMixedAllowSchedule, accent)
+        tintLeadingIcon(rowMixedAllowNfc, accent)
+        tintLeadingIcon(rowMixedAllowQr, accent)
+        tintLeadingIcon(rowMixedAllowBarcode, accent)
+        tintLeadingIcon(rowMixedAllowButton, accent)
+        tintLeadingIcon(rowMixedAllowAppPicking, accent)
+        tintLeadingIcon(rowMixedAllowProfileSwitching, accent)
+        tintLeadingIcon(rowMixedAllowScheduleEditing, accent)
+        tintLeadingIcon(rowMixedAllowNfcTagWriting, accent)
+        tintLeadingIcon(rowRequireNfcUnlock, accent)
+        tintLeadingIcon(rowQuickTile, accent)
+        tintLeadingIcon(rowQrQuickTile, accent)
+        tintLeadingIcon(rowBarcodeQuickTile, accent)
+        tintLeadingIcon(rowBlockNotifs, accent)
+        tintLeadingIcon(rowAutostart, accent)
+        tintLeadingIcon(rowEmergency, accent)
+        tintLeadingIcon(rowShowQuickActions, accent)
+        tintLeadingIcon(rowShowTemporaryMode, accent)
+        tintLeadingIcon(rowLockActiveTemporaryTimer, accent)
+        tintLeadingIcon(rowShowEmergencyUnlock, accent)
+        tintLeadingIcon(rowPersistentStatusNotification, accent)
+        tintLeadingIcon(rowPersistentStatusNotificationMode, accent)
+        tintLeadingIcon(rowHomeLayoutDetailed, accent)
+        tintLeadingIcon(rowHomeLayoutCustom, accent)
+        tintLeadingIcon(rowWidgetBarcode, accent)
+        tintLeadingIcon(rowWidgetQr, accent)
+        tintLeadingIcon(rowWidgetNextSchedule, accent)
+        tintLeadingIcon(rowWidgetActiveTimer, accent)
+        tintLeadingIcon(rowWidgetBlockedNotifications, accent)
+        tintLeadingIcon(rowEnablePairedUids, accent)
+        tintLeadingIcon(rowAutoPairOnWrite, accent)
 
         addInlineDetailsAction(
             row = rowModeSchedule,
@@ -345,13 +383,6 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             detailsRes = R.string.toggle_detail_mixed_allow_nfc_tag_writing
         )
         addInlineDetailsAction(
-            row = rowLockSwitchlyAppAccess,
-            switchView = switchLockSwitchlyAppAccess,
-            titleRes = R.string.pref_lock_switchly_app_access_title,
-            summaryRes = R.string.pref_lock_switchly_app_access_summary,
-            detailsRes = R.string.toggle_detail_lock_switchly_app_access
-        )
-        addInlineDetailsAction(
             row = rowAutoPairOnWrite,
             switchView = switchAutoPairOnWrite,
             titleRes = R.string.pref_auto_pair_on_write_title,
@@ -400,6 +431,13 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             summaryRes = R.string.pref_show_emergency_unlock_summary,
             detailsRes = R.string.toggle_detail_show_emergency_unlock
         )
+        addInlineDetailsAction(
+            row = rowPersistentStatusNotification,
+            switchView = switchPersistentStatusNotification,
+            titleRes = R.string.pref_persistent_status_notification_title,
+            summaryRes = R.string.pref_persistent_status_notification_summary,
+            detailsRes = R.string.toggle_detail_persistent_status_notification
+        )
 
         accentSwitches.clear()
         accentSwitches += listOf(
@@ -418,13 +456,15 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             switchMixedAllowProfileSwitching,
             switchMixedAllowScheduleEditing,
             switchMixedAllowNfcTagWriting,
-            switchLockSwitchlyAppAccess,
             switchBlockNotifications,
             switchAutostart,
             switchEmergency,
             switchShowQuickActions,
             switchShowTemporaryMode,
+            switchLockActiveTemporaryTimer,
+            switchShowActiveDuration,
             switchShowEmergencyUnlock,
+            switchPersistentStatusNotification,
         )
         applySwitchAccentTints()
 
@@ -444,7 +484,6 @@ open class ToggleOptionsActivity : AppCompatActivity() {
         rowMixedAllowScheduleEditing.visibility = View.GONE
         dividerAfterMixedAllowProfileSwitching.visibility = View.GONE
         switchMixedAllowNfcTagWriting.isChecked = AutomationModeStore.isMixedAllowNfcTagWriting(ctx)
-        switchLockSwitchlyAppAccess.isChecked = AutomationModeStore.isSwitchlyAppAccessLockEnabled(ctx)
 
         switchBlockNotifications.isChecked = NotificationBlockStore.isEnabled(ctx)
         switchAutostart.isChecked = AutostartStore.isEnabled(ctx)
@@ -452,17 +491,118 @@ open class ToggleOptionsActivity : AppCompatActivity() {
         switchEmergency.isChecked = EmergencyBypassStore.isFeatureEnabled(ctx)
         switchShowQuickActions.isChecked = sp.getBoolean(KEY_SHOW_QUICK_ACTIONS, true)
         switchShowTemporaryMode.isChecked = sp.getBoolean(KEY_SHOW_TEMPORARY_MODE, true)
+        switchLockActiveTemporaryTimer.isChecked = sp.getBoolean(KEY_LOCK_ACTIVE_TEMPORARY_TIMER, true)
+        switchShowActiveDuration.isChecked = sp.getBoolean(KEY_SHOW_ACTIVE_DURATION, true)
         switchShowEmergencyUnlock.isChecked = sp.getBoolean(KEY_SHOW_EMERGENCY_UNLOCK, true)
+        switchPersistentStatusNotification.isChecked = PersistentStatusNotifier.isEnabled(ctx)
+
+        fun statusNotificationModeLabel(mode: String): String = getString(
+            when (mode) {
+                PersistentStatusNotifier.MODE_STATUS_ONLY -> R.string.status_notification_mode_status_only
+                PersistentStatusNotifier.MODE_ACTIVE_TIME -> R.string.status_notification_mode_active_time
+                PersistentStatusNotifier.MODE_APP_COUNT -> R.string.status_notification_mode_app_count
+                else -> R.string.status_notification_mode_full
+            }
+        )
+
+        fun refreshStatusNotificationModeUi() {
+            val enabled = switchPersistentStatusNotification.isChecked
+            tvPersistentStatusNotificationModeValue.text =
+                statusNotificationModeLabel(PersistentStatusNotifier.detailMode(this))
+            rowPersistentStatusNotificationMode.isEnabled = enabled
+            rowPersistentStatusNotificationMode.isClickable = enabled
+            rowPersistentStatusNotificationMode.alpha = if (enabled) 1f else 0.5f
+            dividerPersistentStatusNotificationMode.alpha = if (enabled) 0.12f else 0.06f
+        }
+
+        fun showStatusNotificationModeDialog() {
+            if (!switchPersistentStatusNotification.isChecked) return
+            val modes = arrayOf(
+                PersistentStatusNotifier.MODE_STATUS_ONLY,
+                PersistentStatusNotifier.MODE_ACTIVE_TIME,
+                PersistentStatusNotifier.MODE_APP_COUNT,
+                PersistentStatusNotifier.MODE_FULL,
+            )
+            val labels = modes.map(::statusNotificationModeLabel).toTypedArray()
+            val checked = modes.indexOf(PersistentStatusNotifier.detailMode(this)).coerceAtLeast(0)
+            showSwitchlyOptionDialog(
+                titleRes = R.string.pref_persistent_status_notification_mode_title,
+                options = labels.mapIndexed { index, label ->
+                    SwitchlyDialogOption(
+                        title = label,
+                        selected = index == checked,
+                    )
+                },
+            ) { which ->
+                PersistentStatusNotifier.setDetailMode(this, modes[which])
+                refreshStatusNotificationModeUi()
+            }
+        }
+
+        refreshStatusNotificationModeUi()
+
+        val statusNotificationPermissionLauncher = registerForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { granted ->
+            if (granted) {
+                PersistentStatusNotifier.setEnabled(this, true)
+                switchPersistentStatusNotification.isChecked = true
+                refreshStatusNotificationModeUi()
+            } else {
+                PersistentStatusNotifier.setEnabled(this, false)
+                switchPersistentStatusNotification.isChecked = false
+                refreshStatusNotificationModeUi()
+                Toast.makeText(
+                    this,
+                    getString(R.string.status_notification_permission_denied),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+
+        fun currentHomeLayoutMode(): String {
+            return HomeModeDialogHelper.currentHomeLayoutMode(this)
+        }
+
+        fun homeLayoutModeLabel(mode: String): String =
+            HomeModeDialogHelper.homeLayoutModeLabel(this, mode)
+
+        fun refreshHomeLayoutModeValue() {
+            val mode = currentHomeLayoutMode()
+            tvHomeLayoutModeValue.text = homeLayoutModeLabel(mode)
+            val customVisible = showHomeModeRowsInControls && mode == HOME_MODE_CUSTOM
+            rowHomeLayoutDetailed.visibility = if (showHomeModeRowsInControls) View.VISIBLE else View.GONE
+            dividerAfterHomeLayoutDetailed.visibility = if (showHomeModeRowsInControls) View.VISIBLE else View.GONE
+            rowHomeLayoutCustom.visibility = if (customVisible) View.VISIBLE else View.GONE
+            dividerAfterHomeLayoutCustom.visibility = if (customVisible) View.VISIBLE else View.GONE
+        }
+        refreshHomeLayoutModeValue()
+
+        fun showCustomizeHomeDialog() {
+            HomeModeDialogHelper.showCustomizeHomeDialog(this) {
+                refreshHomeLayoutModeValue()
+            }
+        }
+
+        fun showHomeLayoutModeDialog() {
+            HomeModeDialogHelper.showHomeLayoutModeDialog(this) {
+                refreshHomeLayoutModeValue()
+            }
+        }
 
         fun refreshEmergencyFeatureVisibility() {
-            val visible = switchShowEmergencyUnlock.isChecked
-            rowEmergency.visibility = if (visible) View.VISIBLE else View.GONE
-            dividerAfterEmergency.visibility = if (visible) View.VISIBLE else View.GONE
+            // Emergency itself is a safety/feature option and should not be hidden by the
+            // Home shortcut visibility toggle.
+            rowEmergency.visibility = View.VISIBLE
+            dividerBeforeEmergency.visibility = View.VISIBLE
         }
         refreshEmergencyFeatureVisibility()
 
-        switchEnablePairedUids.isChecked = sp.getBoolean(BlockingToggleKeys.KEY_ENABLE_PAIRED_UIDS, false)
-        switchAutoPairOnWrite.isChecked = sp.getBoolean(BlockingToggleKeys.KEY_AUTO_PAIR_ON_WRITE, false)
+        val nfcSupported = AutomationModeStore.isNfcSupported(ctx)
+        switchEnablePairedUids.isChecked =
+            nfcSupported && sp.getBoolean(BlockingToggleKeys.KEY_ENABLE_PAIRED_UIDS, false)
+        switchAutoPairOnWrite.isChecked =
+            nfcSupported && sp.getBoolean(BlockingToggleKeys.KEY_AUTO_PAIR_ON_WRITE, false)
 
         fun modeLabel(mode: AutomationModeStore.Mode): String = when (mode) {
             AutomationModeStore.Mode.SCHEDULE -> getString(R.string.pref_mode_schedule_title)
@@ -473,7 +613,7 @@ open class ToggleOptionsActivity : AppCompatActivity() {
         }
 
         fun canChangeControlMode(showToast: Boolean = true): Boolean {
-            val allowed = !SwitchModeStore.isEnabled(ctx)
+            val allowed = !SwitchlyAppAccessGuard.isControlSettingsLocked(ctx)
             if (!allowed && showToast) {
                 Toast.makeText(
                     ctx,
@@ -486,34 +626,35 @@ open class ToggleOptionsActivity : AppCompatActivity() {
 
         fun applyControlModeSelection(mode: AutomationModeStore.Mode, userInitiated: Boolean) {
             AutomationModeStore.setMode(ctx, mode)
+            val appliedMode = AutomationModeStore.getMode(ctx)
 
             ignoreControlModeListener = true
-            switchModeSchedule.isChecked = mode == AutomationModeStore.Mode.SCHEDULE
-            switchModeNfc.isChecked = mode == AutomationModeStore.Mode.NFC
-            switchModeQr.isChecked = mode == AutomationModeStore.Mode.QR
-            switchModeBarcode.isChecked = mode == AutomationModeStore.Mode.BARCODE
-            switchModeMixed.isChecked = mode == AutomationModeStore.Mode.MIXED
+            switchModeSchedule.isChecked = appliedMode == AutomationModeStore.Mode.SCHEDULE
+            switchModeNfc.isChecked = appliedMode == AutomationModeStore.Mode.NFC
+            switchModeQr.isChecked = appliedMode == AutomationModeStore.Mode.QR
+            switchModeBarcode.isChecked = appliedMode == AutomationModeStore.Mode.BARCODE
+            switchModeMixed.isChecked = appliedMode == AutomationModeStore.Mode.MIXED
             ignoreControlModeListener = false
 
-            val showMixedOnly = mode == AutomationModeStore.Mode.MIXED
-            val isNfc = mode == AutomationModeStore.Mode.NFC
+            val showMixedOnly = appliedMode == AutomationModeStore.Mode.MIXED
+            val isNfc = appliedMode == AutomationModeStore.Mode.NFC
             val showControlMethods = activeSectionFilter == null || activeSectionFilter == SECTION_BLOCKING
             val showAccessWhileActive = activeSectionFilter == null || activeSectionFilter == SECTION_OTHER
 
             cardMixedChannels.visibility = View.VISIBLE
             tvMixedChannelsSection.visibility = View.VISIBLE
             tvMixedChannelsSection.setText(
-                if (showAccessWhileActive && !showControlMethods) {
-                    R.string.toggle_section_additional_features
-                } else {
-                    R.string.toggle_section_mixed_channels
+                when {
+                    showAccessWhileActive && !showControlMethods -> R.string.toggle_section_additional_features
+                    showControlMethods && !showMixedOnly -> R.string.toggle_section_manual_controls
+                    else -> R.string.toggle_section_mixed_channels
                 }
             )
             tvMixedChannelsSectionSummary.setText(
-                if (showAccessWhileActive && !showControlMethods) {
-                    R.string.toggle_section_additional_features_summary
-                } else {
-                    R.string.toggle_section_mixed_channels_summary
+                when {
+                    showAccessWhileActive && !showControlMethods -> R.string.toggle_section_additional_features_summary
+                    showControlMethods && !showMixedOnly -> R.string.toggle_section_manual_controls_summary
+                    else -> R.string.toggle_section_mixed_channels_summary
                 }
             )
 
@@ -532,17 +673,10 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             // Access while active: what can still be edited while protection is on.
             rowMixedAllowAppPicking.visibility = if (showAccessWhileActive) View.VISIBLE else View.GONE
             rowMixedAllowProfileSwitching.visibility = if (showAccessWhileActive) View.VISIBLE else View.GONE
-            val qrTileVisible = showAccessWhileActive && AutomationModeStore.isQrChannelAllowed(ctx)
-            val barcodeTileVisible = showAccessWhileActive && AutomationModeStore.isBarcodeChannelAllowed(ctx)
-            dividerAfterMixedAllowProfileSwitching.visibility = if (qrTileVisible || barcodeTileVisible) View.VISIBLE else View.GONE
-            rowQrQuickTile.visibility = if (qrTileVisible) View.VISIBLE else View.GONE
-            dividerAfterQrQuickTile.visibility = if (qrTileVisible) View.VISIBLE else View.GONE
-            rowBarcodeQuickTile.visibility = if (barcodeTileVisible) View.VISIBLE else View.GONE
-            dividerAfterBarcodeQuickTile.visibility = if (barcodeTileVisible) View.VISIBLE else View.GONE
+            dividerAfterMixedAllowProfileSwitching.visibility = if (showAccessWhileActive) View.VISIBLE else View.GONE
             rowAllowButtonEnable.visibility =
                 if (showControlMethods && !switchMixedAllowButton.isChecked) View.VISIBLE else View.GONE
 
-            // Hidden legacy/unused access option.
             rowMixedAllowScheduleEditing.visibility = View.GONE
 
             rowMixedAllowNfcTagWriting.visibility =
@@ -552,6 +686,15 @@ open class ToggleOptionsActivity : AppCompatActivity() {
         }
 
         fun onControlModeRowClicked(target: AutomationModeStore.Mode) {
+            if (!AutomationModeStore.isModeSupported(ctx, target)) {
+                Toast.makeText(
+                    ctx,
+                    getString(R.string.mode_not_supported_on_device),
+                    Toast.LENGTH_SHORT
+                ).show()
+                return
+            }
+
             val active = AutomationModeStore.getMode(ctx)
             if (target == active) {
                 Toast.makeText(
@@ -594,6 +737,17 @@ open class ToggleOptionsActivity : AppCompatActivity() {
                 }
 
                 if (checked && active != mode) {
+                    if (!AutomationModeStore.isModeSupported(ctx, mode)) {
+                        ignoreControlModeListener = true
+                        sw.isChecked = false
+                        ignoreControlModeListener = false
+                        Toast.makeText(
+                            ctx,
+                            getString(R.string.mode_not_supported_on_device),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        return@setOnCheckedChangeListener
+                    }
                     if (!canChangeControlMode()) {
                         ignoreControlModeListener = true
                         applyControlModeSelection(active, userInitiated = false)
@@ -622,13 +776,19 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             if (canEditMixedChannels()) switchMixedAllowSchedule.toggle()
         }
         rowMixedAllowNfc.setOnClickListener {
-            if (canEditMixedChannels()) switchMixedAllowNfc.toggle()
+            if (AutomationModeStore.isNfcSupported(ctx) && canEditMixedChannels()) {
+                switchMixedAllowNfc.toggle()
+            }
         }
         rowMixedAllowQr.setOnClickListener {
-            if (canEditMixedChannels()) switchMixedAllowQr.toggle()
+            if (AutomationModeStore.isCameraSupported(ctx) && canEditMixedChannels()) {
+                switchMixedAllowQr.toggle()
+            }
         }
         rowMixedAllowBarcode.setOnClickListener {
-            if (canEditMixedChannels()) switchMixedAllowBarcode.toggle()
+            if (AutomationModeStore.isCameraSupported(ctx) && canEditMixedChannels()) {
+                switchMixedAllowBarcode.toggle()
+            }
         }
         rowMixedAllowButton.setOnClickListener {
             if (canEditMixedChannels()) switchMixedAllowButton.toggle()
@@ -640,10 +800,9 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             if (canEditActiveAccess()) switchMixedAllowProfileSwitching.toggle()
         }
         rowMixedAllowNfcTagWriting.setOnClickListener {
-            if (canEditActiveAccess()) switchMixedAllowNfcTagWriting.toggle()
-        }
-        rowLockSwitchlyAppAccess.setOnClickListener {
-            if (canEditActiveAccess()) switchLockSwitchlyAppAccess.toggle()
+            if (AutomationModeStore.isNfcSupported(ctx) && canEditActiveAccess()) {
+                switchMixedAllowNfcTagWriting.toggle()
+            }
         }
         rowEnablePairedUids.setOnClickListener {
             switchEnablePairedUids.toggle()
@@ -673,7 +832,7 @@ open class ToggleOptionsActivity : AppCompatActivity() {
                     findViewById(android.R.id.content),
                     getString(R.string.qs_tile_add_hint),
                     Snackbar.LENGTH_LONG
-                ).show()
+                ).applySwitchlyStyle().show()
             }
         }
         val requestQrQuickTile: () -> Unit = {
@@ -685,7 +844,7 @@ open class ToggleOptionsActivity : AppCompatActivity() {
                     findViewById(android.R.id.content),
                     getString(R.string.qr_qs_tile_add_hint),
                     Snackbar.LENGTH_LONG
-                ).show()
+                ).applySwitchlyStyle().show()
             }
         }
 
@@ -698,8 +857,28 @@ open class ToggleOptionsActivity : AppCompatActivity() {
                     findViewById(android.R.id.content),
                     getString(R.string.barcode_qs_tile_add_hint),
                     Snackbar.LENGTH_LONG
-                ).show()
+                ).applySwitchlyStyle().show()
             }
+        }
+
+        fun requestPinWidget(providerClass: Class<*>) {
+            val manager = getSystemService(APPWIDGET_SERVICE) as? AppWidgetManager
+            if (manager?.isRequestPinAppWidgetSupported != true) {
+                Snackbar.make(
+                    findViewById(android.R.id.content),
+                    getString(R.string.widget_pin_not_supported),
+                    Snackbar.LENGTH_LONG
+                ).applySwitchlyStyle().show()
+                return
+            }
+
+            val provider = ComponentName(this, providerClass)
+            manager.requestPinAppWidget(provider, null, null)
+            Snackbar.make(
+                findViewById(android.R.id.content),
+                getString(R.string.widget_pin_requested),
+                Snackbar.LENGTH_SHORT
+            ).applySwitchlyStyle().show()
         }
 
         rowQuickTile.setOnClickListener {
@@ -713,6 +892,12 @@ open class ToggleOptionsActivity : AppCompatActivity() {
         }
         refreshQuickSettingsTileRows()
 
+        rowWidgetBarcode.setOnClickListener { requestPinWidget(BarcodeScanWidgetProvider::class.java) }
+        rowWidgetQr.setOnClickListener { requestPinWidget(QrScanWidgetProvider::class.java) }
+        rowWidgetNextSchedule.setOnClickListener { requestPinWidget(NextScheduleWidgetProvider::class.java) }
+        rowWidgetActiveTimer.setOnClickListener { requestPinWidget(ActiveTimerWidgetProvider::class.java) }
+        rowWidgetBlockedNotifications.setOnClickListener { requestPinWidget(BlockedNotificationsWidgetProvider::class.java) }
+
         rowBlockNotifs.setOnClickListener { switchBlockNotifications.toggle() }
         rowAutostart.setOnClickListener {
             if (canEditActiveAccess()) switchAutostart.toggle()
@@ -724,8 +909,29 @@ open class ToggleOptionsActivity : AppCompatActivity() {
         rowShowTemporaryMode.setOnClickListener {
             if (canEditActiveAccess()) switchShowTemporaryMode.toggle()
         }
+        rowLockActiveTemporaryTimer.setOnClickListener {
+            if (canEditActiveAccess()) switchLockActiveTemporaryTimer.toggle()
+        }
+        findViewById<View>(R.id.rowShowActiveDuration).setOnClickListener {
+            if (canEditActiveAccess()) switchShowActiveDuration.toggle()
+        }
         rowShowEmergencyUnlock.setOnClickListener {
             if (canEditActiveAccess()) switchShowEmergencyUnlock.toggle()
+        }
+        rowPersistentStatusNotification.setOnClickListener {
+            switchPersistentStatusNotification.toggle()
+        }
+        rowPersistentStatusNotificationMode.setOnClickListener {
+            showStatusNotificationModeDialog()
+        }
+        rowHomeLayoutDetailed.setOnClickListener {
+            showHomeLayoutModeDialog()
+        }
+        rowHomeLayoutCustom.setOnClickListener {
+            showCustomizeHomeDialog()
+        }
+        if (intent.getBooleanExtra(EXTRA_OPEN_HOME_MODE_DIALOG, false)) {
+            rowHomeLayoutDetailed.post { showHomeLayoutModeDialog() }
         }
 
         switchAllowButtonEnable.setOnCheckedChangeListener { buttonView, isChecked ->
@@ -834,17 +1040,6 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             AutomationModeStore.setMixedAllowNfcTagWriting(ctx, isChecked)
         }
 
-        switchLockSwitchlyAppAccess.setOnCheckedChangeListener { buttonView, isChecked ->
-            if (updatingUi) return@setOnCheckedChangeListener
-            if (!canEditActiveAccess()) {
-                updatingUi = true
-                buttonView.isChecked = !isChecked
-                updatingUi = false
-                return@setOnCheckedChangeListener
-            }
-            AutomationModeStore.setSwitchlyAppAccessLockEnabled(ctx, isChecked)
-        }
-
         // Autostart
         switchAutostart.setOnCheckedChangeListener { buttonView, isChecked ->
             if (updatingUi) return@setOnCheckedChangeListener
@@ -876,6 +1071,7 @@ open class ToggleOptionsActivity : AppCompatActivity() {
                             }
                         }
                     }
+                    .applySwitchlyStyle()
                     .show()
             }
         }
@@ -893,11 +1089,21 @@ open class ToggleOptionsActivity : AppCompatActivity() {
         }
 
         // Blocking master toggles
-        switchEnablePairedUids.setOnCheckedChangeListener { _, isChecked ->
-            sp.edit { putBoolean(BlockingToggleKeys.KEY_ENABLE_PAIRED_UIDS, isChecked) }
+        switchEnablePairedUids.setOnCheckedChangeListener { buttonView, isChecked ->
+            val supported = AutomationModeStore.isNfcSupported(ctx)
+            if (isChecked && !supported) {
+                buttonView.isChecked = false
+                return@setOnCheckedChangeListener
+            }
+            sp.edit { putBoolean(BlockingToggleKeys.KEY_ENABLE_PAIRED_UIDS, isChecked && supported) }
         }
-        switchAutoPairOnWrite.setOnCheckedChangeListener { _, isChecked ->
-            sp.edit { putBoolean(BlockingToggleKeys.KEY_AUTO_PAIR_ON_WRITE, isChecked) }
+        switchAutoPairOnWrite.setOnCheckedChangeListener { buttonView, isChecked ->
+            val supported = AutomationModeStore.isNfcSupported(ctx)
+            if (isChecked && !supported) {
+                buttonView.isChecked = false
+                return@setOnCheckedChangeListener
+            }
+            sp.edit { putBoolean(BlockingToggleKeys.KEY_AUTO_PAIR_ON_WRITE, isChecked && supported) }
         }
         switchShowQuickActions.setOnCheckedChangeListener { _, isChecked ->
             sp.edit { putBoolean(KEY_SHOW_QUICK_ACTIONS, isChecked) }
@@ -909,6 +1115,24 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             }
             sp.edit { putBoolean(KEY_SHOW_TEMPORARY_MODE, isChecked) }
         }
+
+        switchLockActiveTemporaryTimer.setOnCheckedChangeListener { buttonView, isChecked ->
+            if (updatingUi) return@setOnCheckedChangeListener
+            if (!canEditActiveAccess()) {
+                updatingUi = true
+                buttonView.isChecked = sp.getBoolean(KEY_LOCK_ACTIVE_TEMPORARY_TIMER, true)
+                updatingUi = false
+                return@setOnCheckedChangeListener
+            }
+            sp.edit { putBoolean(KEY_LOCK_ACTIVE_TEMPORARY_TIMER, isChecked) }
+        }
+        switchShowActiveDuration.setOnCheckedChangeListener { buttonView, isChecked ->
+            if (!canEditActiveAccess()) {
+                buttonView.isChecked = sp.getBoolean(KEY_SHOW_ACTIVE_DURATION, true)
+                return@setOnCheckedChangeListener
+            }
+            sp.edit { putBoolean(KEY_SHOW_ACTIVE_DURATION, isChecked) }
+        }
         switchShowEmergencyUnlock.setOnCheckedChangeListener { buttonView, isChecked ->
             if (!canEditActiveAccess()) {
                 buttonView.isChecked = sp.getBoolean(KEY_SHOW_EMERGENCY_UNLOCK, true)
@@ -917,6 +1141,30 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             }
             sp.edit { putBoolean(KEY_SHOW_EMERGENCY_UNLOCK, isChecked) }
             refreshEmergencyFeatureVisibility()
+        }
+        switchPersistentStatusNotification.setOnCheckedChangeListener { buttonView, isChecked ->
+            if (isChecked &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(
+                    this,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                buttonView.isChecked = false
+                statusNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                return@setOnCheckedChangeListener
+            }
+            if (isChecked && !NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+                buttonView.isChecked = false
+                Toast.makeText(
+                    this,
+                    getString(R.string.status_notification_permission_denied),
+                    Toast.LENGTH_LONG
+                ).show()
+                return@setOnCheckedChangeListener
+            }
+            PersistentStatusNotifier.setEnabled(this, isChecked)
+            refreshStatusNotificationModeUi()
         }
 
         lifecycleScope.launch {
@@ -932,6 +1180,7 @@ open class ToggleOptionsActivity : AppCompatActivity() {
         if (!requestedSection.isNullOrBlank()) {
             if (intent?.hasExtra(EXTRA_VIEW_SECTION) == true) {
                 applySectionFilter(requestedSection)
+                scrollToDisplayTarget(requestedDisplayTarget)
             } else {
                 scrollToRequestedSection(requestedSection)
             }
@@ -943,24 +1192,10 @@ open class ToggleOptionsActivity : AppCompatActivity() {
         return true
     }
 
-    private fun shouldShowScheduleEditing(): Boolean {
-        return when (AutomationModeStore.getMode(this)) {
-            AutomationModeStore.Mode.SCHEDULE -> true
-            AutomationModeStore.Mode.MIXED -> AutomationModeStore.isMixedAllowSchedule(this)
-            else -> false
-        }
-    }
-
-    private fun shouldShowNfcTagWriting(): Boolean {
-        return when (AutomationModeStore.getMode(this)) {
-            AutomationModeStore.Mode.NFC -> true
-            AutomationModeStore.Mode.MIXED -> AutomationModeStore.isMixedAllowNfc(this)
-            else -> false
-        }
-    }
-
     private fun refreshLiveLockUi() {
-        if (isFinishing || isDestroyed) return
+        if (isFinishing || isDestroyed) {
+            return
+        }
         refreshNfcLockedHint()
         runCatching {
             val mode = AutomationModeStore.getMode(this)
@@ -978,16 +1213,25 @@ open class ToggleOptionsActivity : AppCompatActivity() {
                 AutomationModeStore.Mode.BARCODE to findViewById<SwitchMaterial>(R.id.switchModeBarcode),
                 AutomationModeStore.Mode.MIXED to findViewById<SwitchMaterial>(R.id.switchModeMixed),
             )
-            val modeSwitchingAllowed = !SwitchModeStore.isEnabled(this)
+            val modeSwitchingAllowed = !SwitchlyAppAccessGuard.isControlSettingsLocked(this)
             rowMap.forEach { (key, row) ->
                 val selected = key == mode
+                val supported = AutomationModeStore.isModeSupported(this, key)
                 val baseAlpha = if (selected) 1f else 0.82f
-                row.alpha = if (modeSwitchingAllowed) baseAlpha else (baseAlpha * 0.86f)
+                row.isEnabled = modeSwitchingAllowed && supported
+                row.isClickable = modeSwitchingAllowed && supported
+                row.alpha = when {
+                    !supported -> 0.45f
+                    modeSwitchingAllowed -> baseAlpha
+                    else -> baseAlpha * 0.86f
+                }
             }
             switchMap.forEach { (key, sw) ->
                 val selected = key == mode
-                sw.isEnabled = modeSwitchingAllowed
+                val supported = AutomationModeStore.isModeSupported(this, key)
+                sw.isEnabled = modeSwitchingAllowed && supported
                 sw.alpha = when {
+                    !supported -> 0.45f
                     selected && modeSwitchingAllowed -> 1f
                     !selected && modeSwitchingAllowed -> 0.8f
                     selected -> 0.58f
@@ -995,7 +1239,6 @@ open class ToggleOptionsActivity : AppCompatActivity() {
                 }
             }
         }
-        refreshControlModeLockHint()
         refreshMixedChannelInteractivity()
         invalidateOptionsMenu()
         applySwitchAccentTints()
@@ -1004,9 +1247,26 @@ open class ToggleOptionsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (SwitchlyAppAccessGuard.blockIfLocked(this)) return
+        if (blockIfProtectionLockedForThisSection()) {
+            return
+        }
         refreshLiveLockUi()
         CustomAccentApplier.applyIfNeeded(this)
+    }
+
+    private fun allowsControlSettingsRecovery(): Boolean {
+        if (intent?.hasExtra(EXTRA_VIEW_SECTION) != true) {
+            return false
+        }
+        return normalizeSection(intent?.getStringExtra(EXTRA_VIEW_SECTION)) == SECTION_BLOCKING
+    }
+
+    private fun blockIfProtectionLockedForThisSection(): Boolean {
+        return if (allowsControlSettingsRecovery()) {
+            SwitchlyAppAccessGuard.blockControlSettingsIfLocked(this)
+        } else {
+            SwitchlyAppAccessGuard.blockIfLocked(this)
+        }
     }
 
     private fun applySwitchAccentTints() {
@@ -1024,7 +1284,7 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             ),
             intArrayOf(
                 accent,
-                ColorUtils.blendARGB(onSurface, Color.WHITE, 0.65f)
+                Color.WHITE
             )
         )
 
@@ -1069,9 +1329,9 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             ) {
                 this@apply.background = getDrawable(0)
             }
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply {
-                bottomMargin = dp(2)
+            setPadding(dp(7), dp(7), dp(7), dp(7))
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply {
+                bottomMargin = dp(0)
             }
             tintInfoIcon(this)
             setOnClickListener {
@@ -1094,7 +1354,7 @@ open class ToggleOptionsActivity : AppCompatActivity() {
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply {
-                    marginStart = dp(2)
+                    marginStart = dp(0)
                 }
             }
 
@@ -1104,7 +1364,7 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             ).apply {
                 gravity = android.view.Gravity.CENTER_HORIZONTAL
             }
-            switchView.translationX = -dp(2).toFloat()
+            switchView.translationX = 0f
 
             trailingStack.addView(detailsBtn)
             trailingStack.addView(switchView)
@@ -1144,20 +1404,12 @@ open class ToggleOptionsActivity : AppCompatActivity() {
         cardNfcLockedHint.visibility = if (locked) View.VISIBLE else View.GONE
     }
 
-    private fun refreshControlModeLockHint() {
-        val locked = SwitchModeStore.isEnabled(this)
-        tvControlModeLockHint.visibility = if (locked) View.VISIBLE else View.GONE
-        if (locked) {
-            tvControlModeLockHint.text = getString(R.string.control_mode_lock_inline_hint)
-        }
-    }
-
     private fun isMixedChannelEditingLocked(): Boolean {
-        return SwitchModeStore.isEnabled(this)
+        return SwitchlyAppAccessGuard.isControlSettingsLocked(this)
     }
 
     private fun isActiveAccessEditingLocked(): Boolean {
-        return SwitchModeStore.isEnabled(this)
+        return SwitchlyAppAccessGuard.isControlSettingsLocked(this)
     }
 
     private fun canEditMixedChannels(showToast: Boolean = true): Boolean {
@@ -1193,21 +1445,24 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             summaryId = R.id.tvQuickTileSummary,
             chevronId = R.id.ivQuickTileChevron,
             addedKey = KEY_QS_TILE_REQUESTED,
-            defaultSummary = R.string.pref_qs_tile_summary
+            defaultSummary = R.string.pref_qs_tile_summary,
+            supported = true
         )
         updateQuickSettingsTileRow(
             rowId = R.id.rowQrQuickTile,
             summaryId = R.id.tvQrQuickTileSummary,
             chevronId = R.id.ivQrQuickTileChevron,
             addedKey = KEY_QR_QS_TILE_REQUESTED,
-            defaultSummary = R.string.pref_qr_qs_tile_summary
+            defaultSummary = R.string.pref_qr_qs_tile_summary,
+            supported = AutomationModeStore.isCameraSupported(this)
         )
         updateQuickSettingsTileRow(
             rowId = R.id.rowBarcodeQuickTile,
             summaryId = R.id.tvBarcodeQuickTileSummary,
             chevronId = R.id.ivBarcodeQuickTileChevron,
             addedKey = KEY_BARCODE_QS_TILE_REQUESTED,
-            defaultSummary = R.string.pref_barcode_qs_tile_summary
+            defaultSummary = R.string.pref_barcode_qs_tile_summary,
+            supported = AutomationModeStore.isCameraSupported(this)
         )
     }
 
@@ -1216,18 +1471,29 @@ open class ToggleOptionsActivity : AppCompatActivity() {
         summaryId: Int,
         chevronId: Int,
         addedKey: String,
-        defaultSummary: Int
+        defaultSummary: Int,
+        supported: Boolean
     ) {
         val added = isQuickSettingsTileMarkedAdded(addedKey)
         findViewById<View>(rowId)?.apply {
-            isEnabled = !added
-            isClickable = !added
-            alpha = if (added) 0.52f else 1f
+            isEnabled = supported && !added
+            isClickable = supported && !added
+            alpha = if (!supported || added) 0.52f else 1f
         }
         findViewById<TextView>(summaryId)?.setText(
-            if (added) R.string.pref_qs_tile_already_added else defaultSummary
+            when {
+                !supported -> R.string.mode_not_supported_on_device
+                added -> R.string.pref_qs_tile_already_added
+                else -> defaultSummary
+            }
         )
-        findViewById<View>(chevronId)?.visibility = if (added) View.GONE else View.VISIBLE
+        findViewById<ImageView>(chevronId)?.apply {
+            visibility = if (supported) View.VISIBLE else View.GONE
+            setImageResource(
+                if (added) R.drawable.check_circle_24
+                else R.drawable.open_in_new_24
+            )
+        }
     }
 
     private fun refreshMixedChannelInteractivity() {
@@ -1258,18 +1524,8 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             if (showAccessWhileActive) View.VISIBLE else View.GONE
         findViewById<View>(R.id.rowMixedAllowProfileSwitching)?.visibility =
             if (showAccessWhileActive) View.VISIBLE else View.GONE
-        val qrTileVisible = showAccessWhileActive && AutomationModeStore.isQrChannelAllowed(this)
-        val barcodeTileVisible = showAccessWhileActive && AutomationModeStore.isBarcodeChannelAllowed(this)
         findViewById<View>(R.id.dividerAfterMixedAllowProfileSwitching)?.visibility =
-            if (qrTileVisible || barcodeTileVisible) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.rowQrQuickTile)?.visibility =
-            if (qrTileVisible) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.dividerAfterQrQuickTile)?.visibility =
-            if (qrTileVisible && barcodeTileVisible) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.rowBarcodeQuickTile)?.visibility =
-            if (barcodeTileVisible) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.dividerAfterBarcodeQuickTile)?.visibility =
-            if (barcodeTileVisible) View.VISIBLE else View.GONE
+            if (showAccessWhileActive) View.VISIBLE else View.GONE
         findViewById<View>(R.id.rowMixedAllowScheduleEditing)?.visibility =
             if (scheduleEditingVisible) View.VISIBLE else View.GONE
 
@@ -1315,10 +1571,10 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             R.id.rowMixedAllowProfileSwitching,
             R.id.rowMixedAllowScheduleEditing,
             R.id.rowMixedAllowNfcTagWriting,
-            R.id.rowLockSwitchlyAppAccess,
             R.id.rowAutostart,
             R.id.rowEmergency,
             R.id.rowShowTemporaryMode,
+            R.id.rowShowActiveDuration,
             R.id.rowShowEmergencyUnlock
         ).forEach {
             findViewById<View>(it)?.alpha = activeAccessRowAlpha
@@ -1329,10 +1585,10 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             R.id.switchMixedAllowProfileSwitching,
             R.id.switchMixedAllowScheduleEditing,
             R.id.switchMixedAllowNfcTagWriting,
-            R.id.switchLockSwitchlyAppAccess,
             R.id.switchAutostart,
             R.id.switchEmergency,
             R.id.switchShowTemporaryMode,
+            R.id.switchShowActiveDuration,
             R.id.switchShowEmergencyUnlock
         ).forEach {
             findViewById<SwitchMaterial>(it)?.apply {
@@ -1340,6 +1596,37 @@ open class ToggleOptionsActivity : AppCompatActivity() {
                 alpha = activeAccessSwitchAlpha
             }
         }
+
+        applyHardwareCapability(
+            rowId = R.id.rowMixedAllowNfc,
+            switchId = R.id.switchMixedAllowNfc,
+            supported = AutomationModeStore.isNfcSupported(this)
+        )
+        applyHardwareCapability(
+            rowId = R.id.rowMixedAllowQr,
+            switchId = R.id.switchMixedAllowQr,
+            supported = AutomationModeStore.isCameraSupported(this)
+        )
+        applyHardwareCapability(
+            rowId = R.id.rowMixedAllowBarcode,
+            switchId = R.id.switchMixedAllowBarcode,
+            supported = AutomationModeStore.isCameraSupported(this)
+        )
+        applyHardwareCapability(
+            rowId = R.id.rowMixedAllowNfcTagWriting,
+            switchId = R.id.switchMixedAllowNfcTagWriting,
+            supported = AutomationModeStore.isNfcSupported(this)
+        )
+        applyHardwareCapability(
+            rowId = R.id.rowEnablePairedUids,
+            switchId = R.id.switchEnablePairedUids,
+            supported = AutomationModeStore.isNfcSupported(this)
+        )
+        applyHardwareCapability(
+            rowId = R.id.rowAutoPairOnWrite,
+            switchId = R.id.switchAutoPairOnWrite,
+            supported = AutomationModeStore.isNfcSupported(this)
+        )
 
         // Quick Settings tile setup rows are safe to change while Switchly is active.
         // They only add/remove Android tiles and do not weaken the current blocking state.
@@ -1384,6 +1671,26 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             if (hasVisible) View.VISIBLE else View.GONE
 
         refreshRowDividers()
+    }
+
+    private fun applyHardwareCapability(rowId: Int, switchId: Int, supported: Boolean) {
+        if (supported) {
+            return
+        }
+
+        findViewById<View>(rowId)?.apply {
+            isEnabled = false
+            isClickable = false
+            alpha = 0.45f
+        }
+        val wasIgnoring = ignoreMixedChannelListener
+        ignoreMixedChannelListener = true
+        findViewById<SwitchMaterial>(switchId)?.apply {
+            isChecked = false
+            isEnabled = false
+            alpha = 0.45f
+        }
+        ignoreMixedChannelListener = wasIgnoring
     }
 
     private fun isRowVisible(viewId: Int): Boolean {
@@ -1480,17 +1787,6 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             R.id.rowAllowButtonEnable,
             R.id.rowMixedAllowNfcTagWriting
         )
-
-        setDividerAfter(
-            R.id.dividerAfterLockSwitchlyAppAccess,
-            R.id.rowLockSwitchlyAppAccess,
-            R.id.rowRequireNfcUnlock,
-            R.id.rowEnablePairedUids,
-            R.id.rowAutoPairOnWrite,
-            R.id.rowQuickTile,
-            R.id.rowQrQuickTile,
-            R.id.rowBarcodeQuickTile
-        )
         setDividerAfter(
             R.id.dividerRequireNfcUnlock,
             R.id.rowRequireNfcUnlock,
@@ -1503,13 +1799,6 @@ open class ToggleOptionsActivity : AppCompatActivity() {
         setDividerAfter(
             R.id.dividerAfterEnablePairedUids,
             R.id.rowEnablePairedUids,
-            R.id.rowAutoPairOnWrite,
-            R.id.rowQuickTile,
-            R.id.rowQrQuickTile,
-            R.id.rowBarcodeQuickTile
-        )
-        setDividerAfter(
-            R.id.dividerAfterAutoPairOnWrite,
             R.id.rowAutoPairOnWrite,
             R.id.rowQuickTile,
             R.id.rowQrQuickTile,
@@ -1543,6 +1832,14 @@ open class ToggleOptionsActivity : AppCompatActivity() {
         }
     }
 
+    private fun normalizeDisplayTarget(raw: String?): String? {
+        return when (raw?.trim()?.lowercase()) {
+            DISPLAY_TARGET_TILES -> DISPLAY_TARGET_TILES
+            DISPLAY_TARGET_WIDGETS -> DISPLAY_TARGET_WIDGETS
+            else -> null
+        }
+    }
+
     private fun applySectionFilter(section: String) {
         val normalized = normalizeSection(section) ?: return
         activeSectionFilter = normalized
@@ -1567,7 +1864,6 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             R.id.tvManageOtherBlockingFeaturesTitle,
             R.id.tvControlModeSection,
             R.id.tvControlModeSectionSummary,
-            R.id.tvControlModeLockHint,
             R.id.cardControlMode,
             R.id.tvMixedChannelsSection,
             R.id.tvMixedChannelsSectionSummary,
@@ -1580,7 +1876,18 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             R.id.cardSafetyControls,
             R.id.tvDisplayControlsSection,
             R.id.tvUiSectionSummary,
-            R.id.cardDisplayControls
+            R.id.tvDisplayHomeSection,
+            R.id.tvDisplayHomeSectionSummary,
+            R.id.cardDisplayHomeControls,
+            R.id.tvDisplayStatusSection,
+            R.id.tvDisplayStatusSectionSummary,
+            R.id.cardDisplayStatusControls,
+            R.id.tvDisplayTilesSection,
+            R.id.tvDisplayTilesSectionSummary,
+            R.id.cardDisplayTileControls,
+            R.id.tvDisplayWidgetsSection,
+            R.id.tvDisplayWidgetsSectionSummary,
+            R.id.cardDisplayWidgetControls
         )
 
         val showIds = when (normalized) {
@@ -1588,7 +1895,6 @@ open class ToggleOptionsActivity : AppCompatActivity() {
                 add(R.id.cardNfcLockedHint)
                 add(R.id.tvControlModeSection)
                 add(R.id.tvControlModeSectionSummary)
-                add(R.id.tvControlModeLockHint)
                 add(R.id.cardControlMode)
                 add(R.id.tvMixedChannelsSection)
                 add(R.id.tvMixedChannelsSectionSummary)
@@ -1597,7 +1903,10 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             SECTION_FEATURES -> setOf(
                 R.id.tvAdditionalFeaturesSection,
                 R.id.tvAdditionalFeaturesSectionSummary,
-                R.id.cardAdditionalFeatures
+                R.id.cardAdditionalFeatures,
+                R.id.tvDisplayStatusSection,
+                R.id.tvDisplayStatusSectionSummary,
+                R.id.cardDisplayStatusControls
             )
             SECTION_SAFETY -> setOf(
                 R.id.tvSafetyControlsSection,
@@ -1605,9 +1914,12 @@ open class ToggleOptionsActivity : AppCompatActivity() {
                 R.id.cardSafetyControls
             )
             SECTION_DISPLAY -> setOf(
-                R.id.tvDisplayControlsSection,
-                R.id.tvUiSectionSummary,
-                R.id.cardDisplayControls
+                R.id.tvDisplayTilesSection,
+                R.id.tvDisplayTilesSectionSummary,
+                R.id.cardDisplayTileControls,
+                R.id.tvDisplayWidgetsSection,
+                R.id.tvDisplayWidgetsSectionSummary,
+                R.id.cardDisplayWidgetControls
             )
             SECTION_OTHER -> setOf(
                 R.id.tvMixedChannelsSection,
@@ -1619,9 +1931,9 @@ open class ToggleOptionsActivity : AppCompatActivity() {
                 R.id.tvSafetyControlsSection,
                 R.id.tvProtectionSectionSummary,
                 R.id.cardSafetyControls,
-                R.id.tvDisplayControlsSection,
-                R.id.tvUiSectionSummary,
-                R.id.cardDisplayControls
+                R.id.tvDisplayStatusSection,
+                R.id.tvDisplayStatusSectionSummary,
+                R.id.cardDisplayStatusControls
             )
             else -> emptySet()
         }
@@ -1635,7 +1947,7 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             SECTION_BLOCKING -> R.id.tvControlModeSection
             SECTION_FEATURES -> R.id.tvAdditionalFeaturesSection
             SECTION_SAFETY -> R.id.tvSafetyControlsSection
-            SECTION_DISPLAY -> R.id.tvDisplayControlsSection
+            SECTION_DISPLAY -> R.id.tvDisplayTilesSection
             SECTION_OTHER -> R.id.tvMixedChannelsSection
             else -> null
         }
@@ -1648,7 +1960,7 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             }
         }
 
-        val scrollView = findViewById<android.widget.ScrollView>(R.id.scrollToggleOptions)
+        val scrollView = findViewById<ScrollView>(R.id.scrollToggleOptions)
         scrollView?.post {
             scrollView.scrollTo(0, 0)
         }
@@ -1658,13 +1970,13 @@ open class ToggleOptionsActivity : AppCompatActivity() {
         val anchorId = when (section) {
             SECTION_FEATURES -> R.id.tvAdditionalFeaturesSection
             SECTION_SAFETY -> R.id.tvSafetyControlsSection
-            SECTION_DISPLAY -> R.id.tvDisplayControlsSection
+            SECTION_DISPLAY -> R.id.tvDisplayTilesSection
             SECTION_BLOCKING -> R.id.tvControlModeSection
             SECTION_OTHER -> R.id.tvMixedChannelsSection
             else -> null
         } ?: return
 
-        val scroll = findViewById<android.widget.ScrollView>(R.id.scrollToggleOptions) ?: return
+        val scroll = findViewById<ScrollView>(R.id.scrollToggleOptions) ?: return
         val anchor = findViewById<View>(anchorId) ?: return
 
         scroll.post {
@@ -1673,12 +1985,18 @@ open class ToggleOptionsActivity : AppCompatActivity() {
         }
     }
 
-    private fun tintOutlinedActionButton(button: MaterialButton) {
-        val accent = AccentColor.getAccentColorInt(this)
-        button.strokeColor = ColorStateList.valueOf(accent)
-        button.setTextColor(accent)
-        button.iconTint = ColorStateList.valueOf(accent)
-        button.rippleColor = ColorStateList.valueOf(ColorUtils.setAlphaComponent(accent, 0x26))
+    private fun scrollToDisplayTarget(target: String?) {
+        val anchorId = when (target) {
+            DISPLAY_TARGET_TILES -> R.id.tvDisplayTilesSection
+            DISPLAY_TARGET_WIDGETS -> R.id.tvDisplayWidgetsSection
+            else -> return
+        }
+        val scroll = findViewById<ScrollView>(R.id.scrollToggleOptions) ?: return
+        val anchor = findViewById<View>(anchorId) ?: return
+        scroll.post {
+            val y = (anchor.top - dp(12)).coerceAtLeast(0)
+            scroll.smoothScrollTo(0, y)
+        }
     }
 
     private fun tintInfoIcon(button: ImageButton) {
@@ -1686,23 +2004,66 @@ open class ToggleOptionsActivity : AppCompatActivity() {
         ImageViewCompat.setImageTintList(button, ColorStateList.valueOf(accent))
     }
 
+    private fun tintLeadingIcon(row: View, color: Int) {
+        val group = row as? ViewGroup ?: return
+        fun tintFirstImage(viewGroup: ViewGroup): Boolean {
+            for (index in 0 until viewGroup.childCount) {
+                val child = viewGroup.getChildAt(index)
+                when (child) {
+                    is ImageButton -> Unit
+                    is ImageView -> {
+                        ImageViewCompat.setImageTintList(child, ColorStateList.valueOf(color))
+                        return true
+                    }
+                    is ViewGroup -> if (tintFirstImage(child)) return true
+                }
+            }
+            return false
+        }
+        tintFirstImage(group)
+    }
+
     companion object {
         const val EXTRA_SCROLL_TO_SECTION = "extra_scroll_to_section"
+        const val EXTRA_OPEN_HOME_MODE_DIALOG = "extra_open_home_mode_dialog"
         const val EXTRA_VIEW_SECTION = "extra_view_section"
+        const val EXTRA_DISPLAY_TARGET = "extra_display_target"
+        const val DISPLAY_TARGET_TILES = "tiles"
+        const val DISPLAY_TARGET_WIDGETS = "widgets"
         const val SECTION_BLOCKING = "blocking"
         const val SECTION_FEATURES = "features"
         const val SECTION_SAFETY = "safety"
         const val SECTION_DISPLAY = "display"
         const val SECTION_OTHER = "other"
-
         const val KEY_SHOW_NEXT_SCHEDULE = "pref_show_next_schedule"
         const val KEY_SHOW_QUICK_ACTIONS = "pref_show_quick_actions"
         const val KEY_SHOW_TEMPORARY_MODE = "pref_show_temporary_mode"
+        const val KEY_LOCK_ACTIVE_TEMPORARY_TIMER = "pref_lock_active_temporary_timer"
+        const val KEY_SHOW_ACTIVE_DURATION = "pref_show_active_duration"
         const val KEY_SHOW_EMERGENCY_UNLOCK = "pref_show_emergency_unlock"
+        const val KEY_HOME_LAYOUT_DETAILED = "home_layout_detailed"
+        const val KEY_HOME_LAYOUT_MODE = "home_layout_mode"
+        const val HOME_MODE_DEFAULT = "default"
+        const val HOME_MODE_SIMPLE = "simple"
+        const val HOME_MODE_ADVANCED = "advanced"
+        const val HOME_MODE_FOCUS = "focus"
+        const val HOME_MODE_CUSTOM = "custom"
+        const val KEY_HOME_CUSTOM_PROTECTION_CONTROL = "home_custom_protection_control"
+        const val KEY_HOME_CUSTOM_ACTIVE_TIMER = "home_custom_active_timer"
+        const val KEY_HOME_CUSTOM_MAIN_BUTTON = "home_custom_main_button"
+        const val KEY_HOME_CUSTOM_ACTIVE_PROFILE = "home_custom_active_profile"
+        const val KEY_HOME_CUSTOM_CONTROL_MODE = "home_custom_control_mode"
+        const val KEY_HOME_CUSTOM_TEMPORARY = "home_custom_temporary"
+        const val KEY_HOME_CUSTOM_EMERGENCY = "home_custom_emergency"
+        const val KEY_HOME_CUSTOM_QUICK_ACTIONS = "home_custom_quick_actions"
+        const val KEY_HOME_CUSTOM_NEXT_SCHEDULE = "home_custom_next_schedule"
+        const val KEY_HOME_CUSTOM_BLOCKED_APPS = "home_custom_blocked_apps"
+        const val KEY_HOME_CUSTOM_PROFILE_DROPDOWN = "home_custom_profile_dropdown"
+        const val KEY_HOME_CUSTOM_ORDER = "home_custom_order"
+        const val KEY_HOME_CUSTOM_PROTECTION_ORDER = "home_custom_protection_order"
         const val KEY_QS_TILE_REQUESTED = "pref_qs_tile_requested"
         const val KEY_QR_QS_TILE_REQUESTED = "pref_qr_qs_tile_requested"
         const val KEY_BARCODE_QS_TILE_REQUESTED = "pref_barcode_qs_tile_requested"
-
         fun start(context: Context) {
             context.startActivity(Intent(context, ToggleOptionsActivity::class.java))
         }

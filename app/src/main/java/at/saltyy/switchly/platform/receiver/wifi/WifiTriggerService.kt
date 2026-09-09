@@ -44,12 +44,14 @@ import at.saltyy.switchly.BuildConfig
 import at.saltyy.switchly.R
 import at.saltyy.switchly.platform.receiver.schedule.ScheduleReceiver
 import at.saltyy.switchly.ui.MainActivity
+import java.util.concurrent.ConcurrentHashMap
 
 class WifiTriggerService : Service() {
 
     private lateinit var cm: ConnectivityManager
-    private lateinit var wifi: WifiManager
+    private var wifi: WifiManager? = null
     private var cb: ConnectivityManager.NetworkCallback? = null
+    private val wifiCapsByNetwork = ConcurrentHashMap<Network, NetworkCapabilities>()
     private val handler = Handler(Looper.getMainLooper())
     private var retryCount = 0
 
@@ -58,9 +60,17 @@ class WifiTriggerService : Service() {
 
         // We are started via ContextCompat.startForegroundService().
         // If we don't call startForeground() fast enough (or it throws), Android will crash the app.
-        if (!ensureForegroundOrStop()) return
+        if (!ensureForegroundOrStop()) {
+            return
+        }
 
-        cm = getSystemService(ConnectivityManager::class.java)
+        val connectivityManager = getSystemService(ConnectivityManager::class.java)
+        if (connectivityManager == null) {
+            Log.e(TAG, "ConnectivityManager unavailable. Stopping trigger service.")
+            stopSelf()
+            return
+        }
+        cm = connectivityManager
         wifi = applicationContext.getSystemService(WifiManager::class.java)
 
         // Android 12+ may redact Wi‑Fi SSID/BSSID unless the callback explicitly requests location-sensitive transport info.
@@ -69,37 +79,61 @@ class WifiTriggerService : Service() {
                 FLAG_INCLUDE_LOCATION_INFO
             ) {
                 override fun onAvailable(network: Network) {
-                    handleWifiAvailable("available")
+                    runWifiCallback("available") {
+                        handleWifiAvailable("available")
+                    }
                 }
 
                 override fun onLost(network: Network) {
-                    handleWifiLost("lost")
+                    wifiCapsByNetwork.remove(network)
+                    runWifiCallback("lost") {
+                        handleWifiLost("lost")
+                    }
                 }
 
                 override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-                    if (!cacheWifiFromCaps(caps, "capabilitiesChanged")) {
-                        cacheWifiFromActiveNetwork("capabilitiesChangedFallback")
+                    if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                        wifiCapsByNetwork[network] = caps
+                    } else {
+                        wifiCapsByNetwork.remove(network)
                     }
-                    sendTick("capabilitiesChanged")
-                    scheduleWifiRetryIfNeeded("capabilitiesChanged")
+                    runWifiCallback("capabilitiesChanged") {
+                        if (!cacheWifiFromCaps(caps, "capabilitiesChanged")) {
+                            cacheWifiFromActiveNetwork("capabilitiesChangedFallback")
+                        }
+                        sendTick("capabilitiesChanged")
+                        scheduleWifiRetryIfNeeded("capabilitiesChanged")
+                    }
                 }
             }
         } else {
             object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
-                    handleWifiAvailable("available")
+                    runWifiCallback("available") {
+                        handleWifiAvailable("available")
+                    }
                 }
 
                 override fun onLost(network: Network) {
-                    handleWifiLost("lost")
+                    wifiCapsByNetwork.remove(network)
+                    runWifiCallback("lost") {
+                        handleWifiLost("lost")
+                    }
                 }
 
                 override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-                    if (!cacheWifiFromCaps(caps, "capabilitiesChanged")) {
-                        cacheWifiFromActiveNetwork("capabilitiesChangedFallback")
+                    if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                        wifiCapsByNetwork[network] = caps
+                    } else {
+                        wifiCapsByNetwork.remove(network)
                     }
-                    sendTick("capabilitiesChanged")
-                    scheduleWifiRetryIfNeeded("capabilitiesChanged")
+                    runWifiCallback("capabilitiesChanged") {
+                        if (!cacheWifiFromCaps(caps, "capabilitiesChanged")) {
+                            cacheWifiFromActiveNetwork("capabilitiesChangedFallback")
+                        }
+                        sendTick("capabilitiesChanged")
+                        scheduleWifiRetryIfNeeded("capabilitiesChanged")
+                    }
                 }
             }
         }
@@ -108,14 +142,37 @@ class WifiTriggerService : Service() {
             .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
             .build()
 
-        cm.registerNetworkCallback(req, cb!!)
-        refreshWifiStateAndTick("serviceStart")
+        val callback = cb
+        if (callback == null) {
+            Log.e(TAG, "Wi-Fi callback was not created. Stopping trigger service.")
+            stopSelf()
+            return
+        }
+
+        val registered = runCatching {
+            cm.registerNetworkCallback(req, callback)
+        }.onFailure { error ->
+            Log.e(TAG, "Failed to register Wi-Fi network callback", error)
+        }.isSuccess
+
+        if (!registered) {
+            stopSelf()
+            return
+        }
+
+        runCatching {
+            refreshWifiStateAndTick("serviceStart")
+        }.onFailure { error ->
+            Log.e(TAG, "Initial Wi-Fi trigger refresh failed", error)
+            stopSelf()
+        }
     }
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         cb?.let { runCatching { cm.unregisterNetworkCallback(it) } }
         cb = null
+        wifiCapsByNetwork.clear()
 
         runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
         super.onDestroy()
@@ -125,21 +182,26 @@ class WifiTriggerService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val ok = ensureForegroundOrStop()
-        if (ok && this::cm.isInitialized && this::wifi.isInitialized) {
-            refreshWifiStateAndTick("serviceCommand")
+        if (ok && this::cm.isInitialized) {
+            runWifiCallback("serviceCommand") {
+                refreshWifiStateAndTick("serviceCommand")
+            }
         }
-        return if (ok) START_STICKY else START_NOT_STICKY
+        return if (ok) {
+            START_STICKY
+        } else {
+            START_NOT_STICKY
+        }
     }
 
-    /**
-     * Returns true if we successfully entered the foreground.
-     * If we can't (e.g. permission/policy), we stop ourselves to avoid
-     * ForegroundServiceDidNotStartInTimeException.
-     */
+    // Tracks whether startForeground() completed successfully.
+    // On permission or policy failure, the service stops before Android times it out.
     private var foregroundStarted = false
 
     private fun ensureForegroundOrStop(): Boolean {
-        if (foregroundStarted) return true
+        if (foregroundStarted) {
+            return true
+        }
 
         val nm = getSystemService(NotificationManager::class.java)
 
@@ -149,7 +211,12 @@ class WifiTriggerService : Service() {
                     NOTIF_CHANNEL_ID,
                     getString(R.string.notif_channel_wifi_triggers_name),
                     NotificationManager.IMPORTANCE_LOW
-                ).apply { description = getString(R.string.notif_channel_wifi_triggers_desc) }
+                ).apply {
+                    description = getString(R.string.notif_channel_wifi_triggers_desc)
+                    setSound(null, null)
+                    enableVibration(false)
+                    setShowBadge(false)
+                }
             )
         }
 
@@ -198,7 +265,17 @@ class WifiTriggerService : Service() {
             .setContentTitle(getString(R.string.notif_wifi_schedules_title))
             .setContentText(getString(R.string.notif_wifi_schedules_content))
             .setContentIntent(contentPi)
+            .setSilent(true)
+            .setDefaults(0)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
+    }
+
+    private fun runWifiCallback(reason: String, action: () -> Unit) {
+        runCatching(action).onFailure { error ->
+            Log.e(TAG, "Wi-Fi trigger callback failed: $reason", error)
+            stopSelf()
+        }
     }
 
     private fun sendTick(reason: String) {
@@ -231,13 +308,15 @@ class WifiTriggerService : Service() {
         // During Wi‑Fi roaming/reconnect Android can deliver onLost for the previous Wi‑Fi network after a new Wi‑Fi network is already available.
         // Clearing the SSID too early can make Wi‑Fi schedules wait forever for a new SSID event.
         handler.postDelayed({
-            val stillOnWifi = cacheWifiFromAnyWifiNetwork("${reason}Verify")
-            if (stillOnWifi) {
-                sendTick("${reason}_still_connected")
-                scheduleWifiRetryIfNeeded("${reason}Verify")
-            } else {
-                clearCachedWifi(reason)
-                sendTick(reason)
+            runWifiCallback("${reason}Verify") {
+                val stillOnWifi = cacheWifiFromAnyWifiNetwork("${reason}Verify")
+                if (stillOnWifi) {
+                    sendTick("${reason}_still_connected")
+                    scheduleWifiRetryIfNeeded("${reason}Verify")
+                } else {
+                    clearCachedWifi(reason)
+                    sendTick(reason)
+                }
             }
         }, WIFI_LOST_VERIFY_DELAY_MS)
     }
@@ -248,51 +327,41 @@ class WifiTriggerService : Service() {
         val net = cm.activeNetwork
         if (net != null) {
             val caps = cm.getNetworkCapabilities(net)
-            if (caps != null && cacheWifiFromCaps(caps, reason)) return true
+            if (caps != null && cacheWifiFromCaps(caps, reason)) {
+                return true
+            }
         }
         return cacheWifiFromAnyWifiNetwork(reason)
     }
 
     private fun cacheWifiFromAnyWifiNetwork(reason: String): Boolean {
-        val nets = allNetworksCompat(cm)
-        for (n in nets) {
-            val caps = cm.getNetworkCapabilities(n) ?: continue
+        for (caps in wifiCapsByNetwork.values) {
             if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) continue
-            if (cacheWifiFromCaps(caps, "$reason(allNetworks)")) return true
+            if (cacheWifiFromCaps(caps, "$reason(callbackCache)")) {
+                return true
+            }
         }
         return false
     }
 
-    private fun allNetworksCompat(cm: ConnectivityManager): Array<Network> {
-        val value = runCatching {
-            cm.javaClass.getMethod("getAllNetworks").invoke(cm)
-        }.getOrNull()
-        return (value as? Array<*>)?.filterIsInstance<Network>()?.toTypedArray() ?: emptyArray()
-    }
-
     private fun cacheWifiFromCaps(caps: NetworkCapabilities, reason: String): Boolean {
-        if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return false
+        if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+            return false
+        }
 
         var ssid: String? = null
         var bssid: String? = null
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // API 29+: NetworkCapabilities is the authoritative Wi-Fi source.
             val wifiInfo = caps.transportInfo as? WifiInfo
             if (wifiInfo != null) {
                 ssid = wifiInfo.ssid
                 bssid = wifiInfo.bssid
             }
-
-            // Some OEMs return null transportInfo even while connected to Wi-Fi.
-            // Compatibility fallback to WifiManager connection info (still requires Location permission on modern Android).
-            if (ssid.isNullOrBlank() && bssid.isNullOrBlank()) {
-                readWifiInfoCompat()?.let { info ->
-                    ssid = info.ssid
-                    bssid = info.bssid
-                }
-            }
         } else {
-            readWifiInfoCompat()?.let { info ->
+            // API 27/28 only: transportInfo cannot expose WifiInfo yet.
+            readWifiInfoLegacyApi27To28()?.let { info ->
                 ssid = info.ssid
                 bssid = info.bssid
             }
@@ -313,7 +382,9 @@ class WifiTriggerService : Service() {
                 b.isNotBlank() && !b.equals("02:00:00:00:00:00", ignoreCase = true)
             }
 
-        if (cleanSsid == null && cleanBssid == null) return false
+        if (cleanSsid == null && cleanBssid == null) {
+            return false
+        }
 
         getSharedPreferences(PREFS_WIFI, MODE_PRIVATE).edit {
             if (cleanSsid != null) putString(KEY_LAST_SSID, cleanSsid) else remove(KEY_LAST_SSID)
@@ -326,30 +397,30 @@ class WifiTriggerService : Service() {
         return true
     }
 
-    private fun readWifiInfoCompat(): WifiInfo? {
+    private fun readWifiInfoLegacyApi27To28(): WifiInfo? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return null
+        val wifiManager = wifi ?: return null
         return try {
-            wifiConnectionInfoCompat(wifi)
+            wifiManager.javaClass.getMethod("getConnectionInfo").invoke(wifiManager) as? WifiInfo
         } catch (_: SecurityException) {
             null
         } catch (_: Throwable) {
             null
         }
     }
-
-    private fun wifiConnectionInfoCompat(wifiManager: WifiManager): WifiInfo? {
-        return runCatching {
-            wifiManager.javaClass.getMethod("getConnectionInfo").invoke(wifiManager) as? WifiInfo
-        }.getOrNull()
-    }
     private fun scheduleWifiRetryIfNeeded(reason: String) {
         val hasWifiSchedules = at.saltyy.switchly.data.prefs.ScheduleStore
             .hasEnabledWifiSchedules(applicationContext)
-        if (!hasWifiSchedules) return
+        if (!hasWifiSchedules) {
+            return
+        }
 
         val prefs = getSharedPreferences(PREFS_WIFI, MODE_PRIVATE)
         val alreadySsid = prefs.getString(KEY_LAST_SSID, null)
         val alreadyBssid = prefs.getString(KEY_LAST_BSSID, null)
-        if (!alreadySsid.isNullOrBlank() || !alreadyBssid.isNullOrBlank()) return
+        if (!alreadySsid.isNullOrBlank() || !alreadyBssid.isNullOrBlank()) {
+            return
+        }
 
         if (retryCount >= 5) {
             Log.w(TAG, "Wi-Fi info still null after retries ($reason). Likely Location OFF/no Precise/permission.")
@@ -364,8 +435,10 @@ class WifiTriggerService : Service() {
         retryCount++
 
         handler.postDelayed({
-            cacheWifiFromActiveNetwork("retry#$retryCount")
-            sendTick("retry")
+            runWifiCallback("retry") {
+                cacheWifiFromActiveNetwork("retry#$retryCount")
+                sendTick("retry")
+            }
         }, delay)
 
         dbg("scheduled Wi-Fi retry in ${delay}ms ($reason)")
@@ -385,7 +458,7 @@ class WifiTriggerService : Service() {
 
     companion object {
         private const val TAG = "WifiTriggerService"
-        private const val NOTIF_CHANNEL_ID = "switchly_wifi_triggers"
+        private const val NOTIF_CHANNEL_ID = "switchly_wifi_triggers_silent"
         private const val NOTIF_ID = 23003
         private const val PREFS_WIFI = "switchly_wifi_cache"
         private const val KEY_LAST_SSID = "last_ssid"

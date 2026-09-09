@@ -2,9 +2,30 @@
 <resources>
 
     <!-- ====================================================== -->
+    <!-- Rules hub -->
+    <!-- ====================================================== -->
+    <string name="rules_hub_title">Regeln</string>
+    <string name="rules_hub_profiles_section">Profile</string>
+    <string name="rules_hub_categories_section">Regeln für dieses Profil</string>
+    <string name="switchly_rules_locked_title">Regeln öffnen?</string>
+    <string name="rules_restricted_open_message">Switchly ist aktiv. Du kannst dem aktiven Profil weiterhin zusätzlichen Schutz hinzufügen. Änderungen, die Schutz entfernen, erlaubte Ausnahmen erweitern, den Regelmodus wechseln oder geschützte Einstellungen bearbeiten, bleiben gesperrt.</string>
+    <string name="rules_open_restricted">Regeln öffnen</string>
+    <string name="rules_apps_title">App-Regeln</string>
+    <string name="rules_apps_summary">Blockierte oder erlaubte Apps, Limits und App-Regeln auswählen</string>
+    <string name="rules_websites_title">Website-Regeln</string>
+    <string name="rules_websites_summary">Blockierte oder erlaubte Website-/Domain-Regeln für das aktive Profil auswählen</string>
+    <string name="rules_inapp_title">In-App-Regeln</string>
+    <string name="rules_inapp_summary">Blockierte oder erlaubte Shorts, Reels, Feeds und andere unterstützte In-App-Bereiche auswählen</string>
+
+    <!-- ====================================================== -->
     <!-- Automatic blocking -->
     <!-- ====================================================== -->
     <string name="app_picker_auto_block_new_apps_title">Neu installierte Apps automatisch blockieren</string>
-    <string name="app_picker_auto_block_new_apps_summary">Wenn aktiviert, werden neu installierte startbare Apps automatisch zu diesem Profil hinzugefügt. „Alle auswählen“ aktiviert das auch für zukünftige Installationen.</string>
+    <string name="app_picker_auto_block_new_apps_summary">Neu installierte startbare Apps werden automatisch zu diesem Profil hinzugefügt. Sicherheitsrelevante Apps werden übersprungen.</string>
+
+    <!-- ====================================================== -->
+    <!-- Active protection editing -->
+    <!-- ====================================================== -->
+    <string name="rules_tighten_only_active_message">Während Switchly aktiv ist, kannst du zusätzlichen Schutz hinzufügen. Bestehenden Schutz zu entfernen oder erlaubte Ausnahmen zu erweitern erfordert weiterhin eine erlaubte Steueraktion.</string>
 
 </resources>

@@ -54,6 +54,22 @@
             app:iconSpaceReserved="false" />
 
         <Preference
+            android:key="pref_home_mode_appearance"
+            android:layout="@layout/item_pref_card"
+            android:title="@string/pref_home_layout_mode_title"
+            android:summary="@string/pref_home_layout_mode_summary"
+            android:icon="@drawable/dashboard_24"
+            app:iconSpaceReserved="false" />
+
+        <Preference
+            android:key="pref_customize_home_appearance"
+            android:layout="@layout/item_pref_card"
+            android:title="@string/pref_home_layout_custom_title"
+            android:summary="@string/pref_home_layout_custom_summary"
+            android:icon="@drawable/tune_24"
+            app:iconSpaceReserved="false" />
+
+        <Preference
             android:key="pref_theme_color"
             android:layout="@layout/item_pref_card"
             android:title="@string/pref_theme_color_title"
@@ -66,7 +82,7 @@
             android:layout="@layout/item_pref_card"
             android:title="@string/pref_language_title"
             android:summary="@string/pref_language_summary"
-            android:icon="@drawable/language_24"
+            android:icon="@drawable/translate_24"
             app:iconSpaceReserved="false" />
 
     </PreferenceScreen>
@@ -97,13 +113,6 @@
             app:iconSpaceReserved="false" />
 
     </PreferenceScreen>
-
-    <PreferenceCategory
-        android:key="category_settings_data"
-        android:order="45"
-        android:layout="@layout/item_pref_section_header"
-        android:title="@string/settings_section_data"
-        app:iconSpaceReserved="false" />
 
     <!-- ACCOUNT -->
     <PreferenceScreen
@@ -179,15 +188,15 @@
                     android:summary="@string/pref_file_restore_summary"
                     android:icon="@drawable/cloud_download_24"
                     app:iconSpaceReserved="false" />
-
-                <Preference
-                    android:key="pref_cloud_delete_backups"
-                    android:layout="@layout/item_pref_card"
-                    android:title="@string/pref_cloud_delete_backups_title"
-                    android:summary="@string/pref_cloud_delete_backups_summary"
-                    android:icon="@drawable/delete_24"
-                    app:iconSpaceReserved="false" />
             </PreferenceScreen>
+
+            <Preference
+                android:key="pref_cloud_delete_backups"
+                android:layout="@layout/item_pref_card"
+                android:title="@string/pref_cloud_delete_backups_title"
+                android:summary="@string/pref_cloud_delete_backups_summary"
+                android:icon="@drawable/delete_24"
+                app:iconSpaceReserved="false" />
         </PreferenceScreen>
 
         <Preference
@@ -234,19 +243,11 @@
             app:iconSpaceReserved="false" />
 
         <Preference
-            android:key="pref_troubleshooting"
-            android:layout="@layout/item_pref_card"
-            android:title="@string/troubleshooting_title"
-            android:summary="@string/troubleshooting_pref_summary"
-            android:icon="@drawable/help_24"
-            app:iconSpaceReserved="false" />
-
-        <Preference
             android:key="pref_other_help_contact"
             android:layout="@layout/item_pref_card"
             android:title="@string/settings_contact_support_title"
             android:summary="@string/settings_contact_support_summary"
-            android:icon="@drawable/mail_24"
+            android:icon="@drawable/help_24"
             app:iconSpaceReserved="false" />
 
         <Preference
@@ -278,7 +279,7 @@
                 android:layout="@layout/item_pref_card"
                 android:title="@string/about_device_info_title"
                 android:summary="@string/about_device_info_summary"
-                android:icon="@drawable/info_24"
+                android:icon="@drawable/mobile_24"
                 app:iconSpaceReserved="false" />
 
             <Preference
@@ -286,15 +287,23 @@
                 android:layout="@layout/item_pref_card"
                 android:title="@string/about_developer_info_title"
                 android:summary="@string/about_developer_info_summary"
-                android:icon="@drawable/info_24"
+                android:icon="@drawable/developer_mode_24"
                 app:iconSpaceReserved="false" />
 
             <Preference
-                android:key="pref_developer_mode"
+                android:key="pref_privacy_report"
                 android:layout="@layout/item_pref_card"
-                android:title="@string/developer_mode_title"
-                android:summary="@string/developer_mode_settings_summary"
-                android:icon="@drawable/tune_24"
+                android:title="@string/privacy_report_title"
+                android:summary="@string/privacy_report_settings_summary"
+                android:icon="@drawable/security_24"
+                app:iconSpaceReserved="false" />
+
+            <Preference
+                android:key="pref_about_store"
+                android:layout="@layout/item_pref_card"
+                android:title="@string/about_store_label"
+                android:summary="@string/store_card_summary"
+                android:icon="@drawable/nfc_24"
                 app:iconSpaceReserved="false" />
 
             <Preference

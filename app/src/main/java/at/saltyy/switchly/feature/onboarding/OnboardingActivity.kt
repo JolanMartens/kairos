@@ -27,43 +27,73 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
-import android.os.PowerManager
 import android.provider.Settings
+import at.saltyy.switchly.data.prefs.AutomationModeStore
+import at.saltyy.switchly.data.prefs.ExactAlarmPermissionSync
+import at.saltyy.switchly.data.prefs.NotificationBlockStore
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.enableEdgeToEdge
-import androidx.appcompat.app.AlertDialog
-import androidx.core.app.NotificationManagerCompat
+import androidx.activity.addCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
-import androidx.core.content.getSystemService
 import androidx.core.graphics.ColorUtils
 import androidx.core.net.toUri
+import androidx.core.view.ViewCompat
+import androidx.core.view.doOnLayout
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
+import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import at.saltyy.switchly.R
 import at.saltyy.switchly.blocking.SwitchlyAccessibilityService
 import at.saltyy.switchly.data.onboarding.OnboardingPage
-import at.saltyy.switchly.data.prefs.EmergencyBypassStore
 import at.saltyy.switchly.data.prefs.ProfileStore
+import at.saltyy.switchly.data.prefs.ScheduleStore
 import at.saltyy.switchly.data.prefs.SwitchModeStore
 import at.saltyy.switchly.feature.onboarding.adapters.OnboardingPagerAdapter
+import at.saltyy.switchly.feature.faq.FaqActivity
+import at.saltyy.switchly.feature.settings.AppLockSettingsActivity
+import at.saltyy.switchly.feature.settings.BlockingFeaturesActivity
+import at.saltyy.switchly.feature.settings.HomeModeDialogHelper
 import at.saltyy.switchly.feature.picker.AppPickerActivity
-import at.saltyy.switchly.feature.premium.PremiumInfoActivity
-import at.saltyy.switchly.feature.profiles.ManageProfilesActivity
+import at.saltyy.switchly.feature.schedule.SchedulesActivity
+import at.saltyy.switchly.feature.settings.AccessibilityDisclosure
 import at.saltyy.switchly.feature.settings.PermissionsActivity
 import at.saltyy.switchly.feature.settings.ToggleOptionsActivity
+import at.saltyy.switchly.feature.tools.ManageKeysActivity
+import at.saltyy.switchly.feature.support.SupportActivity
+import at.saltyy.switchly.feature.usage.IgnoredUsageAppsActivity
 import at.saltyy.switchly.feature.usage.UsageStatsRepo
-import at.saltyy.switchly.nfc.NfcWriterActivity
 import at.saltyy.switchly.theme.AccentColor
 import at.saltyy.switchly.ui.MainActivity
 import at.saltyy.switchly.ui.ThemeUtils
 import at.saltyy.switchly.ui.dialog.showAccented
+import at.saltyy.switchly.ui.dialog.styleSwitchlyDialogButtons
+import at.saltyy.switchly.util.BatteryOptimizationRequest
+import at.saltyy.switchly.util.AdvancedProtectionCompat
+import at.saltyy.switchly.util.PackageManagerApiCompat
+import at.saltyy.switchly.util.PermissionSetupChecks
 import at.saltyy.switchly.util.PermissionUtils
+import at.saltyy.switchly.util.NfcLaunchAccessCompat
 import at.saltyy.switchly.util.getIntCompat
+import at.saltyy.switchly.util.FrameworkApi34Compat
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.checkbox.MaterialCheckBox
+import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.switchmaterial.SwitchMaterial
 
 class OnboardingActivity : ComponentActivity() {
 
@@ -71,27 +101,48 @@ class OnboardingActivity : ComponentActivity() {
         private const val PREFS = "switchly_prefs"
         private const val KEY_DONE = "onboarding_done"
         private const val KEY_VERSION = "onboarding_version"
-        private const val KEY_TILE_INFO = "onboard_enable_tile"
+        private const val KEY_CONTROLS_VISITED = "onboard_controls_visited"
         const val EXTRA_FROM_ONBOARDING = "extra_from_onboarding"
         const val EXTRA_FORCE = "extra_force_tutorial"
         /**
          * Bump this whenever the onboarding flow changes in a way that requires existing users to go through it again.
+         * From 220 on, the version is identical to the release number.
          * v1: initial release
          * v2: change app blocking core permission to Accessibility.
          * v3: add required Usage Access step + 7-day usage summary.
          * v4: previously made battery optimization required + improved permission completion states.
          * v5: hide quick summary until Usage Access is granted + add second opt-in confirm for NFC-required optional toggle.
          * v6: onboarding optional-features NFC toggle now shows the same immediate confirm popup as Settings.
+         * v220: rework onboarding flow to multiple pages + add new required steps for notification blocking and schedule permissions.
+         * v221: refresh setup for Launch via NFC guidance and 2.2.1 beta permission/backup polish.
+         * v222: compact spacing, shared permission checks, optional in-flow usage preview and icon-based review flow.
          */
-        const val ONBOARDING_VERSION = 8
-
+        const val ONBOARDING_VERSION = 222
     }
 
     private var forced: Boolean = false
-
     private lateinit var pager: ViewPager2
+    private lateinit var compatPageContainer: FrameLayout
     private lateinit var pages: List<OnboardingPage>
     private lateinit var pagerAdapter: OnboardingPagerAdapter
+    private var useCompatPagerFallback: Boolean = false
+    private var compatPageIndex: Int = 0
+    private lateinit var btnNext: MaterialButton
+    private lateinit var btnSkip: MaterialButton
+    private lateinit var btnOptionalSetup: MaterialButton
+    private lateinit var buttonSpacer: View
+
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        if (::pager.isInitialized && ::pagerAdapter.isInitialized) {
+            if (useCompatPagerFallback) {
+                renderCompatPage()
+            } else {
+                pagerAdapter.notifyItemChanged(pager.currentItem)
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeUtils.applyAccentTheme(this)
@@ -99,7 +150,6 @@ class OnboardingActivity : ComponentActivity() {
         setContentView(R.layout.activity_onboarding)
 
         forced = intent.getBooleanExtra(EXTRA_FORCE, false)
-
         val sp = getSharedPreferences(PREFS, MODE_PRIVATE)
 
         // Cloud restore may rehydrate integer prefs as Long (Firestore stores integral numbers as Long).
@@ -113,60 +163,89 @@ class OnboardingActivity : ComponentActivity() {
             return
         }
 
-        enableEdgeToEdge()
+        if (!FrameworkApi34Compat.needsWindowInsetsCrashShield()) {
+            WindowCompat.enableEdgeToEdge(window)
+        }
 
         pager = findViewById(R.id.viewPager)
-        val btnNext = findViewById<MaterialButton>(R.id.btn_next)
-        val btnSkip = findViewById<MaterialButton>(R.id.btn_skip)
+        compatPageContainer = findViewById(R.id.compatPageContainer)
+        useCompatPagerFallback = FrameworkApi34Compat.needsCrashShield()
+        btnNext = findViewById(R.id.btn_next)
+        btnSkip = findViewById(R.id.btn_skip)
+        btnOptionalSetup = findViewById(R.id.btn_optional_setup)
+        buttonSpacer = findViewById(R.id.onboardingButtonSpacer)
 
+        applySystemBarInsets()
         applyFooterButtonAccent(btnSkip, btnNext)
 
         pages = buildPages()
-        pagerAdapter = OnboardingPagerAdapter(activity = this, pages = pages)
-        pager.adapter = pagerAdapter
-
-        // Start at the first incomplete required step (e.g. missing permissions)
-        val firstIncompleteRequired = pages.indexOfFirst {
-            it.level == OnboardingPage.Level.REQUIRED && it.completionCheck != null && !it.completionCheck.invoke(this)
+        pagerAdapter = OnboardingPagerAdapter(
+            activity = this,
+            pages = pages
+        )
+        if (useCompatPagerFallback) {
+            // ViewPager2 initializes AndroidX accessibility actions while setting its adapter.
+            // On the inconsistent API-34 image that direct link itself crashes, so render the exact same page view manually and keep Next/Back navigation in this activity.
+            pager.visibility = View.GONE
+            compatPageContainer.visibility = View.VISIBLE
+            renderCompatPage()
+        } else {
+            pager.adapter = pagerAdapter
+            installRequiredPageSwipeGuard()
+            pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+                override fun onPageSelected(position: Int) {
+                    updateButtons(position)
+                }
+            })
         }
-        if (firstIncompleteRequired >= 0) {
-            pager.setCurrentItem(firstIncompleteRequired, false)
-        }
-
-        fun updateButtons(pos: Int) {
-            val last = pos == pages.lastIndex
-            btnNext.text = if (last) getString(R.string.onb_done) else getString(R.string.onb_next)
-        }
-
-        updateButtons(pager.currentItem)
-
-        pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
-            override fun onPageSelected(position: Int) {
-                updateButtons(position)
+        onBackPressedDispatcher.addCallback(this) {
+            val position = currentPageIndex()
+            if (position > 0) {
+                setPageIndex(position - 1, smooth = true)
+            } else {
+                leaveOnboarding()
             }
-        })
+        }
+
+        updateButtons(currentPageIndex())
 
         btnSkip.setOnClickListener {
-            val firstIncompleteRequired = pages.indexOfFirst {
-                it.level == OnboardingPage.Level.REQUIRED && it.completionCheck != null && !it.completionCheck.invoke(this)
+            val currentPage = pages.getOrNull(currentPageIndex())
+            if (currentPage?.type == OnboardingPage.Type.OPTIONAL_SETUP) {
+                finishOnboarding()
+            } else if (forced) {
+                // Forced tutorial views return to their caller without changing onboarding state.
+                leaveOnboarding()
+            } else {
+                // "Skip" should stay skipped for this onboarding version. Missing setup is still
+                // surfaced through Permissions/Setup Health without reopening onboarding on launch.
+                markSkipped()
+                leaveOnboarding()
             }
-            if (firstIncompleteRequired >= 0) {
-                pager.setCurrentItem(firstIncompleteRequired, true)
-                Toast.makeText(
-                    this,
-                    pages[firstIncompleteRequired].requiredMessage ?: getString(R.string.onb_required_step),
-                    Toast.LENGTH_SHORT
-                ).show()
-                return@setOnClickListener
-            }
+        }
 
-            if (!forced) markDone()
-            finishToMain()
+        btnOptionalSetup.setOnClickListener {
+            val optionalPage = pages.indexOfFirst { it.type == OnboardingPage.Type.OPTIONAL_SETUP }
+            if (optionalPage >= 0) {
+                setPageIndex(optionalPage, smooth = true)
+            }
         }
 
         btnNext.setOnClickListener {
-            val pos = pager.currentItem
+            val pos = currentPageIndex()
             val page = pages.getOrNull(pos)
+
+            // The review list is editable.
+            // Keep the core requirement intact if apps were removed there before the user starts Switchly.
+            if (page?.type == OnboardingPage.Type.REVIEW && !hasPickedApps(this)) {
+                MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.onb_pick_title)
+                    .setMessage(R.string.onb_required_pick_apps)
+                    .setPositiveButton(R.string.onb_pick_action) { _, _ -> openOnboardingAppPicker() }
+                    .setNegativeButton(R.string.cancel, null)
+                    .showAccented()
+                return@setOnClickListener
+            }
 
             // Gate required permission steps
             if (page != null && page.level == OnboardingPage.Level.REQUIRED && page.completionCheck != null) {
@@ -185,11 +264,14 @@ class OnboardingActivity : ComponentActivity() {
                 }
             }
 
-            if (pos < pages.lastIndex) {
-                pager.currentItem = pos + 1
+            val finishesOnboarding = page?.type == OnboardingPage.Type.REVIEW ||
+                (page?.type == OnboardingPage.Type.OPTIONAL_SETUP && pos == lastOptionalSetupPageIndex()) ||
+                pos == pages.lastIndex
+
+            if (!finishesOnboarding) {
+                setPageIndex(pos + 1, smooth = true)
             } else {
-                if (!forced) markDone()
-                finishToMain()
+                finishOnboarding()
             }
         }
     }
@@ -202,255 +284,1072 @@ class OnboardingActivity : ComponentActivity() {
             }
         }
 
-        // Rebuild pages if Usage Access changed so Quick Summary is only shown when permission is granted.
-        val shouldShowSummary = UsageStatsRepo.hasUsageAccess(this)
-        val hasSummaryPage = pages.any { it.type == OnboardingPage.Type.USAGE_SUMMARY }
-        if (shouldShowSummary != hasSummaryPage) {
-            val oldPos = pager.currentItem
-            val oldPage = pages.getOrNull(oldPos)
-
-            pages = buildPages()
-            pagerAdapter = OnboardingPagerAdapter(activity = this, pages = pages)
-            pager.adapter = pagerAdapter
-
-            val target = oldPage?.let { previous ->
-                pages.indexOfFirst { now -> now.type == previous.type && now.title == previous.title }
-                    .takeIf { it >= 0 }
-            } ?: oldPos.coerceIn(0, pages.lastIndex)
-            pager.setCurrentItem(target, false)
+        if (!::pager.isInitialized || !::pages.isInitialized) {
+            return
         }
 
-        // Refresh current page (permission states can change in Settings)
-        val pos = pager.currentItem.coerceIn(0, pages.lastIndex)
-        pagerAdapter.notifyItemChanged(pos)
-
-        // Refresh usage summary page when it exists.
-        val summaryIdx = pages.indexOfFirst { it.type == OnboardingPage.Type.USAGE_SUMMARY }
-        if (summaryIdx >= 0) pagerAdapter.notifyItemChanged(summaryIdx)
-
-        // If the current page was a required permission step and it is now complete, auto-advance once.
+        if (UsageStatsRepo.hasUsageAccess(this)) {
+            OnboardingUsagePreviewRenderer.prefetch(this)
+        }
+        rebuildPagesKeepingPosition()
+        val pos = currentPageIndex().coerceIn(0, pages.lastIndex)
         val page = pages.getOrNull(pos) ?: return
         if (page.level == OnboardingPage.Level.REQUIRED && page.completionCheck?.invoke(this) == true) {
-            if (pos < pages.lastIndex) {
-                pager.post { pager.currentItem = pos + 1 }
+            if (pos < pages.lastIndex && shouldAutoAdvanceAfterReturn(page)) {
+                activePageHost().post { setPageIndex(pos + 1, smooth = true) }
             }
         }
     }
 
-    /**
-     * Onboarding dialog: configure BOTH toggles directly
-     * - Require NFC to unlock (Hard Lock)
-     * - Show QR Button (Top bar)
-     */
-    private fun showOptionalFeaturesDialog() {
-        val view = layoutInflater.inflate(R.layout.dialog_onboarding_optional_features, null)
-        val swNfc = view.findViewById<SwitchMaterial>(R.id.swRequireNfcUnlock)
+    private fun currentPageIndex(): Int =
+        if (useCompatPagerFallback) compatPageIndex else pager.currentItem
 
-        val initialNfcRequired = SwitchModeStore.isNfcRequiredForDisable(this)
-        var ignoreNfcListener = false
-        var nfcEnableConfirmedInDialog = initialNfcRequired
+    private fun activePageHost(): View =
+        if (useCompatPagerFallback) compatPageContainer else pager
 
-        // current values
-        swNfc.isChecked = initialNfcRequired
+    private fun setPageIndex(index: Int, smooth: Boolean) {
+        if (!::pages.isInitialized || pages.isEmpty()) return
+        val safeIndex = index.coerceIn(0, pages.lastIndex)
+        if (useCompatPagerFallback) {
+            compatPageIndex = safeIndex
+            renderCompatPage()
+            updateButtons(safeIndex)
+        } else {
+            pager.setCurrentItem(safeIndex, smooth)
+        }
+    }
 
-        // Onboarding should have the same explicit opt-in safety confirmation as Settings.
-        swNfc.setOnCheckedChangeListener { _, isChecked ->
-            if (ignoreNfcListener) return@setOnCheckedChangeListener
+    private fun renderCompatPage() {
+        if (!useCompatPagerFallback || !::compatPageContainer.isInitialized || pages.isEmpty()) return
+        compatPageIndex = compatPageIndex.coerceIn(0, pages.lastIndex)
+        compatPageContainer.removeAllViews()
+        val pageView = layoutInflater.inflate(
+            R.layout.item_onboarding_page,
+            compatPageContainer,
+            false,
+        )
+        OnboardingPagerAdapter.StandardVH(pageView).bind(this, pages[compatPageIndex])
+        compatPageContainer.addView(pageView)
+    }
 
-            if (isChecked && !nfcEnableConfirmedInDialog) {
-                MaterialAlertDialogBuilder(this)
-                    .setTitle(R.string.nfc_required_confirm_title)
-                    .setMessage(R.string.nfc_required_confirm_enable_msg)
-                    .setPositiveButton(R.string.nfc_action_enable) { _, _ ->
-                        nfcEnableConfirmedInDialog = true
-                    }
-                    .setNegativeButton(R.string.cancel) { _, _ ->
-                        ignoreNfcListener = true
-                        swNfc.isChecked = false
-                        ignoreNfcListener = false
-                    }
-                    .setOnCancelListener {
-                        ignoreNfcListener = true
-                        swNfc.isChecked = false
-                        ignoreNfcListener = false
-                    }
-                    .showAccented()
+    private fun finishOnboarding() {
+        if (!forced) {
+            SwitchModeStore.setEnabled(this, true)
+            Toast.makeText(this, R.string.onb_start_test_toast, Toast.LENGTH_LONG).show()
+            markDone()
+        }
+        leaveOnboarding()
+    }
+
+    private fun lastOptionalSetupPageIndex(): Int =
+        pages.indexOfLast { it.type == OnboardingPage.Type.OPTIONAL_SETUP }
+
+    private fun shouldAutoAdvanceAfterReturn(page: OnboardingPage): Boolean {
+        if (page.type == OnboardingPage.Type.APP_SELECTION) {
+            // Keep the user on this page after the picker so the selected count and the safety guidance remain visible before continuing.
+            return false
+        }
+        if (page.type == OnboardingPage.Type.USAGE_PERMISSION) {
+            // Usage Access is optional.
+            // After returning from Settings, keep this permission card visible so the user can choose Next and deliberately enter the report page.
+            return false
+        }
+        if (page.type == OnboardingPage.Type.PERMISSION_OVERVIEW) {
+            // Keep the overview visible until every displayed setup row is ready.
+            // This prevents users from missing Usage Access or an optional mode-specific permission after return.
+            return areVisiblePermissionRowsReady(this)
+        }
+        return true
+    }
+
+    private fun areVisiblePermissionRowsReady(ctx: Context): Boolean {
+        if (!isCorePermissionsReady(ctx)) {
+            return false
+        }
+
+        if (NotificationBlockStore.isEnabled(ctx) && !isNotificationBlockingSetupReady(ctx)) {
+            return false
+        }
+
+        if (isSchedulePermissionRelevant(ctx)) {
+            if (!PermissionSetupChecks.batteryOptimizationReady(ctx)) {
+                return false
+            }
+            if (!ExactAlarmPermissionSync.canScheduleExactAlarms(ctx)) {
+                return false
+            }
+            if (!areTriggerPermissionsReady(ctx)) {
+                return false
             }
         }
 
-        MaterialAlertDialogBuilder(this)
-            .setTitle(getString(R.string.onb_optional_features_title))
-            .setView(view)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                val requestedNfc = swNfc.isChecked
+        if (AutomationModeStore.isNfcAllowed(ctx) && !NfcLaunchAccessCompat.isLikelyAllowed(ctx)) {
+            return false
+        }
 
-                if (requestedNfc && !nfcEnableConfirmedInDialog) {
-                    applyOptionalFeatureSelection(requestedNfc = false)
-                } else {
-                    applyOptionalFeatureSelection(requestedNfc = requestedNfc)
+        if (isScanPermissionRelevant(ctx) && !PermissionSetupChecks.cameraReady(ctx)) {
+            return false
+        }
+
+        return true
+    }
+
+    private fun rebuildPagesKeepingPosition() {
+        if (!::pager.isInitialized || !::pages.isInitialized || pages.isEmpty()) return
+
+        // App selection, permissions and optional setup can all change while another screen is open.
+        // Rebuild the lightweight page model and keep the user on the same logical step.
+        val oldPos = currentPageIndex().coerceIn(0, pages.lastIndex)
+        val oldPage = pages.getOrNull(oldPos)
+
+        pages = buildPages()
+        pagerAdapter = OnboardingPagerAdapter(
+            activity = this,
+            pages = pages
+        )
+        if (!useCompatPagerFallback) {
+            pager.adapter = pagerAdapter
+        }
+
+        val matchingPage = oldPage?.let { old ->
+            pages.indexOfFirst { page -> page.type == old.type && page.title == old.title }
+        } ?: -1
+        val target = matchingPage.takeIf { it >= 0 } ?: oldPos.coerceIn(0, pages.lastIndex)
+
+        setPageIndex(target, smooth = false)
+        updateButtons(target)
+    }
+
+    private fun installRequiredPageSwipeGuard() {
+        val recyclerView = pager.getChildAt(0) as? RecyclerView ?: return
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
+
+        recyclerView.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
+            private var startX = 0f
+            private var startPage = 0
+            private var blockingForwardSwipe = false
+
+            override fun onInterceptTouchEvent(rv: RecyclerView, event: MotionEvent): Boolean {
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        startX = event.x
+                        startPage = pager.currentItem
+                        blockingForwardSwipe = false
+                    }
+
+                    MotionEvent.ACTION_MOVE -> {
+                        val deltaX = event.x - startX
+                        val isRtl = pager.layoutDirection == View.LAYOUT_DIRECTION_RTL
+                        val movingForward = if (isRtl) {
+                            deltaX > touchSlop
+                        } else {
+                            deltaX < -touchSlop
+                        }
+
+                        if (movingForward && isRequiredPageIncomplete(startPage)) {
+                            blockingForwardSwipe = true
+                            rv.stopScroll()
+                            pager.setCurrentItem(startPage, false)
+                            return true
+                        }
+                    }
+
+                    MotionEvent.ACTION_UP,
+                    MotionEvent.ACTION_CANCEL -> blockingForwardSwipe = false
+                }
+
+                return blockingForwardSwipe
+            }
+
+            override fun onTouchEvent(rv: RecyclerView, event: MotionEvent) {
+                if (event.actionMasked == MotionEvent.ACTION_UP ||
+                    event.actionMasked == MotionEvent.ACTION_CANCEL
+                ) {
+                    rv.stopScroll()
+                    pager.setCurrentItem(startPage, false)
+                    blockingForwardSwipe = false
                 }
             }
-            .setNegativeButton(R.string.cancel, null)
-            .showAccented()
+        })
     }
 
-    private fun applyOptionalFeatureSelection(requestedNfc: Boolean) {
+    private fun isRequiredPageIncomplete(position: Int): Boolean {
+        val page = pages.getOrNull(position) ?: return false
+        return page.level == OnboardingPage.Level.REQUIRED &&
+            page.completionCheck?.invoke(this) == false
+    }
 
-        // If Switchly is enabled, do NOT allow disabling the NFC requirement
-        val enabled = SwitchModeStore.isEnabled(this)
-        val emergencyActive = EmergencyBypassStore.isActive(this)
-        val finalNfc = if (enabled && !requestedNfc && !emergencyActive) {
-            Toast.makeText(this, R.string.toast_disable_requires_nfc, Toast.LENGTH_SHORT).show()
-            true
-        } else {
-            requestedNfc
+    private fun updateButtons(pos: Int) {
+        val page = pages.getOrNull(pos)
+        val isReviewPage = page?.type == OnboardingPage.Type.REVIEW
+        val isOptionalPage = page?.type == OnboardingPage.Type.OPTIONAL_SETUP
+        val isLastOptionalPage = isOptionalPage && pos == lastOptionalSetupPageIndex()
+        val finishesOnboarding = isReviewPage || isLastOptionalPage || pos == pages.lastIndex
+
+        btnNext.text = when {
+            !finishesOnboarding -> getString(R.string.onb_next)
+            forced -> getString(R.string.onb_done)
+            else -> getString(R.string.onb_start_button)
+        }
+        btnSkip.text = getString(R.string.onb_skip)
+        btnSkip.visibility = when {
+            isReviewPage || isLastOptionalPage || pos == pages.lastIndex -> View.GONE
+            else -> View.VISIBLE
+        }
+        buttonSpacer.visibility = btnSkip.visibility
+        btnOptionalSetup.visibility = if (isReviewPage) View.VISIBLE else View.GONE
+
+        btnNext.isEnabled = when {
+            page == null -> false
+            page.type == OnboardingPage.Type.REVIEW -> hasPickedApps(this)
+            page.level == OnboardingPage.Level.REQUIRED && page.completionCheck != null -> {
+                page.completionCheck.invoke(this)
+            }
+            else -> true
         }
 
-        SwitchModeStore.setNfcRequiredForDisable(this, finalNfc)
+        applyFooterButtonAccent(btnSkip, btnNext)
+        renderPageIndicator(pos)
+    }
+
+    private fun renderPageIndicator(activePosition: Int) {
+        val container = findViewById<LinearLayout>(R.id.pageIndicator) ?: return
+        container.removeAllViews()
+
+        val density = resources.displayMetrics.density
+        fun dp(value: Float): Int = (value * density).toInt()
+
+        val accent = AccentColor.getAccentColorInt(this)
+        val activeColor = accent
+        val inactiveColor = ColorUtils.setAlphaComponent(accent, 88)
+
+        pages.forEachIndexed { index, _ ->
+            val dot = View(this)
+            val size = if (index == activePosition) dp(18f) else dp(7f)
+            val params = LinearLayout.LayoutParams(size, dp(7f)).apply {
+                marginStart = dp(3f)
+                marginEnd = dp(3f)
+            }
+            dot.layoutParams = params
+            dot.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius = dp(4f).toFloat()
+                setColor(if (index == activePosition) activeColor else inactiveColor)
+            }
+            dot.alpha = if (index == activePosition) 1f else 0.7f
+            container.addView(dot)
+        }
     }
 
     private fun applyFooterButtonAccent(btnSkip: MaterialButton, btnNext: MaterialButton) {
         val accent = AccentColor.getAccentColorInt(this)
         val onAccent = readableOnColor(accent)
+        val isCustom = AccentColor.getOption(this) == AccentColor.Option.CUSTOM
+        val surface = ContextCompat.getColor(this, R.color.switchly_card_bg)
+        val outline = ContextCompat.getColor(this, R.color.switchly_card_stroke)
+        val onSurface = MaterialColors.getColor(btnSkip, com.google.android.material.R.attr.colorOnSurface)
+        val disabledBackground = ColorUtils.blendARGB(surface, onSurface, 0.10f)
+        val disabledForeground = ColorUtils.setAlphaComponent(onSurface, 105)
 
-        btnNext.backgroundTintList = ColorStateList.valueOf(accent)
-        btnNext.setTextColor(onAccent)
-        btnNext.iconTint = ColorStateList.valueOf(onAccent)
+        // Enabled = selected accent. Missing required setup = an actually neutral disabled state.
+        // Using a state list also prevents CUSTOM's late runtime retint pass from flattening both states back to one accent color.
+        btnNext.backgroundTintList = ColorStateList(
+            arrayOf(
+                intArrayOf(android.R.attr.state_enabled),
+                intArrayOf(-android.R.attr.state_enabled)
+            ),
+            intArrayOf(accent, disabledBackground)
+        )
+        btnNext.setTextColor(
+            ColorStateList(
+                arrayOf(
+                    intArrayOf(android.R.attr.state_enabled),
+                    intArrayOf(-android.R.attr.state_enabled)
+                ),
+                intArrayOf(onAccent, disabledForeground)
+            )
+        )
+        btnNext.iconTint = btnNext.textColors
 
-        btnSkip.strokeColor = ColorStateList.valueOf(accent)
+        if (isCustom) {
+            // Preset accent themes already render the outlined secondary action correctly.
+            // CUSTOM has no dedicated theme resource, so give "Set up later" a neutral tonal surface.
+            btnSkip.backgroundTintList = ColorStateList.valueOf(surface)
+            btnSkip.strokeColor = ColorStateList.valueOf(ColorUtils.blendARGB(outline, accent, 0.58f))
+        } else {
+            btnSkip.strokeColor = ColorStateList.valueOf(accent)
+        }
         btnSkip.setTextColor(accent)
         btnSkip.iconTint = ColorStateList.valueOf(accent)
+
+        findViewById<MaterialButton>(R.id.btn_optional_setup)?.apply {
+            backgroundTintList = ColorStateList.valueOf(surface)
+            strokeColor = ColorStateList.valueOf(ColorUtils.blendARGB(outline, accent, 0.72f))
+            setTextColor(accent)
+            iconTint = ColorStateList.valueOf(accent)
+        }
+
+        findViewById<ImageView>(R.id.nextArrow)?.apply {
+            isEnabled = btnNext.isEnabled
+            imageTintList = ColorStateList.valueOf(
+                if (btnNext.isEnabled) onAccent else disabledForeground
+            )
+            alpha = if (btnNext.isEnabled) 0.9f else 0.55f
+        }
     }
 
     private fun readableOnColor(color: Int): Int {
         val black = ColorUtils.calculateContrast(Color.BLACK, color)
         val white = ColorUtils.calculateContrast(Color.WHITE, color)
-        return if (black >= white) Color.BLACK else Color.WHITE
-    }
-
-    private fun isBatteryOptimizationIgnored(ctx: Context): Boolean {
-        val pm: PowerManager = ctx.getSystemService() ?: return false
-        return runCatching { pm.isIgnoringBatteryOptimizations(ctx.packageName) }.getOrDefault(false)
-    }
-
-    private fun areNotificationsAllowed(ctx: Context): Boolean {
-        val channelEnabled = NotificationManagerCompat.from(ctx).areNotificationsEnabled()
-        if (!channelEnabled) return false
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            return ContextCompat.checkSelfPermission(
-                ctx,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
+        return if (black >= white) {
+            Color.BLACK
+        } else {
+            Color.WHITE
         }
-        return true
     }
 
-    private fun isQuickTileRequested(ctx: Context): Boolean {
-        return ctx.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_TILE_INFO, false)
+    private fun isNotificationBlockingSetupReady(ctx: Context): Boolean {
+        return PermissionSetupChecks.notificationsReady(ctx, requireListenerAccess = true)
     }
 
+    // Full protection needs Accessibility + Usage Access.
+    // Android 16 Advanced Protection can make Accessibility unavailable;
+    // in that specific case Usage Access is enough to continue with Switchly's clearly-labelled limited whole-app fallback.
     private fun isCorePermissionsReady(ctx: Context): Boolean {
-        val accessibility = PermissionUtils.isAccessibilityServiceEnabled(ctx, SwitchlyAccessibilityService::class.java)
-        val usageAccess = UsageStatsRepo.hasUsageAccess(ctx)
-        // Battery optimization is still strongly recommended and shown in the permissions checklist, but it should not block onboarding.
-        // Some Android/OEM settings screens are inconsistent and can leave users stuck even after they tried to allow it.
-        return accessibility && usageAccess
+        val accessibilityEnabled = PermissionUtils.isAccessibilityServiceEnabled(
+            ctx,
+            SwitchlyAccessibilityService::class.java
+        )
+        val usageAccessEnabled = UsageStatsRepo.hasUsageAccess(ctx)
+        val limitedAdvancedProtectionPath =
+            AdvancedProtectionCompat.isEnabled(ctx) && usageAccessEnabled
+        return usageAccessEnabled && (accessibilityEnabled || limitedAdvancedProtectionPath)
     }
 
-    private fun buildPages(): List<OnboardingPage> = listOfNotNull(
-        // 1) Quick setup overview (scan-friendly)
-        OnboardingPage(
-            iconRes = R.drawable.schedule_24,
-            title = getString(R.string.onb_quick_setup_title),
-            desc = getString(R.string.onb_quick_setup_desc),
-            level = OnboardingPage.Level.INFO,
-            actionLabel = null,
-            action = null
-        ),
+    private fun ensureOnboardingProfile(ctx: Context): String {
+        val current = ProfileStore.getCurrent(ctx)
+        if (!current.isNullOrBlank()) {
+            return current
+        }
 
-        // 2) Core permissions in one hub (required)
-        OnboardingPage(
-            iconRes = R.drawable.security_24,
-            title = getString(R.string.onb_permissions_hub_title),
-            desc = getString(R.string.onb_permissions_hub_streamlined_desc),
-            level = OnboardingPage.Level.REQUIRED,
-            actionLabel = getString(R.string.onb_open),
-            action = { act ->
-                act.startActivity(
-                    Intent(act, PermissionsActivity::class.java)
-                        .putExtra(PermissionsActivity.EXTRA_FROM_ONBOARDING, true)
-                )
-            },
-            completionCheck = { ctx -> isCorePermissionsReady(ctx) },
-            requiredMessage = getString(R.string.onb_required_permissions_hub)
-        ),
+        val fallback = "Default"
+        ProfileStore.addProfile(ctx, fallback)
+        ProfileStore.setCurrent(ctx, fallback)
+        return fallback
+    }
 
-        // 3) Create profile
-        OnboardingPage(
-            iconRes = R.drawable.account_box_24,
-            title = getString(R.string.onb_profile_title),
-            desc = getString(R.string.onb_profile_desc),
-            level = OnboardingPage.Level.RECOMMENDED,
-            actionLabel = getString(R.string.onb_open),
-            action = { act ->
-                val profiles = ProfileStore.getProfiles(act).toMutableSet()
-                if (profiles.isEmpty()) {
-                    ProfileStore.addProfile(act, "Default")
-                    ProfileStore.setCurrent(act, "Default")
-                }
-                act.startActivity(Intent(act, ManageProfilesActivity::class.java))
+    private fun openOnboardingAppPicker() {
+        val profile = ensureOnboardingProfile(this)
+        startActivity(
+            Intent(this, AppPickerActivity::class.java)
+                .putExtra(EXTRA_FROM_ONBOARDING, true)
+                .putExtra(AppPickerActivity.EXTRA_PROFILE_NAME, profile)
+        )
+    }
+
+    private fun selectedAppsForActiveProfile(ctx: Context): Set<String> {
+        val profile = ensureOnboardingProfile(ctx)
+        return ProfileStore.getSelectedForProfileMode(ctx, profile)
+    }
+
+    private fun hasPickedApps(ctx: Context): Boolean {
+        return selectedAppsForActiveProfile(ctx).isNotEmpty()
+    }
+
+    private fun openFirstMissingPermissionSetting() {
+        when {
+            !UsageStatsRepo.hasUsageAccess(this) -> {
+                startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
             }
-        ),
+            !PermissionUtils.isAccessibilityServiceEnabled(this, SwitchlyAccessibilityService::class.java) &&
+                !AdvancedProtectionCompat.isEnabled(this) -> {
+                AccessibilityDisclosure.openSettingsWithDisclosure(this, forceShow = true)
+            }
+            NotificationBlockStore.isEnabled(this) && !isNotificationBlockingSetupReady(this) -> {
+                openNotificationSetupFromOnboarding()
+            }
+            isSchedulePermissionRelevant(this) && !PermissionSetupChecks.batteryOptimizationReady(this) -> {
+                requestIgnoreBatteryOptimizationFromOnboarding()
+            }
+            isSchedulePermissionRelevant(this) && !ExactAlarmPermissionSync.canScheduleExactAlarms(this) -> {
+                openExactAlarmSetupFromOnboarding()
+            }
+            isSchedulePermissionRelevant(this) && !areTriggerPermissionsReady(this) -> {
+                openTriggerPermissionSetupFromOnboarding()
+            }
+            isScanPermissionRelevant(this) && !PermissionSetupChecks.cameraReady(this) -> {
+                requestCameraPermissionFromOnboarding()
+            }
+            else -> {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = "package:$packageName".toUri()
+                })
+            }
+        }
+    }
 
-        // 4) Pick apps to block
-        OnboardingPage(
+    private fun openNotificationSetupFromOnboarding() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+            return
+        }
+
+        if (!NotificationBlockStore.hasListenerAccess(this)) {
+            if (safeStart(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))) {
+                return
+            }
+        }
+
+        if (!safeStart(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            })) {
+            safeStart(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = "package:$packageName".toUri()
+            })
+        }
+    }
+
+    private fun requestIgnoreBatteryOptimizationFromOnboarding() {
+        if (!BatteryOptimizationRequest.isAlreadyAllowed(this) &&
+            safeStart(BatteryOptimizationRequest.intent(this))
+        ) {
+            return
+        }
+        if (!safeStart(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) {
+            safeStart(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = "package:$packageName".toUri()
+            })
+        }
+    }
+
+    private fun safeStart(intent: Intent): Boolean {
+        return runCatching {
+            startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun hasVisitedControlSetup(ctx: Context): Boolean {
+        return ctx.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_CONTROLS_VISITED, false)
+    }
+
+    private fun shouldOfferKeySetup(ctx: Context): Boolean {
+        return hasVisitedControlSetup(ctx) && (
+            AutomationModeStore.isNfcAllowed(ctx) ||
+                AutomationModeStore.isQrChannelAllowed(ctx) ||
+                AutomationModeStore.isBarcodeChannelAllowed(ctx)
+        )
+    }
+
+    private fun shouldOfferScheduleSetup(ctx: Context): Boolean {
+        return hasVisitedControlSetup(ctx) && AutomationModeStore.isScheduleAllowed(ctx)
+    }
+
+    private fun hasAddedSchedule(ctx: Context): Boolean {
+        return runCatching { ScheduleStore.getAll(ctx).isNotEmpty() }.getOrDefault(false)
+    }
+
+    private fun selectedKeyChannelLabels(ctx: Context): String {
+        val labels = mutableListOf<String>()
+        if (AutomationModeStore.isNfcAllowed(ctx)) labels += getString(R.string.pref_mode_nfc_title)
+        if (AutomationModeStore.isQrChannelAllowed(ctx)) labels += getString(R.string.pref_mode_qr_title)
+        if (AutomationModeStore.isBarcodeChannelAllowed(ctx)) labels += getString(R.string.pref_mode_barcode_title)
+        return labels.joinToString(" / ")
+    }
+
+    private fun selectedControlModeLabel(ctx: Context): String {
+        return when (AutomationModeStore.getMode(ctx)) {
+            AutomationModeStore.Mode.SCHEDULE -> getString(R.string.pref_mode_schedule_title)
+            AutomationModeStore.Mode.NFC -> getString(R.string.pref_mode_nfc_title)
+            AutomationModeStore.Mode.QR -> getString(R.string.pref_mode_qr_title)
+            AutomationModeStore.Mode.BARCODE -> getString(R.string.pref_mode_barcode_title)
+            AutomationModeStore.Mode.MIXED -> getString(R.string.pref_mode_mixed_title)
+        }
+    }
+
+    private fun isScanPermissionRelevant(ctx: Context): Boolean {
+        return AutomationModeStore.isQrChannelAllowed(ctx) || AutomationModeStore.isBarcodeChannelAllowed(ctx)
+    }
+
+    private fun isSchedulePermissionRelevant(ctx: Context): Boolean {
+        return AutomationModeStore.isScheduleAllowed(ctx)
+    }
+
+    private fun requestCameraPermissionFromOnboarding() {
+        permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA))
+    }
+
+    private fun areTriggerPermissionsReady(ctx: Context): Boolean {
+        return PermissionSetupChecks.scheduleTriggerPermissionsReady(ctx)
+    }
+
+    private fun openTriggerPermissionSetupFromOnboarding() {
+        startActivity(Intent(this, PermissionsActivity::class.java).apply {
+            putExtra(PermissionsActivity.EXTRA_FROM_ONBOARDING, true)
+            putExtra(PermissionsActivity.EXTRA_FOCUS_SECTION, PermissionsActivity.SECTION_TRIGGERS)
+        })
+    }
+
+    private fun openExactAlarmSetupFromOnboarding() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                data = "package:$packageName".toUri()
+            }
+            if (safeStart(intent)) {
+                return
+            }
+        }
+        safeStart(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = "package:$packageName".toUri()
+        })
+    }
+
+    private fun permissionOverviewDescription(ctx: Context): String {
+        val parts = mutableListOf<String>()
+        if (isSchedulePermissionRelevant(ctx)) parts += getString(R.string.pref_mode_schedule_title)
+        if (AutomationModeStore.isNfcAllowed(ctx)) parts += getString(R.string.pref_mode_nfc_title)
+        if (AutomationModeStore.isQrChannelAllowed(ctx)) parts += getString(R.string.pref_mode_qr_title)
+        if (AutomationModeStore.isBarcodeChannelAllowed(ctx)) parts += getString(R.string.pref_mode_barcode_title)
+        val channels = parts.takeIf { it.isNotEmpty() }?.joinToString(" / ") ?: selectedControlModeLabel(ctx)
+        return getString(
+            if (AdvancedProtectionCompat.isEnabled(ctx) &&
+                !PermissionUtils.isAccessibilityServiceEnabled(ctx, SwitchlyAccessibilityService::class.java)) {
+                R.string.onb_permissions_hub_mode_desc_advanced_protection
+            } else {
+                R.string.onb_permissions_hub_mode_desc
+            },
+            channels
+        )
+    }
+
+    private fun applySystemBarInsets() {
+        if (FrameworkApi34Compat.needsWindowInsetsCrashShield()) {
+            FrameworkApi34Compat.applyWindowInsetsWorkaround(this)
+            return
+        }
+        val density = resources.displayMetrics.density
+        fun dp(value: Float): Int = (value * density).toInt()
+
+        val pageHost = activePageHost()
+        val initialPagerLeft = pageHost.paddingLeft
+        val initialPagerTop = pageHost.paddingTop
+        val initialPagerRight = pageHost.paddingRight
+        val initialPagerBottom = pageHost.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(pageHost) { view, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            view.updatePadding(
+                left = initialPagerLeft + bars.left,
+                top = initialPagerTop + bars.top,
+                right = initialPagerRight + bars.right
+            )
+            insets
+        }
+
+        val bottomBar = findViewById<View>(R.id.bottomBar)
+        val initialLayoutParams = bottomBar.layoutParams as ViewGroup.MarginLayoutParams
+        val initialLeft = initialLayoutParams.leftMargin
+        val initialRight = initialLayoutParams.rightMargin
+        val initialBottom = initialLayoutParams.bottomMargin
+
+        fun updatePagerFooterSpace() {
+            val params = bottomBar.layoutParams as? ViewGroup.MarginLayoutParams ?: return
+            pageHost.updatePadding(
+                bottom = initialPagerBottom + bottomBar.height + params.bottomMargin + dp(8f)
+            )
+        }
+
+        ViewCompat.setOnApplyWindowInsetsListener(bottomBar) { view, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.navigationBars() or
+                    WindowInsetsCompat.Type.systemGestures() or
+                    WindowInsetsCompat.Type.displayCutout()
+            )
+            view.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                leftMargin = initialLeft + bars.left
+                rightMargin = initialRight + bars.right
+                bottomMargin = initialBottom + bars.bottom
+            }
+            view.post { updatePagerFooterSpace() }
+            insets
+        }
+        bottomBar.doOnLayout { updatePagerFooterSpace() }
+        bottomBar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            updatePagerFooterSpace()
+        }
+
+        ViewCompat.requestApplyInsets(pageHost)
+        ViewCompat.requestApplyInsets(bottomBar)
+    }
+
+    private fun buildPages(): List<OnboardingPage> {
+        val result = mutableListOf<OnboardingPage>()
+        val selectedAppCount = selectedAppsForActiveProfile(this).size
+
+        result += OnboardingPage(
+            iconRes = R.drawable.play_arrow_24,
+            title = getString(R.string.onb_welcome_title),
+            desc = getString(R.string.onb_welcome_desc),
+            detailRows = listOf(
+                getString(R.string.onb_core_point_choose),
+                getString(R.string.onb_core_point_control),
+                getString(R.string.onb_core_point_enforce),
+            ),
+            level = OnboardingPage.Level.START
+        )
+
+        result += OnboardingPage(
+            type = OnboardingPage.Type.USAGE_PERMISSION,
+            iconRes = R.drawable.bar_chart_24,
+            title = getString(R.string.onb_usage_report_title),
+            desc = getString(R.string.onb_usage_report_desc),
+            level = OnboardingPage.Level.OPTIONAL,
+            completionCheck = { ctx -> UsageStatsRepo.hasUsageAccess(ctx) }
+        )
+
+        // The early report remains optional. Core setup asks for Usage Access again later because Switchly needs it for normal operation.
+        if (UsageStatsRepo.hasUsageAccess(this)) {
+            result += OnboardingPage(
+                type = OnboardingPage.Type.USAGE_PREVIEW,
+                iconRes = R.drawable.bar_chart_24,
+                title = getString(R.string.onb_usage_preview_title),
+                desc = getString(R.string.onb_usage_preview_desc),
+                level = OnboardingPage.Level.INFO
+            )
+        }
+
+        result += OnboardingPage(
+            type = OnboardingPage.Type.APP_SELECTION,
             iconRes = R.drawable.apps_24,
             title = getString(R.string.onb_pick_title),
-            desc = getString(R.string.onb_pick_desc),
-            level = OnboardingPage.Level.RECOMMENDED,
-            actionLabel = getString(R.string.onb_open),
+            desc = getString(R.string.onb_pick_desc_required),
+            detailRows = listOf(
+                getString(R.string.onb_pick_point_goal),
+                getString(R.string.onb_pick_point_system_apps)
+            ),
+            level = OnboardingPage.Level.REQUIRED,
+            actionLabel = getString(R.string.onb_pick_action),
             action = { act ->
+                (act as? OnboardingActivity)?.openOnboardingAppPicker()
+            },
+            completionCheck = { ctx -> hasPickedApps(ctx) },
+            completedLabel = resources.getQuantityString(
+                R.plurals.onb_apps_picked_count,
+                selectedAppCount,
+                selectedAppCount
+            ),
+            keepActionEnabledWhenCompleted = true,
+            requiredMessage = getString(R.string.onb_required_pick_apps)
+        )
+
+        result += OnboardingPage(
+            iconRes = R.drawable.tune_24,
+            title = getString(R.string.onb_controls_title),
+            desc = getString(R.string.onb_controls_desc),
+            detailRows = listOf(
+                getString(R.string.onb_controls_point_enable_disable),
+                getString(R.string.onb_controls_point_lock_edits)
+            ),
+            level = OnboardingPage.Level.REQUIRED,
+            actionLabel = getString(R.string.onb_controls_action),
+            action = { act ->
+                act.getSharedPreferences(PREFS, MODE_PRIVATE).edit {
+                    putBoolean(KEY_CONTROLS_VISITED, true)
+                }
                 act.startActivity(
-                    Intent(act, AppPickerActivity::class.java)
-                        .putExtra(EXTRA_FROM_ONBOARDING, true)
+                    Intent(act, ToggleOptionsActivity::class.java)
+                        .putExtra(ToggleOptionsActivity.EXTRA_VIEW_SECTION, ToggleOptionsActivity.SECTION_BLOCKING)
                 )
-            }
-        ),
+            },
+            completionCheck = { ctx -> hasVisitedControlSetup(ctx) },
+            completedLabel = getString(R.string.onb_controls_selected),
+            keepActionEnabledWhenCompleted = true,
+            requiredMessage = getString(R.string.onb_required_controls)
+        )
 
-        // 5) Advanced settings (single door)
-        OnboardingPage(
+        result += OnboardingPage(
+            type = OnboardingPage.Type.PERMISSION_OVERVIEW,
+            iconRes = R.drawable.security_24,
+            title = getString(R.string.onb_permissions_hub_title),
+            desc = permissionOverviewDescription(this),
+            level = OnboardingPage.Level.REQUIRED,
+            actionLabel = getString(R.string.onb_permissions_action),
+            action = { act -> (act as? OnboardingActivity)?.openFirstMissingPermissionSetting() },
+            completionCheck = { ctx -> isCorePermissionsReady(ctx) },
+            requiredMessage = getString(
+                if (AdvancedProtectionCompat.isEnabled(this) &&
+                    !PermissionUtils.isAccessibilityServiceEnabled(this, SwitchlyAccessibilityService::class.java)) {
+                    R.string.onb_required_permissions_hub_advanced_protection
+                } else {
+                    R.string.onb_required_permissions_hub
+                }
+            )
+        )
+
+        if (shouldOfferKeySetup(this)) {
+            val channels = selectedKeyChannelLabels(this)
+            result += OnboardingPage(
+                iconRes = R.drawable.qr_code_24,
+                title = getString(R.string.onb_keys_title_selected),
+                desc = getString(R.string.onb_keys_desc_selected, channels),
+                detailRows = listOf(
+                    getString(R.string.onb_keys_point_actions),
+                    getString(R.string.onb_keys_point_manage)
+                ),
+                level = OnboardingPage.Level.OPTIONAL,
+                actionLabel = getString(R.string.onb_keys_action),
+                action = { act ->
+                    act.startActivity(
+                        Intent(act, ManageKeysActivity::class.java)
+                            .putExtra(ManageKeysActivity.EXTRA_FILTER_FROM_ONBOARDING, true)
+                            .putExtra(ManageKeysActivity.EXTRA_SHOW_NFC, AutomationModeStore.isNfcAllowed(act))
+                            .putExtra(ManageKeysActivity.EXTRA_SHOW_QR, AutomationModeStore.isQrChannelAllowed(act))
+                            .putExtra(ManageKeysActivity.EXTRA_SHOW_BARCODE, AutomationModeStore.isBarcodeChannelAllowed(act))
+                    )
+                }
+            )
+        }
+
+        if (shouldOfferScheduleSetup(this)) {
+            result += OnboardingPage(
+                iconRes = R.drawable.schedule_24,
+                title = getString(R.string.onb_schedule_title_selected),
+                desc = getString(R.string.onb_schedule_desc_selected),
+                detailRows = listOf(
+                    getString(R.string.onb_schedule_point_actions),
+                    getString(R.string.onb_schedule_point_permissions)
+                ),
+                level = OnboardingPage.Level.RECOMMENDED,
+                actionLabel = getString(R.string.onb_schedule_action),
+                action = { act ->
+                    act.startActivity(Intent(act, SchedulesActivity::class.java))
+                },
+                completionCheck = { ctx -> hasAddedSchedule(ctx) },
+                completedLabel = getString(R.string.onb_schedule_added),
+                keepActionEnabledWhenCompleted = true
+            )
+        }
+
+        result += OnboardingPage(
+            type = OnboardingPage.Type.HOME_CUSTOMIZATION,
             iconRes = R.drawable.dashboard_24,
-            title = getString(R.string.onb_advanced_setup_title),
-            desc = getString(R.string.onb_advanced_setup_desc),
-            level = OnboardingPage.Level.OPTIONAL,
-            actionLabel = getString(R.string.onb_open),
-            action = { act ->
-                act.startActivity(Intent(act, ToggleOptionsActivity::class.java))
-            }
-        ),
+            title = getString(R.string.onb_home_customize_title),
+            desc = getString(R.string.onb_home_customize_desc),
+            level = OnboardingPage.Level.OPTIONAL
+        )
 
-        // 6) Finish
-        OnboardingPage(
+        result += OnboardingPage(
+            type = OnboardingPage.Type.REVIEW,
             iconRes = R.drawable.play_arrow_24,
             title = getString(R.string.onb_start_title),
-            desc = getString(R.string.onb_start_desc),
-            level = OnboardingPage.Level.INFO,
-            actionLabel = null,
-            action = null
+            desc = getString(R.string.onb_start_desc_clean),
+            level = OnboardingPage.Level.INFO
         )
+
+        result += OnboardingPage(
+            type = OnboardingPage.Type.OPTIONAL_SETUP,
+            iconRes = R.drawable.visibility_off_24,
+            title = getString(R.string.onb_optional_hidden_apps_title),
+            desc = getString(R.string.onb_optional_hidden_apps_desc),
+            level = OnboardingPage.Level.OPTIONAL,
+            optionalPreview = OnboardingPage.OptionalPreview.HIDDEN_APPS,
+            actionLabel = getString(R.string.onb_optional_manage_hidden_action),
+            action = { act -> act.startActivity(IgnoredUsageAppsActivity.intent(act)) }
+        )
+
+        result += OnboardingPage(
+            type = OnboardingPage.Type.OPTIONAL_SETUP,
+            iconRes = R.drawable.dashboard_24,
+            title = getString(R.string.onb_optional_home_modes_title),
+            desc = getString(R.string.onb_optional_home_modes_desc),
+            level = OnboardingPage.Level.OPTIONAL,
+            optionalPreview = OnboardingPage.OptionalPreview.HOME_MODES,
+            actionLabel = getString(R.string.onb_optional_home_settings_action),
+            action = { act -> HomeModeDialogHelper.showHomeLayoutModeDialog(act) }
+        )
+
+        result += OnboardingPage(
+            type = OnboardingPage.Type.OPTIONAL_SETUP,
+            iconRes = R.drawable.tune_24,
+            title = getString(R.string.onb_optional_display_title),
+            desc = getString(R.string.onb_optional_display_desc),
+            level = OnboardingPage.Level.OPTIONAL,
+            optionalPreview = OnboardingPage.OptionalPreview.DISPLAY,
+            actionLabel = getString(R.string.onb_optional_display_more_action),
+            action = { act ->
+                act.startActivity(
+                    Intent(act, ToggleOptionsActivity::class.java)
+                        .putExtra(
+                            ToggleOptionsActivity.EXTRA_VIEW_SECTION,
+                            ToggleOptionsActivity.SECTION_DISPLAY
+                        )
+                )
+            }
+        )
+
+        result += OnboardingPage(
+            type = OnboardingPage.Type.OPTIONAL_SETUP,
+            iconRes = R.drawable.lock_24,
+            title = getString(R.string.onb_optional_app_lock_title),
+            desc = getString(R.string.onb_optional_app_lock_desc),
+            level = OnboardingPage.Level.OPTIONAL,
+            optionalPreview = OnboardingPage.OptionalPreview.APP_LOCK,
+            actionLabel = getString(R.string.onb_optional_protection_settings_action),
+            action = { act -> act.startActivity(Intent(act, AppLockSettingsActivity::class.java)) }
+        )
+
+        result += OnboardingPage(
+            type = OnboardingPage.Type.OPTIONAL_SETUP,
+            iconRes = R.drawable.security_24,
+            title = getString(R.string.onb_optional_feature_access_title),
+            desc = getString(R.string.onb_optional_feature_access_desc),
+            level = OnboardingPage.Level.OPTIONAL,
+            optionalPreview = OnboardingPage.OptionalPreview.FEATURE_ACCESS,
+            actionLabel = getString(R.string.onb_optional_access_more_action),
+            action = { act -> act.startActivity(Intent(act, BlockingFeaturesActivity::class.java)) }
+        )
+
+        result += OnboardingPage(
+            type = OnboardingPage.Type.OPTIONAL_SETUP,
+            iconRes = R.drawable.help_24,
+            title = getString(R.string.onb_optional_faq_title),
+            desc = getString(R.string.onb_optional_faq_desc),
+            level = OnboardingPage.Level.OPTIONAL,
+            optionalPreview = OnboardingPage.OptionalPreview.FAQ,
+            actionLabel = getString(R.string.onb_optional_faq_open_action),
+            action = { act -> act.startActivity(Intent(act, FaqActivity::class.java)) }
+        )
+
+        result += OnboardingPage(
+            type = OnboardingPage.Type.OPTIONAL_SETUP,
+            iconRes = R.drawable.info_24,
+            title = getString(R.string.onb_optional_support_title),
+            desc = getString(R.string.onb_optional_support_desc),
+            level = OnboardingPage.Level.OPTIONAL,
+            optionalPreview = OnboardingPage.OptionalPreview.SUPPORT,
+            actionLabel = getString(R.string.onb_optional_support_open_action),
+            action = { act -> act.startActivity(Intent(act, SupportActivity::class.java)) }
+        )
+
+        return result
+    }
+
+    private data class ReviewAppEntry(
+        val packageName: String,
+        val label: String,
+        val icon: android.graphics.drawable.Drawable
     )
 
+    private fun reviewAppEntries(profile: String): List<ReviewAppEntry> {
+        val pm = packageManager
+        return ProfileStore.getSelectedForProfileMode(this, profile)
+            .map { packageName ->
+                runCatching {
+                    val info = PackageManagerApiCompat.getApplicationInfo(
+                        packageManager = pm,
+                        packageName = packageName,
+                    )
+                    ReviewAppEntry(
+                        packageName = packageName,
+                        label = pm.getApplicationLabel(info).toString().ifBlank { packageName },
+                        icon = pm.getApplicationIcon(info)
+                    )
+                }.getOrElse {
+                    ReviewAppEntry(
+                        packageName = packageName,
+                        label = packageName.substringAfterLast('.').replaceFirstChar { ch -> ch.uppercase() },
+                        icon = pm.defaultActivityIcon
+                    )
+                }
+            }
+            .sortedBy { it.label.lowercase() }
+    }
+
+    internal fun showReviewAppsDialog() {
+        val profile = ensureOnboardingProfile(this)
+        val apps = reviewAppEntries(profile)
+        if (apps.isEmpty()) {
+            openOnboardingAppPicker()
+            return
+        }
+
+        val density = resources.displayMetrics.density
+        fun dp(value: Float): Int = (value * density).toInt()
+        val accent = AccentColor.getAccentColorInt(this)
+        val root = findViewById<View>(android.R.id.content)
+        val onSurface = MaterialColors.getColor(root, com.google.android.material.R.attr.colorOnSurface)
+        val surface = ContextCompat.getColor(this, R.color.switchly_card_bg)
+        val outline = ContextCompat.getColor(this, R.color.switchly_card_stroke)
+        val pendingSelection = apps.mapTo(linkedSetOf()) { it.packageName }
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            setPadding(dp(4f), dp(2f), dp(4f), dp(6f))
+        }
+        val list = LinearLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            )
+            orientation = LinearLayout.VERTICAL
+        }
+        scroll.addView(list)
+
+        apps.forEach { app ->
+            val card = MaterialCardView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    topMargin = dp(5f)
+                    bottomMargin = dp(5f)
+                }
+                minimumHeight = dp(72f)
+                radius = dp(16f).toFloat()
+                strokeWidth = dp(1.5f)
+                cardElevation = 0f
+                isClickable = true
+                isFocusable = true
+            }
+
+            val row = LinearLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+                minimumHeight = dp(72f)
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(14f), dp(10f), dp(10f), dp(10f))
+            }
+            row.addView(ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(44f), dp(44f)).apply {
+                    marginEnd = dp(13f)
+                }
+                setImageDrawable(app.icon)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = null
+            })
+            row.addView(TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                text = app.label
+                textSize = 15f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(onSurface)
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                includeFontPadding = false
+            })
+            val check = MaterialCheckBox(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(48f), dp(48f)).apply {
+                    marginStart = dp(8f)
+                }
+                isClickable = false
+                isFocusable = false
+                buttonTintList = ColorStateList(
+                    arrayOf(
+                        intArrayOf(android.R.attr.state_checked),
+                        intArrayOf()
+                    ),
+                    intArrayOf(
+                        accent,
+                        ColorUtils.setAlphaComponent(onSurface, 115)
+                    )
+                )
+                contentDescription = null
+            }
+            row.addView(check)
+            card.addView(row)
+
+            fun renderSelection() {
+                val selected = app.packageName in pendingSelection
+                check.isChecked = selected
+                card.strokeColor = if (selected) {
+                    ColorUtils.blendARGB(outline, accent, 0.72f)
+                } else {
+                    outline
+                }
+                card.setCardBackgroundColor(
+                    if (selected) ColorUtils.blendARGB(surface, accent, 0.07f) else surface
+                )
+                card.alpha = if (selected) 1f else 0.78f
+                card.contentDescription = getString(
+                    if (selected) R.string.onb_review_app_selected_content_description
+                    else R.string.onb_review_app_unselected_content_description,
+                    app.label
+                )
+            }
+
+            card.setOnClickListener {
+                if (app.packageName in pendingSelection) {
+                    if (pendingSelection.size <= 1) {
+                        Toast.makeText(this, R.string.onb_keep_one_app, Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
+                    pendingSelection.remove(app.packageName)
+                } else {
+                    pendingSelection.add(app.packageName)
+                }
+                renderSelection()
+            }
+            renderSelection()
+            list.addView(card)
+        }
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.onb_review_apps_dialog_title)
+            .setMessage(R.string.onb_review_apps_dialog_desc)
+            .setView(scroll)
+            .setNegativeButton(R.string.cancel, null)
+            .setNeutralButton(R.string.onb_review_apps_change) { _, _ -> openOnboardingAppPicker() }
+            .setPositiveButton(R.string.ok, null)
+            .create()
+
+        dialog.setOnDismissListener { rebuildPagesKeepingPosition() }
+        dialog.show()
+        dialog.styleSwitchlyDialogButtons()
+        dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            if (pendingSelection.isEmpty()) {
+                Toast.makeText(this, R.string.onb_keep_one_app, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            ProfileStore.setSelectedForProfileMode(this, profile, pendingSelection)
+            dialog.dismiss()
+        }
+    }
+
     private fun markDone() {
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit(commit = true) {
+            putBoolean(KEY_DONE, true)
+            putInt(KEY_VERSION, ONBOARDING_VERSION)
+        }
+        MainActivity.queueBottomNavTour(this)
+    }
+
+    private fun markSkipped() {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit(commit = true) {
             putBoolean(KEY_DONE, true)
             putInt(KEY_VERSION, ONBOARDING_VERSION)
         }
     }
 
-    private fun finishToMain() {
+    private fun leaveOnboarding() {
+        if (forced) {
+            finish()
+        } else {
+            finishToMain(skipOnboardingGateOnce = true)
+        }
+    }
+
+    private fun finishToMain(skipOnboardingGateOnce: Boolean = false) {
         startActivity(
             Intent(this, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_SKIP_ONBOARDING_GATE_ONCE, skipOnboardingGateOnce)
+                .putExtra(EXTRA_FROM_ONBOARDING, true)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
         )
         finish()

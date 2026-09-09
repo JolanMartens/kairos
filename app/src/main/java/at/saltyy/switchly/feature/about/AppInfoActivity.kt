@@ -26,6 +26,7 @@ import android.widget.Toast
 import androidx.core.net.toUri
 import at.saltyy.switchly.BuildConfig
 import at.saltyy.switchly.R
+import at.saltyy.switchly.util.AndroidSystemPackages
 import at.saltyy.switchly.data.prefs.AdvancedModeStore
 import at.saltyy.switchly.util.PlayStoreUpdatePrompt
 import java.text.DateFormat
@@ -53,36 +54,47 @@ class AppInfoActivity : TilesInfoActivity() {
         val apkVariant = BuildConfig.SWITCHLY_APK_VARIANT
 
         val website = getString(R.string.about_website_url)
+        val store = getString(R.string.about_store_url)
         val downloads = getString(R.string.about_downloads_url)
         val repo = getString(R.string.about_gitlab_url)
-        val discord = getString(R.string.about_discord_url)
 
         return listOf(
             Tile(
                 getString(R.string.about_app_name_label),
-                appName
+                appName,
+                sectionTitle = getString(R.string.about_section_app),
+                iconRes = R.drawable.apps_24
             ),
             Tile(
                 getString(R.string.about_version_label),
                 "$versionName ($versionCode)",
+                sectionTitle = getString(R.string.about_section_app),
                 onClick = { PlayStoreUpdatePrompt.promptNow(this) },
                 onLongClick = {
                     unlockAndOpenDeveloperMode()
                     true
                 },
-                enableLongPressCopy = false
+                enableLongPressCopy = false,
+                showOpenButton = true,
+                iconRes = R.drawable.cloud_download_24,
+                actionIconRes = R.drawable.cloud_download_24
             ),
             Tile(
                 getString(R.string.about_apk_variant_label),
-                apkVariant
+                apkVariant,
+                sectionTitle = getString(R.string.about_section_build),
+                iconRes = R.drawable.layers_24
             ),
             Tile(
                 getString(R.string.about_build_type_label),
-                buildType
+                buildType,
+                sectionTitle = getString(R.string.about_section_build),
+                iconRes = R.drawable.tune_24
             ),
             Tile(
                 getString(R.string.about_package_label),
                 pkg,
+                sectionTitle = getString(R.string.about_section_build),
                 onClick = {
                     runCatching {
                         startActivity(
@@ -91,47 +103,68 @@ class AppInfoActivity : TilesInfoActivity() {
                             }
                         )
                     }
-                }
+                },
+                showOpenButton = true,
+                iconRes = R.drawable.info_24
             ),
             Tile(
                 getString(R.string.about_install_source_label),
                 installer,
+                sectionTitle = getString(R.string.about_section_install),
                 showCopyButton = true,
+                iconRes = R.drawable.cloud_download_24,
                 copiedToast = getString(R.string.copied)
             ),
             Tile(
                 getString(R.string.about_first_install_label),
-                firstInstall
+                firstInstall,
+                sectionTitle = getString(R.string.about_section_install),
+                iconRes = R.drawable.schedule_24
             ),
             Tile(
                 getString(R.string.about_last_update_label),
-                lastUpdate
+                lastUpdate,
+                sectionTitle = getString(R.string.about_section_install),
+                iconRes = R.drawable.schedule_24
             ),
             Tile(
                 getString(R.string.about_website_label),
-                website,
-                onClick = { openUrl(website) }
+                displayUrl(website),
+                sectionTitle = getString(R.string.about_section_links),
+                onClick = { openUrl(website) },
+                copyValue = website,
+                showOpenButton = true,
+                iconRes = R.drawable.language_24
+            ),
+            Tile(
+                getString(R.string.about_store_label),
+                displayUrl(store),
+                sectionTitle = getString(R.string.about_section_links),
+                onClick = { openUrl(store) },
+                copyValue = store,
+                showOpenButton = true,
+                iconRes = R.drawable.nfc_24
             ),
             Tile(
                 getString(R.string.about_older_versions_label),
-                downloads,
+                displayUrl(downloads),
+                sectionTitle = getString(R.string.about_section_links),
                 onClick = { openUrl(downloads) },
+                copyValue = downloads,
                 showCopyButton = true,
+                iconRes = R.drawable.cloud_download_24,
                 copiedToast = getString(R.string.copied)
             ),
             Tile(
                 getString(R.string.about_gitlab_label),
-                repo,
+                displayUrl(repo),
+                sectionTitle = getString(R.string.about_section_links),
                 onClick = { openUrl(repo) },
+                copyValue = repo,
                 showCopyButton = true,
+                iconRes = R.drawable.gitlab_24,
+                tintIcon = false,
                 copiedToast = getString(R.string.copied)
-            ),
-            Tile(
-                getString(R.string.about_discord_label),
-                discord,
-                onClick = { openUrl(discord) },
-                showCopyButton = true,
-                copiedToast = getString(R.string.about_discord_copied)
             ),
         )
     }
@@ -146,7 +179,7 @@ class AppInfoActivity : TilesInfoActivity() {
     }
 
     private fun openDeveloperMode() {
-        startActivity(Intent(this, DeveloperModeActivity::class.java))
+        startActivity(Intent(this, AdvancedModeActivity::class.java))
     }
 
     private fun resolveInstallerPackageName(): String? {
@@ -167,16 +200,16 @@ class AppInfoActivity : TilesInfoActivity() {
         }
 
         val known = mapOf(
-            "com.android.vending" to getString(R.string.about_install_source_google_play),
+            AndroidSystemPackages.PLAY_STORE to getString(R.string.about_install_source_google_play),
             "com.google.android.feedback" to getString(R.string.about_install_source_google_play),
             "com.amazon.venezia" to getString(R.string.about_install_source_amazon),
             "org.fdroid.fdroid" to "F-Droid",
             "com.sec.android.app.samsungapps" to getString(R.string.about_install_source_galaxy_store),
             "com.huawei.appmarket" to "Huawei AppGallery",
             "com.xiaomi.mipicks" to "Xiaomi GetApps",
-            "com.android.packageinstaller" to getString(R.string.about_install_source_package_installer),
-            "com.google.android.packageinstaller" to getString(R.string.about_install_source_package_installer),
-            "com.miui.packageinstaller" to getString(R.string.about_install_source_package_installer)
+            AndroidSystemPackages.ANDROID_PACKAGE_INSTALLER to getString(R.string.about_install_source_package_installer),
+            AndroidSystemPackages.GOOGLE_PACKAGE_INSTALLER to getString(R.string.about_install_source_package_installer),
+            AndroidSystemPackages.MIUI_PACKAGE_INSTALLER to getString(R.string.about_install_source_package_installer)
         )
         known[installerPackage]?.let { return it }
 
@@ -192,4 +225,9 @@ class AppInfoActivity : TilesInfoActivity() {
         val i = Intent(Intent.ACTION_VIEW, url.toUri())
         runCatching { startActivity(i) }
     }
+
+    private fun displayUrl(url: String): String =
+        url.removePrefix("https://")
+            .removePrefix("http://")
+            .removeSuffix("/")
 }

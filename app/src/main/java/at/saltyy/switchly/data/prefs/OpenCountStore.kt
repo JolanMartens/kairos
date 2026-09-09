@@ -27,7 +27,6 @@ import java.util.Calendar
  * Tracks how often an app has been opened today.
  * New key format (per profile):
  *   open_count_<yyyymmdd>__<profile>__<pkg> = Int
- *
  * The date is computed in the device's local timezone (Calendar.getInstance()).
  */
 object OpenCountStore {
@@ -40,11 +39,11 @@ object OpenCountStore {
     private fun profilelessKey(ymd: Int, pkg: String): String =
         PREFIX + ymd.toString() + "_" + pkg
 
-    /**
-     * Returns today's open count for [pkg] in [profile].
-     */
+    // Returns today's open count for [pkg] in [profile].
     fun getToday(ctx: Context, profile: String, pkg: String): Int {
-        if (pkg.isBlank()) return 0
+        if (pkg.isBlank()) {
+            return 0
+        }
         val safeProfile = profile.ifBlank { ProfileStore.getCurrent(ctx) ?: "default" }
         val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val ymd = todayYmdInt()
@@ -70,7 +69,9 @@ object OpenCountStore {
     }
 
     fun setToday(ctx: Context, profile: String, pkg: String, count: Int) {
-        if (pkg.isBlank()) return
+        if (pkg.isBlank()) {
+            return
+        }
         val safeProfile = profile.ifBlank { ProfileStore.getCurrent(ctx) ?: "default" }
         val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val ymd = todayYmdInt()
@@ -89,7 +90,9 @@ object OpenCountStore {
     }
 
     fun incrementToday(ctx: Context, profile: String, pkg: String): Int {
-        if (pkg.isBlank()) return 0
+        if (pkg.isBlank()) {
+            return 0
+        }
         val safeProfile = profile.ifBlank { ProfileStore.getCurrent(ctx) ?: "default" }
         val current = getToday(ctx, safeProfile, pkg)
         val next = (current + 1).coerceAtLeast(0)
@@ -98,7 +101,9 @@ object OpenCountStore {
     }
 
     fun getForLastNDays(ctx: Context, profile: String, pkg: String, days: Int): Int {
-        if (pkg.isBlank() || days <= 0) return 0
+        if (pkg.isBlank() || days <= 0) {
+            return 0
+        }
         val safeProfile = profile.ifBlank { ProfileStore.getCurrent(ctx) ?: "default" }
         val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val cal = Calendar.getInstance()
@@ -112,7 +117,9 @@ object OpenCountStore {
     }
 
     fun getForMonth(ctx: Context, profile: String, pkg: String, year: Int, month1Based: Int): Int {
-        if (pkg.isBlank()) return 0
+        if (pkg.isBlank()) {
+            return 0
+        }
         val safeProfile = profile.ifBlank { ProfileStore.getCurrent(ctx) ?: "default" }
         val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val cal = Calendar.getInstance().apply {
@@ -135,7 +142,9 @@ object OpenCountStore {
     }
 
     fun getForYear(ctx: Context, profile: String, pkg: String, year: Int): Int {
-        if (pkg.isBlank()) return 0
+        if (pkg.isBlank()) {
+            return 0
+        }
         val safeProfile = profile.ifBlank { ProfileStore.getCurrent(ctx) ?: "default" }
         val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val cal = Calendar.getInstance().apply {
@@ -157,12 +166,14 @@ object OpenCountStore {
     }
 
     fun getOverall(ctx: Context, profile: String, pkg: String): Int {
-        if (pkg.isBlank()) return 0
+        if (pkg.isBlank()) {
+            return 0
+        }
         val safeProfile = profile.ifBlank { ProfileStore.getCurrent(ctx) ?: "default" }
         val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         var sum = 0
         val suffix = "__${safeProfile}__${pkg}"
-        for ((k, _v) in sp.all) {
+        for ((k, _) in sp.all) {
             if (!k.startsWith(PREFIX) || !k.endsWith(suffix)) continue
             sum += readIntWithLongMigration(sp, k)
         }
@@ -192,7 +203,9 @@ object OpenCountStore {
     }
 
     fun getForLastNDaysAllProfiles(ctx: Context, pkg: String, days: Int): Int {
-        if (pkg.isBlank() || days <= 0) return 0
+        if (pkg.isBlank() || days <= 0) {
+            return 0
+        }
         val cal = Calendar.getInstance()
         var sum = 0
         repeat(days) {
@@ -219,7 +232,9 @@ object OpenCountStore {
     }
 
     fun getForMonthAllProfiles(ctx: Context, pkg: String, year: Int, month1Based: Int): Int {
-        if (pkg.isBlank()) return 0
+        if (pkg.isBlank()) {
+            return 0
+        }
         val cal = Calendar.getInstance().apply {
             set(Calendar.YEAR, year)
             set(Calendar.MONTH, (month1Based - 1).coerceIn(0, 11))
@@ -239,7 +254,9 @@ object OpenCountStore {
     }
 
     fun getForYearAllProfiles(ctx: Context, pkg: String, year: Int): Int {
-        if (pkg.isBlank()) return 0
+        if (pkg.isBlank()) {
+            return 0
+        }
         val cal = Calendar.getInstance().apply {
             set(Calendar.YEAR, year)
             set(Calendar.MONTH, Calendar.JANUARY)
@@ -257,13 +274,116 @@ object OpenCountStore {
         return sum
     }
 
+    fun getForDateRangeAllProfiles(
+        ctx: Context,
+        pkg: String,
+        startMs: Long,
+        endMs: Long,
+    ): Int {
+        if (pkg.isBlank() || endMs < startMs) {
+            return 0
+        }
+        val day = Calendar.getInstance().apply {
+            timeInMillis = startMs
+            set(Calendar.HOUR_OF_DAY, 12)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val endDay = Calendar.getInstance().apply {
+            timeInMillis = endMs
+            set(Calendar.HOUR_OF_DAY, 12)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        var total = 0L
+        while (!day.after(endDay)) {
+            total += getForDayAllProfiles(ctx, ymdInt(day), pkg).toLong()
+            day.add(Calendar.DAY_OF_YEAR, 1)
+        }
+        return total.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    }
+
+    fun getMapForDateRangeAllProfiles(
+        ctx: Context,
+        startMs: Long,
+        endMs: Long,
+    ): Map<String, Int> {
+        if (endMs < startMs) {
+            return emptyMap()
+        }
+        val validDays = ymdValuesForRange(startMs, endMs)
+        if (validDays.isEmpty()) {
+            return emptyMap()
+        }
+
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val profileCounts = linkedMapOf<Pair<Int, String>, Long>()
+        val profileEntries = linkedSetOf<Pair<Int, String>>()
+        val legacyCounts = linkedMapOf<Pair<Int, String>, Long>()
+
+        for ((storedKey, storedValue) in prefs.all) {
+            if (!storedKey.startsWith(PREFIX)) {
+                continue
+            }
+            val suffix = storedKey.removePrefix(PREFIX)
+            if (suffix.length <= 9) {
+                continue
+            }
+            val ymd = suffix.take(8).toIntOrNull() ?: continue
+            if (ymd !in validDays) {
+                continue
+            }
+
+            when {
+                suffix.startsWith("__", startIndex = 8) -> {
+                    val packageSeparator = suffix.lastIndexOf("__")
+                    if (packageSeparator <= 8 || packageSeparator + 2 >= suffix.length) {
+                        continue
+                    }
+                    val packageName = suffix.substring(packageSeparator + 2)
+                    val dayPackage = ymd to packageName
+                    profileEntries += dayPackage
+                    profileCounts[dayPackage] =
+                        (profileCounts[dayPackage] ?: 0L) + preferenceNumber(storedValue)
+                }
+                suffix[8] == '_' -> {
+                    val packageName = suffix.substring(9)
+                    if (packageName.isBlank()) {
+                        continue
+                    }
+                    val dayPackage = ymd to packageName
+                    legacyCounts[dayPackage] =
+                        (legacyCounts[dayPackage] ?: 0L) + preferenceNumber(storedValue)
+                }
+            }
+        }
+
+        val totals = linkedMapOf<String, Long>()
+        val dayPackages = profileEntries + legacyCounts.keys
+        dayPackages.forEach { dayPackage ->
+            val value = if (dayPackage in profileEntries) {
+                profileCounts[dayPackage] ?: 0L
+            } else {
+                legacyCounts[dayPackage] ?: 0L
+            }
+            totals[dayPackage.second] = (totals[dayPackage.second] ?: 0L) + value
+        }
+        return totals.mapValues { (_, value) ->
+            value.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+        }
+    }
+
     fun getOverallAllProfiles(ctx: Context, pkg: String): Int {
-        if (pkg.isBlank()) return 0
+        if (pkg.isBlank()) {
+            return 0
+        }
         val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         var sum = 0
         val profilelessSuffix = '_' + pkg
         val newSuffix = "__" + pkg
-        for ((k, _v) in sp.all) {
+        for ((k, _) in sp.all) {
             if (!k.startsWith(PREFIX)) continue
             when {
                 k.endsWith(newSuffix) -> sum += readIntWithLongMigration(sp, k)
@@ -274,13 +394,15 @@ object OpenCountStore {
     }
 
     private fun getForDayAllProfiles(ctx: Context, ymd: Int, pkg: String): Int {
-        if (pkg.isBlank()) return 0
+        if (pkg.isBlank()) {
+            return 0
+        }
         val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         var sum = 0
         var foundNew = false
         val dayPrefix = PREFIX + ymd.toString() + "__"
         val newSuffix = "__" + pkg
-        for ((k, _v) in sp.all) {
+        for ((k, _) in sp.all) {
             if (!k.startsWith(dayPrefix) || !k.endsWith(newSuffix)) continue
             sum += readIntWithLongMigration(sp, k)
             foundNew = true
@@ -293,12 +415,16 @@ object OpenCountStore {
     }
 
     fun mergeProfilelessForDay(ctx: Context, ymd: Int, pkg: String, count: Int) {
-        if (pkg.isBlank() || count <= 0) return
+        if (pkg.isBlank() || count <= 0) {
+            return
+        }
         val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val k = profilelessKey(ymd, pkg)
         val cur = if (sp.contains(k)) readIntWithLongMigration(sp, k) else 0
         val merged = maxOf(cur, count.coerceAtLeast(0))
-        if (merged == cur) return
+        if (merged == cur) {
+            return
+        }
         sp.edit { putInt(k, merged) }
     }
 
@@ -321,6 +447,37 @@ object OpenCountStore {
             val v = runCatching { sp.getLong(k, 0L).toInt() }.getOrDefault(0)
             sp.edit { putInt(k, v) }
             v
+        }
+    }
+
+    private fun ymdValuesForRange(startMs: Long, endMs: Long): Set<Int> {
+        val day = Calendar.getInstance().apply {
+            timeInMillis = startMs
+            set(Calendar.HOUR_OF_DAY, 12)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val endDay = Calendar.getInstance().apply {
+            timeInMillis = endMs
+            set(Calendar.HOUR_OF_DAY, 12)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        return buildSet {
+            while (!day.after(endDay)) {
+                add(ymdInt(day))
+                day.add(Calendar.DAY_OF_YEAR, 1)
+            }
+        }
+    }
+
+    private fun preferenceNumber(value: Any?): Long {
+        return when (value) {
+            is Number -> value.toLong()
+            is String -> value.toLongOrNull() ?: 0L
+            else -> 0L
         }
     }
 

@@ -2,27 +2,13 @@
 <resources>
 
     <!-- ====================================================== -->
-    <!-- Control mode labels -->
+    <!-- Control sources -->
     <!-- ====================================================== -->
-    <string name="switch_mode_label">Switch mode: %1$s</string>
-    <string name="control_manual">Manual</string>
-    <string name="control_nfc">NFC</string>
-    <string name="control_schedules">Schedules</string>
-    <string name="control_qr">QR</string>
-    <string name="control_barcode">Barcode</string>
-    <string name="switch_mode_status_placeholder">Switch mode: …</string>
+    <string name="protection_status_label">Protection status: %1$s</string>
+    <string name="protection_status_placeholder">Protection status: …</string>
 
     <!-- ====================================================== -->
-    <!-- Paired tag sorting -->
-    <!-- ====================================================== -->
-    <string name="paired_tags_sort_title">Sort paired tags</string>
-    <string name="paired_tags_sort_new_old">New → old</string>
-    <string name="paired_tags_sort_old_new">Old → new</string>
-    <string name="paired_tags_sort_name_az">Name A → Z</string>
-    <string name="paired_tags_sort_name_za">Name Z → A</string>
-
-    <!-- ====================================================== -->
-    <!-- Quick Settings tile setup -->
+    <!-- Quick Settings tiles -->
     <!-- ====================================================== -->
     <string name="qs_label_on">Switchly ON</string>
     <string name="qs_label_off">Switchly OFF</string>
@@ -34,15 +20,30 @@
     <string name="barcode_qs_tile_add_hint">Open Quick Settings → Edit → drag “Scan barcode” into your active tiles</string>
 
     <!-- ====================================================== -->
-    <!-- App update prompt -->
+    <!-- Updates -->
     <!-- ====================================================== -->
     <string name="update_available_title">Update available</string>
     <string name="update_available_message">A new Switchly version is available on Google Play.</string>
     <string name="update_available_cta">Update</string>
     <string name="switchly_update_up_to_date">You are already up to date</string>
+    <string name="switchly_update_check_failed">Could not check Google Play for updates.</string>
+    <string name="update_maintenance_title">Maintenance update</string>
+    <string name="update_feature_title">Feature update</string>
+    <string name="update_major_title">Major update</string>
+    <string name="update_breaking_title">Important update</string>
+    <string name="update_version_transition_fmt">Switchly %1$s → %2$s</string>
+    <string name="update_maintenance_intro">A smaller update focused on fixes, reliability, and polish.</string>
+    <string name="update_feature_intro">This is a larger Switchly update with new features and behavior changes worth reviewing.</string>
+    <string name="update_major_intro">This is a major Switchly generation update. Review what changed before updating.</string>
+    <string name="update_breaking_intro">This release contains explicitly marked compatibility or behavior changes. Review them before updating.</string>
+    <string name="update_highlights_title">Highlights</string>
+    <string name="update_whats_new">What’s new</string>
+    <string name="update_whats_new_for_fmt">What’s new in %1$s</string>
+    <string name="update_changes_since_fmt">Changes since %1$s</string>
+    <string name="update_release_timeline">Release timeline</string>
 
     <!-- ====================================================== -->
-    <!-- Accent names and channels -->
+    <!-- Accent colors -->
     <!-- ====================================================== -->
     <string name="accent_default">Default (Green)</string>
     <string name="accent_blue">Blue</string>
@@ -58,20 +59,24 @@
     <string name="color_channel_b">B</string>
 
     <!-- ====================================================== -->
-    <!-- QR/barcode sharing and shortcuts -->
+    <!-- QR and barcode sharing -->
     <!-- ====================================================== -->
     <string name="qr_share_failed">Could not share QR code.</string>
-    <string name="shortcut_qr_short">QR scan</string>
-    <string name="shortcut_qr_long">Start QR scanning</string>
-    <string name="shortcut_barcode_short">Barcode scan</string>
-    <string name="shortcut_barcode_long">Start barcode scanning</string>
 
     <!-- ====================================================== -->
-    <!-- Other/fallback resources -->
+    <!-- Shortcuts -->
     <!-- ====================================================== -->
+    <string name="shortcut_qr_short">QR Scan</string>
+    <string name="shortcut_qr_long">QR Scan</string>
+    <string name="shortcut_barcode_short">Barcode Scan</string>
+    <string name="shortcut_barcode_long">Barcode Scan</string>
     <string name="shortcut_nfc_short">Write NFC</string>
     <string name="shortcut_focus_now_short">Focus now</string>
     <string name="shortcut_focus_now_long">Enable Switchly now</string>
+
+    <!-- ====================================================== -->
+    <!-- Widgets -->
+    <!-- ====================================================== -->
     <string name="widget_scanner_name">Switchly Hub</string>
     <string name="widget_scanner_title">Switchly Hub</string>
     <string name="widget_scanner_open_app">Open app</string>
@@ -95,9 +100,17 @@
     <string name="widget_barcode_name">Barcode scanner</string>
     <string name="widget_nfc_name">NFC writer</string>
     <string name="widget_blocked_notifications_name">Blocked notifications</string>
-    <string name="widget_pause_blocker_name">Pause blocker</string>
+    <string name="widget_pause_blocker_name">Pause Switchly</string>
     <string name="widget_next_schedule_name">Next schedule</string>
-    <string name="experimental_notice_title">Feedback for Switchly 2.1.5</string>
-    <string name="experimental_notice_body">Some areas in this version are still experimental and need extra feedback. Please send logs if something feels wrong with split-screen/pop-up view blocking, in-app blocking for YouTube, Instagram, and Snapchat, battery warning/permission status consistency, Developer Mode logging, Support change feedback, FAQ wording and troubleshooting clarity, or German/English string quality. Multi-window and in-app blocking are best-effort and can behave differently depending on your device and app versions. A follow-up update is already planned for these areas, so reports are especially helpful.</string>
+    <string name="widget_scanner_desc">Quick access to Switchly, QR, barcode, NFC, focus, and blocked notifications.</string>
+    <string name="widget_qr_desc">Open the Switchly QR scanner.</string>
+    <string name="widget_barcode_desc">Open the Switchly barcode scanner.</string>
+    <string name="widget_nfc_desc">Open the Switchly NFC writer.</string>
+    <string name="widget_focus_now_desc">Enable Switchly from the Home screen.</string>
+    <string name="widget_blocked_notifications_desc">Show recently blocked notifications.</string>
+    <string name="widget_pause_blocker_desc">Temporarily pause Switchly for 15, 30, or 60 minutes.</string>
+    <string name="widget_next_schedule_desc">Show the next planned Switchly schedule change.</string>
+    <string name="widget_next_schedule_preview_time">Today · 18:00</string>
+    <string name="widget_blocked_notifications_preview_row">Recent blocked alerts</string>
 
 </resources>

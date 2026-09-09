@@ -32,19 +32,33 @@ data class OnboardingPage(
     val actionLabel: String? = null,
     val action: ((Activity) -> Unit)? = null,
 
-    /** Optional completion check (e.g. a permission) used to show a "Granted" state and gate required steps. */
+    // Optional rows rendered as small cards below the description.
+    val detailRows: List<String> = emptyList(),
+
+    // Optional compact preview rendered on optional setup pages.
+    val optionalPreview: OptionalPreview? = null,
+
+    // Optional completion check (e.g. a permission) used to show a "Granted" state and gate required steps.
     val completionCheck: ((Context) -> Boolean)? = null,
 
-    /** Optional label used when [completionCheck] returns true. Defaults to "Granted". */
+    // Optional label used when `completionCheck` returns true. Defaults to "Granted".
     val completedLabel: String? = null,
 
-    /** Optional message shown when the user tries to continue but the required step is incomplete. */
+    // Keep the action button enabled even after `completionCheck` is true. Useful for setup steps users may want to adjust again.
+    val keepActionEnabledWhenCompleted: Boolean = false,
+
+    // Optional message shown when the user tries to continue but the required step is incomplete.
     val requiredMessage: String? = null
 ) {
     enum class Type {
-        STANDARD, USAGE_SUMMARY
+        STANDARD, USAGE_PERMISSION, USAGE_PREVIEW, APP_SELECTION, HOME_CUSTOMIZATION, PERMISSION_OVERVIEW, REVIEW, OPTIONAL_SETUP
     }
+
+    enum class OptionalPreview {
+        HIDDEN_APPS, HOME_MODES, DISPLAY, APP_LOCK, FEATURE_ACCESS, FAQ, SUPPORT
+    }
+
     enum class Level {
-        REQUIRED, RECOMMENDED, OPTIONAL, INFO
+        START, REQUIRED, RECOMMENDED, OPTIONAL, INFO
     }
 }

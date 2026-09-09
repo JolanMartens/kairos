@@ -18,34 +18,34 @@
             android:id="@+id/ivIcon"
             android:layout_width="28dp"
             android:layout_height="28dp"
-            app:srcCompat="@drawable/schedule_24"
             android:contentDescription="@string/app_name"
+            app:srcCompat="@drawable/schedule_24"
             app:tint="?attr/colorOnSurface" />
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
             android:layout_weight="1"
-            android:orientation="vertical"
-            android:layout_marginStart="12dp">
+            android:orientation="vertical">
 
             <TextView
                 android:id="@+id/tvTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/nfc_action_temp_disable"
+                android:textColor="?attr/colorOnSurface"
                 android:textSize="18sp"
-                android:textStyle="bold"
-                android:textColor="?attr/colorOnSurface" />
+                android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/tvSubtitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:alpha="0.7"
                 android:text="@string/dashboard_temp_sheet_sub_disable"
-                android:textSize="13sp"
                 android:textColor="?attr/colorOnSurface"
-                android:alpha="0.7" />
+                android:textSize="13sp" />
 
             <!-- Remaining time (only visible if a temporary timer is currently active) -->
             <TextView
@@ -53,11 +53,11 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
+                android:visibility="gone"
                 android:text="@string/dashboard_temp_remaining_placeholder"
-                android:textSize="12sp"
-                android:textStyle="bold"
                 android:textColor="?attr/colorPrimary"
-                android:visibility="gone" />
+                android:textSize="12sp"
+                android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 
@@ -65,11 +65,11 @@
         android:id="@+id/tvNote"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
         android:layout_marginStart="40dp"
+        android:layout_marginTop="12dp"
+        android:alpha="0.7"
         android:text="@string/nfc_temp_hint_timer_behavior"
-        android:textSize="12sp"
-        android:alpha="0.7" />
+        android:textSize="12sp" />
 
     <!-- Options injected from code -->
     <LinearLayout
@@ -81,10 +81,9 @@
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btnClose"
-        style="@style/Widget.MaterialComponents.Button.TextButton"
+        style="@style/Switchly.TextButton"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
         android:text="@string/cancel" />
-
 </LinearLayout>

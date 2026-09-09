@@ -25,13 +25,13 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.content.edit
+import at.saltyy.switchly.util.getLongCompat
 import at.saltyy.switchly.platform.receiver.schedule.ScheduleReceiver
 import java.util.Calendar
 import kotlin.math.max
 
 /**
  * Calculates upcoming schedule boundaries and manages the alarm that triggers schedule re-evaluation.
- *
  * NOTE:
  * Inexact alarms can be deferred heavily in Doze, so time schedules may only apply when the device wakes/user opens the app.
  * We therefore prefer exact alarms *when allowed*, otherwise fall back to inexact.
@@ -44,7 +44,7 @@ object SchedulePlanner {
     // Broadcast action used to notify the UI about changes to the next schedule boundary
     const val ACTION_NEXT_CHANGED = "at.saltyy.switchly.schedule.NEXT_CHANGED"
 
-    // Fire at the exact boundary. 
+    // Fire at the exact boundary.
     // Using an "early" window can cause off-by-one-minute behavior when schedules are defined in whole minutes.
     private const val EARLY_WINDOW_MS = 0L
 
@@ -52,7 +52,7 @@ object SchedulePlanner {
     // Some refactors referenced this as PI_TICK but forgot to define it.
     private const val PI_TICK = 42
 
-    // Fallback: if exact alarms are not allowed (Android 12+ without permission), keep a lightweight inexact repeating tick. 
+    // Fallback: if exact alarms are not allowed (Android 12+ without permission), keep a lightweight inexact repeating tick.
     // This prevents schedules from \"never\" applying on devices that heavily defer one-off inexact alarms in Doze.
     private const val FALLBACK_TICK_RC = 43
     private const val FALLBACK_INTERVAL_MS = 15 * 60 * 1000L
@@ -78,7 +78,7 @@ object SchedulePlanner {
         }
 
         if (timeBased.isEmpty()) {
-            saveNextBoundary(ctx, -1)
+            saveNextBoundary(ctx, -1L)
             cancelAlarm(ctx)
             ensureFallbackAlarm(ctx, enabled = false)
             ensureDailyWatchdog(ctx, enabled = all.isNotEmpty())
@@ -173,7 +173,7 @@ object SchedulePlanner {
             ensureFallbackAlarm(ctx, enabled = true)
             ensureDailyWatchdog(ctx, enabled = true)
         } else {
-            saveNextBoundary(ctx, -1)
+            saveNextBoundary(ctx, -1L)
             cancelAlarm(ctx)
             ensureFallbackAlarm(ctx, enabled = false)
             ensureDailyWatchdog(ctx, enabled = all.isNotEmpty())
@@ -181,8 +181,8 @@ object SchedulePlanner {
     }
 
     fun getNextBoundaryMillis(context: Context): Long {
-        val sp = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return sp.getLong(KEY_NEXT_BOUNDARY_MS, -1)
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLongCompat(KEY_NEXT_BOUNDARY_MS, -1L)
     }
 
     private fun saveNextBoundary(ctx: Context, t: Long) {

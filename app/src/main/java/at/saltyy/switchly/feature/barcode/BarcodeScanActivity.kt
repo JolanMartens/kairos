@@ -23,7 +23,6 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
@@ -40,7 +39,9 @@ import at.saltyy.switchly.R
 import at.saltyy.switchly.data.prefs.AutomationModeStore
 import at.saltyy.switchly.data.prefs.BarcodeScanCountStore
 import at.saltyy.switchly.data.prefs.ScanCodeStore
+import at.saltyy.switchly.nfc.InternalScanDispatchGuard
 import at.saltyy.switchly.nfc.NfcEntryActivity
+import at.saltyy.switchly.util.ScanFeedback
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -78,7 +79,13 @@ class BarcodeScanActivity : AppCompatActivity() {
     ) { granted ->
         if (granted) startCamera()
         else {
-            Toast.makeText(this, R.string.permission_barcode_camera_required, Toast.LENGTH_SHORT).show()
+            ScanFeedback.error(
+                this,
+                "Barcode",
+                "permission_missing",
+                getString(R.string.scan_error_camera_permission_barcode),
+                long = true,
+            )
             finish()
         }
     }
@@ -106,9 +113,11 @@ class BarcodeScanActivity : AppCompatActivity() {
     private fun allowDirectOpen(): Boolean = intent?.getBooleanExtra(EXTRA_ALLOW_DIRECT_OPEN, false) == true
 
     private fun canOpenScanner(): Boolean {
-        if (isPickMode() || allowDirectOpen()) return true
+        if (isPickMode() || allowDirectOpen()) {
+            return true
+        }
         if (!allowDirectOpen() && !AutomationModeStore.isBarcodeAllowed(this)) {
-            Toast.makeText(this, R.string.mode_blocked_barcode_action, Toast.LENGTH_SHORT).show()
+            ScanFeedback.error(this, "Barcode", "control_mode_blocked", getString(R.string.mode_blocked_barcode_action))
             return false
         }
         return true
@@ -116,7 +125,7 @@ class BarcodeScanActivity : AppCompatActivity() {
 
     private fun startCamera() {
         if (!packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
-            Toast.makeText(this, R.string.barcode_camera_unavailable, Toast.LENGTH_LONG).show()
+            ScanFeedback.error(this, "Barcode", "camera_unavailable", getString(R.string.scan_error_camera_unavailable), long = true)
             finish()
             return
         }
@@ -124,7 +133,7 @@ class BarcodeScanActivity : AppCompatActivity() {
         val providerFuture = ProcessCameraProvider.getInstance(this)
         providerFuture.addListener({
             val provider = runCatching { providerFuture.get() }.getOrElse {
-                Toast.makeText(this, R.string.barcode_camera_unavailable, Toast.LENGTH_LONG).show()
+                ScanFeedback.error(this, "Barcode", "camera_unavailable", getString(R.string.scan_error_camera_unavailable), long = true)
                 finish()
                 return@addListener
             }
@@ -133,7 +142,7 @@ class BarcodeScanActivity : AppCompatActivity() {
                 runCatching { provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) }.getOrDefault(false) -> CameraSelector.DEFAULT_BACK_CAMERA
                 runCatching { provider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) }.getOrDefault(false) -> CameraSelector.DEFAULT_FRONT_CAMERA
                 else -> {
-                    Toast.makeText(this, R.string.barcode_camera_unavailable, Toast.LENGTH_LONG).show()
+                    ScanFeedback.error(this, "Barcode", "camera_unavailable", getString(R.string.scan_error_camera_unavailable), long = true)
                     finish()
                     return@addListener
                 }
@@ -160,7 +169,7 @@ class BarcodeScanActivity : AppCompatActivity() {
                     analysis
                 )
             }.onFailure {
-                Toast.makeText(this, R.string.barcode_camera_unavailable, Toast.LENGTH_LONG).show()
+                ScanFeedback.error(this, "Barcode", "camera_unavailable", getString(R.string.scan_error_camera_unavailable), long = true)
                 finish()
             }
         }, ContextCompat.getMainExecutor(this))
@@ -192,7 +201,9 @@ class BarcodeScanActivity : AppCompatActivity() {
     }
 
     private fun handleBarcode(raw: String) {
-        if (!handled.compareAndSet(false, true)) return
+        if (!handled.compareAndSet(false, true)) {
+            return
+        }
 
         if (isPickMode()) {
             setResult(
@@ -206,22 +217,15 @@ class BarcodeScanActivity : AppCompatActivity() {
         }
 
         if (!allowDirectOpen() && !AutomationModeStore.isBarcodeAllowed(this)) {
-            Toast.makeText(this, R.string.mode_blocked_barcode_action, Toast.LENGTH_SHORT).show()
+            ScanFeedback.error(this, "Barcode", "control_mode_blocked", getString(R.string.mode_blocked_barcode_action))
             finish()
             return
         }
 
         val managed = ScanCodeStore.findEntry(this, ScanCodeStore.Kind.BARCODE, raw)
         if (managed != null) {
-            val check = ScanCodeStore.checkLimits(this, managed)
-            if (check != null) {
-                Toast.makeText(this, check, Toast.LENGTH_SHORT).show()
-                finish()
-                return
-            }
-            ScanCodeStore.consume(this, managed)
             BarcodeScanCountStore.incrementToday(this)
-            dispatchActionUri(managed.actionUri)
+            dispatchActionUri(managed.actionUri, managedRawValue = raw)
             return
         }
 
@@ -235,15 +239,23 @@ class BarcodeScanActivity : AppCompatActivity() {
             return
         }
 
-        Toast.makeText(this, R.string.invalid_barcode, Toast.LENGTH_SHORT).show()
+        ScanFeedback.error(this, "Barcode", "not_linked", getString(R.string.scan_error_barcode_not_linked))
         finish()
     }
 
-    private fun dispatchActionUri(rawUri: String) {
+    private fun dispatchActionUri(rawUri: String, managedRawValue: String? = null) {
         val uri = rawUri.toUri()
+        val source = ScanCodeStore.Kind.BARCODE.raw
+        val token = InternalScanDispatchGuard.issue(this, source)
         startActivity(
             Intent(Intent.ACTION_VIEW, uri)
-                .putExtra(EXTRA_SCAN_SOURCE, ScanCodeStore.Kind.BARCODE.raw)
+                .putExtra(EXTRA_SCAN_SOURCE, source)
+                .putExtra(InternalScanDispatchGuard.EXTRA_TOKEN, token)
+                .apply {
+                    if (!managedRawValue.isNullOrBlank()) {
+                        putExtra(NfcEntryActivity.EXTRA_MANAGED_SCAN_RAW_VALUE, managedRawValue)
+                    }
+                }
                 .setClass(this, NfcEntryActivity::class.java)
         )
         finish()

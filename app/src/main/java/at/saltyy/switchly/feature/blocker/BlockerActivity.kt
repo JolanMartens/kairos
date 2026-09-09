@@ -20,7 +20,6 @@
 package at.saltyy.switchly.feature.blocker
 
 import android.app.Activity
-import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -38,14 +37,23 @@ import android.widget.Button
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.core.net.toUri
 import at.saltyy.switchly.R
 import at.saltyy.switchly.blocking.BlockingRuntime
 import at.saltyy.switchly.data.prefs.SwitchModeStore
+import at.saltyy.switchly.data.prefs.LastBlockReasonStore
 import at.saltyy.switchly.theme.AccentColor
 import at.saltyy.switchly.ui.ThemeUtils
+import at.saltyy.switchly.util.FrameworkApi34Compat
+import at.saltyy.switchly.ui.dialog.showAccented
+import at.saltyy.switchly.ui.dialog.SwitchlyInfoRow
+import at.saltyy.switchly.ui.dialog.showSwitchlyInfoDialog
+import at.saltyy.switchly.util.PackageLaunchIntentCompat
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.lang.ref.WeakReference
 
 class BlockerActivity : ComponentActivity() {
@@ -53,7 +61,9 @@ class BlockerActivity : ComponentActivity() {
     private lateinit var titleView: TextView
     private lateinit var appNameView: TextView
     private lateinit var messageView: TextView
+    private lateinit var debugInfoButton: View
     private lateinit var btnClose: Button
+    private var blockReasonSnapshot: LastBlockReasonStore.Snapshot? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private var tickRunning = false
@@ -63,7 +73,9 @@ class BlockerActivity : ComponentActivity() {
 
     private val tick = object : Runnable {
         override fun run() {
-            if (!tickRunning) return
+            if (!tickRunning) {
+                return
+            }
             flushDelta()
             handler.postDelayed(this, 1000L)
         }
@@ -72,6 +84,9 @@ class BlockerActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeUtils.applyAccentTheme(this)
         super.onCreate(savedInstanceState)
+        if (!FrameworkApi34Compat.needsWindowInsetsCrashShield()) {
+            WindowCompat.enableEdgeToEdge(window)
+        }
         suppressOpenActivityTransition()
         suppressLegacyPendingTransition()
         currentActivityRef = WeakReference(this)
@@ -92,6 +107,7 @@ class BlockerActivity : ComponentActivity() {
         }
 
         setContentView(R.layout.activity_blocker)
+        applySystemBarInsets()
         runCatching { window.setWindowAnimations(0) }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -106,7 +122,6 @@ class BlockerActivity : ComponentActivity() {
             window.decorView.setBackgroundColor(bg)
 
             // Set correct status/nav icon appearance (dark icons on light bg, light icons on dark bg)
-            WindowCompat.setDecorFitsSystemWindows(window, true)
             val controller = WindowInsetsControllerCompat(window, window.decorView)
             val isLightBg = isColorLight(bg)
             controller.isAppearanceLightStatusBars = isLightBg
@@ -119,6 +134,7 @@ class BlockerActivity : ComponentActivity() {
         titleView = findViewById(R.id.blocker_title)
         appNameView = findViewById(R.id.blocker_app_name)
         messageView = findViewById(R.id.blocker_message)
+        debugInfoButton = findViewById(R.id.blocker_debug_info)
         btnClose = findViewById(R.id.btn_close)
 
         btnClose.backgroundTintList = AccentColor.getActiveColor(this)
@@ -129,6 +145,7 @@ class BlockerActivity : ComponentActivity() {
         btnClose.setOnClickListener {
             handleCloseAction()
         }
+        debugInfoButton.setOnClickListener { showBlockReasonInfo() }
 
         applyFromIntent(intent)
     }
@@ -235,6 +252,51 @@ class BlockerActivity : ComponentActivity() {
                 appNameView.visibility = View.GONE
             }
         }
+
+        val snapshot = LastBlockReasonStore.snapshot(this)
+            ?.takeIf { it.isFresh(maxAgeMs = 10L * 60L * 1000L) }
+            ?.takeIf { pkg.isBlank() || it.pkg == pkg }
+        if (snapshot == null) {
+            blockReasonSnapshot = null
+            debugInfoButton.visibility = View.GONE
+        } else {
+            blockReasonSnapshot = snapshot
+            debugInfoButton.visibility = View.VISIBLE
+        }
+    }
+
+    private fun showBlockReasonInfo() {
+        val snapshot = blockReasonSnapshot
+        if (snapshot == null) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.block_reason_info_title)
+                .setMessage(R.string.block_reason_info_empty)
+                .setPositiveButton(android.R.string.ok, null)
+                .showAccented()
+            return
+        }
+
+        fun row(labelRes: Int, value: String, emphasized: Boolean = false): SwitchlyInfoRow? {
+            if (value.isBlank()) return null
+            return SwitchlyInfoRow(getString(labelRes), value, emphasized)
+        }
+
+        showSwitchlyInfoDialog(
+            title = getString(R.string.block_reason_info_title),
+            rows = listOfNotNull(
+                row(R.string.block_reason_field_profile, snapshot.profile),
+                row(R.string.block_reason_field_rule, snapshot.rule),
+                row(R.string.block_reason_field_mode, snapshot.mode),
+                row(R.string.block_reason_field_source, snapshot.source),
+                row(
+                    R.string.block_reason_field_matched,
+                    snapshot.matched.ifBlank { snapshot.label.ifBlank { snapshot.pkg } },
+                ),
+                row(R.string.block_reason_field_result, snapshot.result, emphasized = true),
+                row(R.string.block_reason_field_details, snapshot.details),
+            ),
+            positiveText = getString(android.R.string.ok),
+        )
     }
 
     private fun handleCloseAction() {
@@ -242,15 +304,18 @@ class BlockerActivity : ComponentActivity() {
         val postAckBackCount = intent?.getIntExtra(EXTRA_POST_ACK_BACK_COUNT, 0) ?: 0
         val postAckYoutubeHome = intent?.getBooleanExtra(EXTRA_POST_ACK_YOUTUBE_HOME, false) ?: false
         val postAckYoutubeClose = intent?.getBooleanExtra(EXTRA_POST_ACK_YOUTUBE_CLOSE, false) ?: false
+        val postAckYoutubeCleanupShorts = intent?.getBooleanExtra(EXTRA_POST_ACK_YOUTUBE_CLEANUP_SHORTS, false) ?: false
+        val postAckYoutubeCleanupMini = intent?.getBooleanExtra(EXTRA_POST_ACK_YOUTUBE_CLEANUP_MINI, true) ?: true
         val returnToPackageOnClose = intent?.getBooleanExtra(EXTRA_RETURN_TO_PACKAGE_ON_CLOSE, false) ?: false
 
         // YouTube surfaces should keep the popup visible first, then return only the YouTube task to its Home tab.
         // Do not send the user to the phone launcher here; that feels like YouTube was closed instead of blocked.
-        if (pkg == "com.google.android.youtube" && (postAckYoutubeHome || postAckYoutubeClose)) {
+        if (pkg == "com.google.android.youtube" && (postAckYoutubeHome || postAckYoutubeClose || postAckYoutubeCleanupShorts)) {
             pauseActiveMediaPlayback()
-            queuePendingYouTubeHomeRedirect(pkg)
+            queuePendingYouTubeHomeRedirect(pkg, postAckYoutubeCleanupShorts, postAckYoutubeCleanupMini)
             if (postAckYoutubeHome) {
-                launchYouTubeHome(this)
+                // Let the AccessibilityService redirect the currently visible YouTube task.
+                // Launching YouTube from here can restore the last Shorts task on some builds.
             } else {
                 bringPackageToFront(this, pkg)
             }
@@ -325,19 +390,37 @@ class BlockerActivity : ComponentActivity() {
     }
 
     private fun pauseActiveMediaPlayback() {
-        val audio = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        val audio = getSystemService(AUDIO_SERVICE) as? AudioManager ?: return
         val down = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE)
         val up = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE)
         runCatching { audio.dispatchMediaKeyEvent(down) }
         runCatching { audio.dispatchMediaKeyEvent(up) }
     }
 
-    private fun killBackgroundPackage(context: Context, pkg: String) {
-        if (pkg.isBlank()) return
-        runCatching {
-            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return@runCatching
-            am.killBackgroundProcesses(pkg)
+    private fun applySystemBarInsets() {
+        if (FrameworkApi34Compat.needsWindowInsetsCrashShield()) {
+            FrameworkApi34Compat.applyWindowInsetsWorkaround(this)
+            return
         }
+        val root = findViewById<View>(R.id.blocker_root)
+        val initialLeft = root.paddingLeft
+        val initialTop = root.paddingTop
+        val initialRight = root.paddingRight
+        val initialBottom = root.paddingBottom
+
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            view.updatePadding(
+                left = initialLeft + bars.left,
+                top = initialTop + bars.top,
+                right = initialRight + bars.right,
+                bottom = initialBottom + bars.bottom
+            )
+            insets
+        }
+        ViewCompat.requestApplyInsets(root)
     }
 
     private fun resolveThemeColor(attr: Int, fallback: Int): Int {
@@ -364,6 +447,8 @@ class BlockerActivity : ComponentActivity() {
         private const val EXTRA_POST_ACK_BACK_COUNT = "post_ack_back_count"
         private const val EXTRA_POST_ACK_YOUTUBE_HOME = "post_ack_youtube_home"
         private const val EXTRA_POST_ACK_YOUTUBE_CLOSE = "post_ack_youtube_close"
+        private const val EXTRA_POST_ACK_YOUTUBE_CLEANUP_SHORTS = "post_ack_youtube_cleanup_shorts"
+        private const val EXTRA_POST_ACK_YOUTUBE_CLEANUP_MINI = "post_ack_youtube_cleanup_mini"
         private const val EXTRA_RETURN_TO_PACKAGE_ON_CLOSE = "return_to_package_on_close"
 
         //Used by [AppWatcherService] to re-show the blocker if the user swipes it away from recents.
@@ -414,17 +499,25 @@ class BlockerActivity : ComponentActivity() {
         }
 
         fun isRecentlyResumedFor(pkg: String, ttlMs: Long = VISIBLE_TTL_MS): Boolean {
-            if (pkg.isBlank()) return false
+            if (pkg.isBlank()) {
+                return false
+            }
             val visibleForSamePackage = visiblePkg == pkg
-            if (!isVisible || !visibleForSamePackage) return false
+            if (!isVisible || !visibleForSamePackage) {
+                return false
+            }
             val age = SystemClock.elapsedRealtime() - lastResumedAtRealtime
             return age in 0..ttlMs
         }
 
         fun isRecentlyFocusedFor(pkg: String, ttlMs: Long = VISIBLE_TTL_MS): Boolean {
-            if (pkg.isBlank()) return false
+            if (pkg.isBlank()) {
+                return false
+            }
             val visibleForSamePackage = visiblePkg == pkg
-            if (!isVisible || !hasWindowFocusNow || !visibleForSamePackage) return false
+            if (!isVisible || !hasWindowFocusNow || !visibleForSamePackage) {
+                return false
+            }
             val age = SystemClock.elapsedRealtime() - lastFocusedAtRealtime
             return age in 0..ttlMs
         }
@@ -435,7 +528,9 @@ class BlockerActivity : ComponentActivity() {
         }
 
         private fun ageOrMissing(now: Long, value: Long): String {
-            if (value <= 0L) return "-"
+            if (value <= 0L) {
+                return "-"
+            }
             return (now - value).coerceAtLeast(0L).toString()
         }
 
@@ -448,7 +543,9 @@ class BlockerActivity : ComponentActivity() {
             postAcknowledgeBackCount: Int = 0,
             returnToPackageOnClose: Boolean = false,
             postAcknowledgeYouTubeHome: Boolean = false,
-            postAcknowledgeYouTubeClose: Boolean = false
+            postAcknowledgeYouTubeClose: Boolean = false,
+            postAcknowledgeYouTubeCleanupShorts: Boolean = false,
+            postAcknowledgeYouTubeCleanupMini: Boolean = true
         ) {
             if (!SwitchModeStore.isEnabled(context)) {
                 clearVisibilityState("show_detailed_skipped_disabled")
@@ -478,6 +575,12 @@ class BlockerActivity : ComponentActivity() {
                 if (postAcknowledgeYouTubeClose) {
                     putExtra(EXTRA_POST_ACK_YOUTUBE_CLOSE, true)
                 }
+                if (postAcknowledgeYouTubeCleanupShorts) {
+                    putExtra(EXTRA_POST_ACK_YOUTUBE_CLEANUP_SHORTS, true)
+                }
+                if (!postAcknowledgeYouTubeCleanupMini) {
+                    putExtra(EXTRA_POST_ACK_YOUTUBE_CLEANUP_MINI, false)
+                }
             }
             context.startActivity(i)
         }
@@ -503,7 +606,7 @@ class BlockerActivity : ComponentActivity() {
 
         private fun bringPackageToFront(context: Context, pkg: String) {
             runCatching {
-                context.packageManager.getLaunchIntentForPackage(pkg)?.apply {
+                PackageLaunchIntentCompat.getLaunchIntent(context, pkg)?.apply {
                     addFlags(
                         Intent.FLAG_ACTIVITY_NEW_TASK or
                             Intent.FLAG_ACTIVITY_SINGLE_TOP or
@@ -511,37 +614,6 @@ class BlockerActivity : ComponentActivity() {
                             Intent.FLAG_ACTIVITY_NO_ANIMATION
                     )
                 }?.let { context.startActivity(it) }
-            }
-        }
-
-        private fun launchYouTubeHome(context: Context) {
-            // Use an explicit YouTube Home entry instead of ACTION_MAIN/CATEGORY_HOME.
-            // This prevents OK on a Shorts block from falling back to the phone launcher.
-            val flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
-                Intent.FLAG_ACTIVITY_NO_ANIMATION
-
-            val candidates = listOf(
-                Intent(Intent.ACTION_VIEW, "https://www.youtube.com/".toUri()).apply {
-                    setPackage("com.google.android.youtube")
-                    addFlags(flags)
-                },
-                Intent(Intent.ACTION_VIEW, "vnd.youtube://www.youtube.com/".toUri()).apply {
-                    setPackage("com.google.android.youtube")
-                    addFlags(flags)
-                },
-                context.packageManager.getLaunchIntentForPackage("com.google.android.youtube")?.apply {
-                    addFlags(flags)
-                }
-            ).filterNotNull()
-
-            for (intent in candidates) {
-                val started = runCatching {
-                    context.startActivity(intent)
-                    true
-                }.getOrDefault(false)
-                if (started) return
             }
         }
 
@@ -553,6 +625,8 @@ class BlockerActivity : ComponentActivity() {
 
         private data class PendingYouTubeHomeRedirect(
             val pkg: String,
+            val cleanupShorts: Boolean,
+            val cleanupMiniPlayer: Boolean,
             val createdAt: Long
         )
 
@@ -566,7 +640,9 @@ class BlockerActivity : ComponentActivity() {
 
         @Synchronized
         fun queuePendingBackNavigation(pkg: String, backCount: Int) {
-            if (pkg.isBlank() || backCount <= 0) return
+            if (pkg.isBlank() || backCount <= 0) {
+                return
+            }
             pendingBackNavigation = PendingBackNavigation(pkg = pkg, backCount = backCount, createdAt = System.currentTimeMillis())
         }
 
@@ -578,29 +654,50 @@ class BlockerActivity : ComponentActivity() {
                 pendingBackNavigation = null
                 return 0
             }
-            if (pending.pkg != pkg) return 0
+            if (pending.pkg != pkg) {
+                return 0
+            }
             pendingBackNavigation = null
             return pending.backCount.coerceAtLeast(0)
         }
 
         @Synchronized
-        fun queuePendingYouTubeHomeRedirect(pkg: String) {
-            if (pkg != "com.google.android.youtube") return
-            pendingYouTubeHomeRedirect = PendingYouTubeHomeRedirect(pkg = pkg, createdAt = System.currentTimeMillis())
+        fun queuePendingYouTubeHomeRedirect(
+            pkg: String,
+            cleanupShorts: Boolean = false,
+            cleanupMiniPlayer: Boolean = true
+        ) {
+            if (pkg != "com.google.android.youtube") {
+                return
+            }
+            pendingYouTubeHomeRedirect = PendingYouTubeHomeRedirect(
+                pkg = pkg,
+                cleanupShorts = cleanupShorts,
+                cleanupMiniPlayer = cleanupMiniPlayer,
+                createdAt = System.currentTimeMillis()
+            )
         }
 
         @Synchronized
-        fun consumePendingYouTubeHomeRedirectFor(pkg: String): Boolean {
-            val pending = pendingYouTubeHomeRedirect ?: return false
+        fun consumePendingYouTubeHomeRedirectFlagsFor(pkg: String): Int {
+            val pending = pendingYouTubeHomeRedirect ?: return 0
             val now = System.currentTimeMillis()
             if ((now - pending.createdAt) > PENDING_NAV_TTL_MS) {
                 pendingYouTubeHomeRedirect = null
-                return false
+                return 0
             }
-            if (pending.pkg != pkg) return false
+            if (pending.pkg != pkg) {
+                return 0
+            }
             pendingYouTubeHomeRedirect = null
-            return true
+            return FLAG_YOUTUBE_HOME_REDIRECT or
+                (if (pending.cleanupShorts) FLAG_YOUTUBE_CLEANUP_SHORTS else 0) or
+                (if (pending.cleanupMiniPlayer) FLAG_YOUTUBE_CLEANUP_MINI else 0)
         }
+
+        const val FLAG_YOUTUBE_HOME_REDIRECT = 1
+        const val FLAG_YOUTUBE_CLEANUP_SHORTS = 2
+        const val FLAG_YOUTUBE_CLEANUP_MINI = 4
 
         fun sendHome(context: Context) {
             val home = Intent(Intent.ACTION_MAIN).apply {
@@ -611,7 +708,7 @@ class BlockerActivity : ComponentActivity() {
             try {
                 context.startActivity(home)
             } catch (_: SecurityException) {
-                // Some OEMs can resolve ACTION_MAIN/CATEGORY_HOME to protected setup/update wrappers (for example Samsung FOTA setup wizard). 
+                // Some OEMs can resolve ACTION_MAIN/CATEGORY_HOME to protected setup/update wrappers (for example Samsung FOTA setup wizard).
                 // In that case, moving the current task back is safer than crashing the blocker UI.
                 (context as? Activity)?.moveTaskToBack(true)
             } catch (_: RuntimeException) {

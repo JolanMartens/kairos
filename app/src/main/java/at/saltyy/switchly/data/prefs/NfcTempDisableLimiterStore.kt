@@ -25,10 +25,9 @@ import androidx.preference.PreferenceManager
 import java.time.LocalDate
 
 /**
- * Scope: per tag UID (fallback bucket "global" if UID unavailable).
- * Defaults (intentionally conservative):
- * - max [DEFAULT_DAILY_USES_PER_TAG] uses per day and tag
- * - [DEFAULT_COOLDOWN_MINUTES] minutes cooldown between uses for the same tag
+ * Stores per-tag unlock limits by NFC UID (falling back to a global bucket when no UID exists).
+ * Explicit per-tag limits apply to protection-reducing actions such as Disable, disabling Toggle,
+ * Temporary disable and Re-entry. The legacy global limiter remains limited to temporary actions.
  */
 object NfcTempDisableLimiterStore {
 
@@ -59,7 +58,9 @@ object NfcTempDisableLimiterStore {
 
     fun isEnabled(ctx: Context): Boolean {
         val p = prefs(ctx)
-        if (p.getBoolean(BlockingToggleKeys.KEY_LIMIT_TEMP_DISABLE_TAGS, false)) return true
+        if (p.getBoolean(BlockingToggleKeys.KEY_LIMIT_TEMP_DISABLE_TAGS, false)) {
+            return true
+        }
         return p.all.keys.any { key ->
             key.startsWith(KEY_CFG_DAILY_PREFIX) || key.startsWith(KEY_CFG_COOLDOWN_PREFIX)
         }
@@ -92,7 +93,9 @@ object NfcTempDisableLimiterStore {
         val bucket = bucketForUid(uidBucket)
         val p = prefs(ctx)
         val key = "$KEY_CFG_DAILY_PREFIX$bucket"
-        if (!p.contains(key)) return null
+        if (!p.contains(key)) {
+            return null
+        }
         return p.getInt(key, DEFAULT_DAILY_USES_PER_TAG).coerceAtLeast(1)
     }
 
@@ -100,11 +103,13 @@ object NfcTempDisableLimiterStore {
         val bucket = bucketForUid(uidBucket)
         val p = prefs(ctx)
         val key = "$KEY_CFG_COOLDOWN_PREFIX$bucket"
-        if (!p.contains(key)) return null
+        if (!p.contains(key)) {
+            return null
+        }
         return p.getInt(key, DEFAULT_COOLDOWN_MINUTES).coerceAtLeast(1)
     }
 
-    // Saves optional per-tag limits. Pass null to remove an override and fall back to defaults.
+    // Saves optional per-tag limits. Pass null to remove that specific limit.
     fun setTagConfig(
         uidBucket: String,
         ctx: Context,
@@ -143,27 +148,38 @@ object NfcTempDisableLimiterStore {
         }
     }
 
-    fun check(uidBucket: String, ctx: Context): CheckResult {
+    fun hasTagConfig(uidBucket: String, ctx: Context): Boolean {
+        val bucket = bucketForUid(uidBucket)
+        val p = prefs(ctx)
+        return p.contains("$KEY_CFG_DAILY_PREFIX$bucket") ||
+            p.contains("$KEY_CFG_COOLDOWN_PREFIX$bucket")
+    }
+
+    fun check(uidBucket: String, ctx: Context, configuredOnly: Boolean = false): CheckResult {
         val bucket = bucketForUid(uidBucket)
         val p = prefs(ctx)
         val config = getTagConfig(bucket, ctx)
 
         val now = System.currentTimeMillis()
-        val cooldownMs = config.cooldownMinutes * 60_000L
-        val last = p.getLong("$KEY_LAST_PREFIX$bucket", 0L)
-        if (last > 0L) {
-            val elapsed = now - last
-            if (elapsed in 0 until cooldownMs) {
-                val remainingMs = cooldownMs - elapsed
-                val mins = ((remainingMs + 59_999L)/60_000L).toInt().coerceAtLeast(1)
-                return CheckResult.Cooldown(mins)
+        if (!configuredOnly || config.hasCooldownOverride) {
+            val cooldownMs = config.cooldownMinutes * 60_000L
+            val last = p.getLong("$KEY_LAST_PREFIX$bucket", 0L)
+            if (last > 0L) {
+                val elapsed = now - last
+                if (elapsed in 0 until cooldownMs) {
+                    val remainingMs = cooldownMs - elapsed
+                    val mins = ((remainingMs + 59_999L)/60_000L).toInt().coerceAtLeast(1)
+                    return CheckResult.Cooldown(mins)
+                }
             }
         }
 
-        val day = LocalDate.now().toEpochDay()
-        val todayCount = p.getInt("$KEY_COUNT_PREFIX${bucket}_$day", 0)
-        if (todayCount >= config.dailyLimit) {
-            return CheckResult.DailyLimitReached(todayCount, config.dailyLimit)
+        if (!configuredOnly || config.hasDailyOverride) {
+            val day = LocalDate.now().toEpochDay()
+            val todayCount = p.getInt("$KEY_COUNT_PREFIX${bucket}_$day", 0)
+            if (todayCount >= config.dailyLimit) {
+                return CheckResult.DailyLimitReached(todayCount, config.dailyLimit)
+            }
         }
 
         return CheckResult.Allowed
@@ -177,7 +193,7 @@ object NfcTempDisableLimiterStore {
         val countKey = "$KEY_COUNT_PREFIX${bucket}_$day"
 
         val current = p.getInt(countKey, 0)
-        p.edit {
+        p.edit(commit = true) {
             putLong("$KEY_LAST_PREFIX$bucket", now)
             putInt(countKey, current + 1)
         }

@@ -34,18 +34,19 @@ import at.saltyy.switchly.platform.receiver.schedule.ScheduleReceiver
 import at.saltyy.switchly.platform.receiver.wifi.WifiTriggerMonitor
 import at.saltyy.switchly.util.ProtectionStatusNotifier
 
-/**
- * Receives system boot events and restores Switchly runtime state.
- */
+// Receives system boot events and restores Switchly runtime state.
 class BootCompletedReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
-        if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_LOCKED_BOOT_COMPLETED) return
+        if (action != Intent.ACTION_BOOT_COMPLETED) {
+            return
+        }
 
         val ctx = context.applicationContext
 
-        // Restore monitors (these should NOT force-start FGS)
+        // Restore trigger monitors.
+        // Wi-Fi/Bluetooth defer and coalesce their FGS sync until this receiver callback has returned, so Android can create the service immediately.
         runCatching { WifiTriggerMonitor.ensureStarted(ctx) }
         runCatching { BluetoothTriggerMonitor.ensureStarted(ctx) }
         runCatching { LocationTriggerMonitor.ensureStarted(ctx) }
@@ -75,19 +76,20 @@ class BootCompletedReceiver : BroadcastReceiver() {
             )
         }
 
-        // Start runtime only if it can actually function
-        if (!enabled || !autostart) return
-
-        if (hasA11y) {
-            runCatching {
-                BlockingRuntime.ensureRunning(ctx)
-            }.onFailure {
-                Log.w(TAG, "Blocking runtime start blocked after boot: ${it.message}")
-            }
+        // Restore the appropriate protection runtime after boot
+        if (!enabled || !autostart) {
+            return
         }
 
-        // If Switchly is enabled but Accessibility is OFF after boot,
-        // show a persistent warning notification so the user can fix it.
+        runCatching {
+            // Full Accessibility will remain system-managed.
+            // If Android Advanced Protection makes it unavailable, ensureRunning() can reconcile the limited Usage Access fallback.
+            BlockingRuntime.ensureRunning(ctx)
+        }.onFailure {
+            Log.w(TAG, "Blocking runtime start blocked after boot: ${it.message}")
+        }
+
+        // If Switchly is enabled but Accessibility is OFF after boot, show a persistent warning notification so the user can fix it.
         runCatching { ProtectionStatusNotifier.refresh(ctx) }
     }
 

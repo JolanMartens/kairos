@@ -19,17 +19,23 @@
 
 package at.saltyy.switchly.platform.receiver.wifi
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import at.saltyy.switchly.R
 import at.saltyy.switchly.data.prefs.ScheduleStore
 import at.saltyy.switchly.ui.MainActivity
+import java.util.concurrent.Executors
 
 object WifiTriggerMonitor {
 
@@ -40,6 +46,10 @@ object WifiTriggerMonitor {
     private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null
 
     @Volatile private var cachedServiceIntent: Intent? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val syncExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "SwitchlyWifiMonitor").apply { isDaemon = true }
+    }
 
     private fun serviceIntent(context: Context): Intent {
         return cachedServiceIntent ?: synchronized(this) {
@@ -49,6 +59,7 @@ object WifiTriggerMonitor {
         }
     }
 
+    @Synchronized
     fun ensureStarted(context: Context) {
         val ctx = context.applicationContext
 
@@ -56,25 +67,52 @@ object WifiTriggerMonitor {
             listening = true
             val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val l = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-                if (key == KEY_SCHEDULES) sync(ctx)
+                if (key == KEY_SCHEDULES) scheduleSync(ctx)
             }
             listener = l
             sp.registerOnSharedPreferenceChangeListener(l)
         }
 
-        sync(ctx)
+        scheduleSync(ctx)
     }
 
-    private fun sync(context: Context) {
+    // Read schedules away from the main thread, then start or stop the foreground service from the main queue.
+    // The start request is therefore made only after Application.onCreate() or a receiver callback can return.
+    // Android starts the foreground-service deadline at the request, so starting from a worker during app startup can race a busy main thread.
+    private fun scheduleSync(context: Context) {
         val ctx = context.applicationContext
-        val schedules = ScheduleStore.getAll(ctx)
-        val active = schedules.any { it.enabled && !it.wifiSsid.isNullOrBlank() }
 
-        if (active) startService(ctx) else stopService(ctx)
+        runCatching {
+            syncExecutor.execute {
+                val active = runCatching {
+                    ScheduleStore.getAll(ctx).any { schedule ->
+                        schedule.enabled && !schedule.wifiSsid.isNullOrBlank()
+                    }
+                }.getOrNull()
+
+                if (active == null) {
+                    return@execute
+                }
+
+                mainHandler.post {
+                    if (active) {
+                        startService(ctx)
+                    } else {
+                        stopService(ctx)
+                    }
+                }
+            }
+        }
     }
 
     private fun startService(context: Context) {
         val ctx = context.applicationContext
+        if (!hasForegroundServicePrerequisites(ctx)) {
+            stopService(ctx)
+            postEnableNotification(ctx)
+            return
+        }
+
         val intent = serviceIntent(ctx)
 
         val started = runCatching {
@@ -84,6 +122,42 @@ object WifiTriggerMonitor {
         if (!started) {
             postEnableNotification(ctx)
         }
+    }
+
+    private fun hasForegroundServicePrerequisites(context: Context): Boolean {
+        val hasFine = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!hasFine && !hasCoarse) {
+            return false
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val hasBackground = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_BACKGROUND_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!hasBackground) {
+                return false
+            }
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val hasFgsLocation = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.FOREGROUND_SERVICE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!hasFgsLocation) {
+                return false
+            }
+        }
+
+        return true
     }
 
     private fun stopService(context: Context) {
@@ -103,7 +177,11 @@ object WifiTriggerMonitor {
                     FALLBACK_CHANNEL_ID,
                     context.getString(R.string.app_name),
                     NotificationManager.IMPORTANCE_LOW
-                )
+                ).apply {
+                    setSound(null, null)
+                    enableVibration(false)
+                    setShowBadge(false)
+                }
             )
         }
 
@@ -126,11 +204,14 @@ object WifiTriggerMonitor {
             .setContentIntent(pi)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setDefaults(0)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
 
         runCatching { nm.notify(FALLBACK_NOTIF_ID, notif) }
     }
 
-    private const val FALLBACK_CHANNEL_ID = "switchly_fallback_wifi"
+    private const val FALLBACK_CHANNEL_ID = "switchly_fallback_wifi_silent"
     private const val FALLBACK_NOTIF_ID = 23004
 }

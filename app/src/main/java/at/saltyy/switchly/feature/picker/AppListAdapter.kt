@@ -37,33 +37,92 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import at.saltyy.switchly.R
+import at.saltyy.switchly.blocking.isBrowserPackage
 import at.saltyy.switchly.data.prefs.AttemptLimitStore
+import at.saltyy.switchly.data.prefs.InAppRuleStore
 import at.saltyy.switchly.data.prefs.OpenCountStore
+import at.saltyy.switchly.data.prefs.ProfileStore
 import at.saltyy.switchly.data.prefs.SessionLimitStore
 import at.saltyy.switchly.data.prefs.UsageLimitStore
+import at.saltyy.switchly.data.prefs.UsageLimitResetStore
 import at.saltyy.switchly.theme.AccentColor
 import at.saltyy.switchly.ui.dialog.showAccented
 import at.saltyy.switchly.util.AppBlockSafety
+import com.google.android.material.card.MaterialCardView
 import java.util.Locale
 
 class AppListAdapter(
-    private val allApps: List<AppEntry>,
+    allApps: List<AppEntry>,
     preselectedManaged: Set<String>,
     private val currentProfileProvider: () -> String?,
+    private val isAllowModeProvider: () -> Boolean = { false },
     private val onSetLimitClicked: (app: AppEntry) -> Unit,
-    private val onSetSessionLimitClicked: ((app: AppEntry) -> Unit)? = null
+    private val onSetSessionLimitClicked: ((app: AppEntry) -> Unit)? = null,
+    private val onWebsiteRulesClicked: ((app: AppEntry) -> Unit)? = null,
+    private val onInAppRulesClicked: ((app: AppEntry) -> Unit)? = null,
+    private val onRowActionsClicked: ((app: AppEntry, hasWebsiteRules: Boolean, hasInAppRules: Boolean) -> Unit)? = null,
+    private val onProtectedSelectionRequested: ((app: AppEntry, onAllowed: () -> Unit) -> Unit)? = null,
+    private val onSelectionChanged: ((count: Int) -> Unit)? = null,
+    private val isReadOnlyProvider: () -> Boolean = { false },
+    private val canChangeSelectionProvider: (currentlySelected: Boolean, requestedSelected: Boolean) -> Boolean = { _, _ -> true }
 ) : ListAdapter<AppEntry, AppListAdapter.VH>(DIFF) {
 
+    private val allApps = allApps.toMutableList()
     private val managed = preselectedManaged.toMutableSet()
 
     fun getManagedPackages(): Set<String> = managed.toSet()
 
-    fun unavailableManagedCount(): Int = allApps.count { !it.isAvailable && it.packageName in managed }
+    fun managedCount(): Int = managed.size
+
+    private fun notifySelectionCountChanged() {
+        onSelectionChanged?.invoke(managed.size)
+    }
+
+    private fun hasWebsiteRulesShortcut(item: AppEntry): Boolean = item.isAvailable && isBrowserPackage(item.packageName)
+
+    private fun hasInAppRulesShortcut(item: AppEntry): Boolean = item.isAvailable && item.packageName in IN_APP_RULE_PACKAGES
+
+    fun replaceManagedPackages(pkgs: Set<String>) {
+        val oldManaged = managed.toSet()
+        managed.clear()
+        managed.addAll(pkgs)
+
+        val changedPackages = oldManaged + managed
+        changedPackages.forEach { pkg ->
+            currentList.indexOfFirst { it.packageName == pkg }
+                .takeIf { it >= 0 }
+                ?.let { notifyItemChanged(it) }
+        }
+        notifySelectionCountChanged()
+    }
+
+    private fun hasUnavailableConfiguration(context: Context, profile: String?, item: AppEntry): Boolean {
+        if (item.isAvailable) return false
+        if (item.packageName in managed) return true
+        if (profile.isNullOrBlank()) return false
+        if (item.packageName in ProfileStore.getSelectedForProfileMode(context, profile)) return true
+        return UsageLimitStore.getLimitMinutes(context, profile, item.packageName) > 0 ||
+            SessionLimitStore.getLimitMinutes(context, profile, item.packageName) > 0 ||
+            AttemptLimitStore.getLimitAttempts(context, profile, item.packageName) > 0 ||
+            InAppRuleStore.hasSelectedRulesForPackage(context, profile, item.packageName)
+    }
+
+    fun unavailableManagedCount(context: Context): Int {
+        val profile = currentProfileProvider.invoke()
+        return allApps.count { hasUnavailableConfiguration(context, profile, it) }
+    }
 
     fun selectAllVisible(): Int {
         var skipped = 0
+        val isAllowMode = isAllowModeProvider.invoke()
         currentList.forEachIndexed { index, item ->
-            if (item.blockSafety.level != AppBlockSafety.Level.NONE) {
+            if (!item.isAvailable) return@forEachIndexed
+            val shouldSkip = if (isAllowMode) {
+                false
+            } else {
+                item.blockSafety.level != AppBlockSafety.Level.NONE
+            }
+            if (shouldSkip) {
                 skipped++
                 return@forEachIndexed
             }
@@ -71,6 +130,7 @@ class AppListAdapter(
                 notifyItemChanged(index)
             }
         }
+        notifySelectionCountChanged()
         return skipped
     }
 
@@ -78,12 +138,13 @@ class AppListAdapter(
         val profile = currentProfileProvider.invoke()
         val unavailablePkgs = allApps
             .asSequence()
-            .filter { !it.isAvailable }
+            .filter { hasUnavailableConfiguration(context, profile, it) }
             .map { it.packageName }
-            .filter { it in managed }
             .toList()
 
-        if (unavailablePkgs.isEmpty()) return 0
+        if (unavailablePkgs.isEmpty()) {
+            return 0
+        }
 
         unavailablePkgs.forEach { pkg ->
             managed.remove(pkg)
@@ -92,21 +153,21 @@ class AppListAdapter(
                 SessionLimitStore.setLimitMinutes(context, profile, pkg, 0)
                 AttemptLimitStore.setLimitAttempts(context, profile, pkg, 0)
                 OpenCountStore.setToday(context, profile, pkg, 0)
+                InAppRuleStore.clearRulesForPackage(context, profile, pkg)
             }
         }
 
-        unavailablePkgs.forEach { pkg ->
-            currentList.indexOfFirst { it.packageName == pkg }
-                .takeIf { it >= 0 }
-                ?.let { notifyItemChanged(it) }
-        }
+        val removed = unavailablePkgs.toSet()
+        allApps.removeAll { it.packageName in removed }
+        submitList(currentList.filterNot { it.packageName in removed })
+        notifySelectionCountChanged()
         return unavailablePkgs.size
     }
 
     fun clearAllVisible(context: Context) {
         val profile = currentProfileProvider.invoke()
         currentList.forEachIndexed { index, item ->
-            if (hasPinnedLimit(context, profile, item)) return@forEachIndexed
+            if (hasPinnedLimit(context, profile, item) || hasPinnedInAppRule(context, profile, item)) return@forEachIndexed
 
             val wasManaged = managed.remove(item.packageName)
 
@@ -121,15 +182,22 @@ class AppListAdapter(
                 notifyItemChanged(index)
             }
         }
+        notifySelectionCountChanged()
     }
 
     private fun hasPinnedLimit(context: Context, profile: String?, item: AppEntry): Boolean {
-        if (profile.isNullOrBlank() || !item.isAvailable || item.blockSafety.level == AppBlockSafety.Level.HARD_EXCLUDED) {
+        if (profile.isNullOrBlank() || !item.isAvailable) {
             return false
         }
         return UsageLimitStore.getLimitMinutes(context, profile, item.packageName) > 0 ||
             SessionLimitStore.getLimitMinutes(context, profile, item.packageName) > 0 ||
             AttemptLimitStore.getLimitAttempts(context, profile, item.packageName) > 0
+    }
+
+    private fun hasPinnedInAppRule(context: Context, profile: String?, item: AppEntry): Boolean {
+        return !profile.isNullOrBlank() &&
+            item.isAvailable &&
+            InAppRuleStore.hasEnabledRulesForPackage(context, profile, item.packageName)
     }
 
     init {
@@ -165,6 +233,7 @@ class AppListAdapter(
     }
 
     inner class VH(v: View) : RecyclerView.ViewHolder(v) {
+        private val cardRoot: MaterialCardView = v.findViewById(R.id.rowRoot)
         private val cb: CheckBox = v.findViewById(R.id.cbSelect)
         private val ivAppIcon: ImageView = v.findViewById(R.id.ivAppIcon)
         private val tvLabel: TextView = v.findViewById(R.id.tvLabel)
@@ -196,22 +265,38 @@ class AppListAdapter(
 
         private fun applyUnavailableRowStyle() {
             val ctx = itemView.context
-            val bg = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(12f).toFloat()
-                setColor(ContextCompat.getColor(ctx, R.color.unavailable_row_bg))
-                setStroke(dp(1f), ContextCompat.getColor(ctx, R.color.unavailable_row_stroke))
-            }
-            itemView.background = bg
+            cardRoot.setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.unavailable_row_bg))
+            cardRoot.strokeColor = ContextCompat.getColor(ctx, R.color.unavailable_row_stroke)
+        }
+
+        private fun applyNormalRowStyle() {
+            val ctx = itemView.context
+            cardRoot.setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.switchly_card_bg))
+            cardRoot.strokeColor = ContextCompat.getColor(ctx, R.color.switchly_card_stroke)
         }
 
         fun bind(item: AppEntry) {
             val ctx = itemView.context
             val profile = currentProfileProvider.invoke()
-            val hardExcluded = item.blockSafety.level == AppBlockSafety.Level.HARD_EXCLUDED
-            val softWarning = item.blockSafety.level == AppBlockSafety.Level.SOFT_WARNING
+            val readOnly = isReadOnlyProvider.invoke()
+            val protectedApp = item.blockSafety.level == AppBlockSafety.Level.PROTECTED
+            val isAllowMode = isAllowModeProvider.invoke()
+            val pinnedByInAppRules = hasPinnedInAppRule(ctx, profile, item)
+            val unavailableConfigured = hasUnavailableConfiguration(ctx, profile, item)
 
-            ivAppIcon.setImageDrawable(AppIconCache.get(ctx, item.packageName))
+            val iconPackage = item.packageName
+            ivAppIcon.tag = iconPackage
+            val cachedIcon = AppIconCache.getCached(ctx, iconPackage)
+            if (cachedIcon != null) {
+                ivAppIcon.setImageDrawable(cachedIcon)
+            } else {
+                ivAppIcon.setImageDrawable(AppIconCache.placeholder(ctx))
+                AppIconCache.load(ctx, iconPackage) { icon ->
+                    if (ivAppIcon.tag == iconPackage) {
+                        ivAppIcon.setImageDrawable(icon)
+                    }
+                }
+            }
 
             tvLabel.text = item.label
             tvPkg.text = item.packageName
@@ -232,22 +317,27 @@ class AppListAdapter(
             val hasSessionLimit = sessionLimitMin > 0
             val hasAttemptLimit = attemptLimit > 0
             val hasLimit = hasDailyLimit || hasSessionLimit || hasAttemptLimit
-            val effectiveHasLimit = hasLimit && !hardExcluded
+            val effectiveHasLimit = hasLimit
             val accent = AccentColor.getAccentColorInt(ctx)
 
             cb.buttonTintList = AccentColor.getActiveColor(ctx)
             applyStateChipStyle()
 
             if (item.isAvailable) {
-                itemView.background = null
+                applyNormalRowStyle()
 
                 if (!item.blockSafety.hint.isNullOrBlank()) {
                     tvStateChip.visibility = View.VISIBLE
                     tvHint.visibility = View.VISIBLE
                     tvStateChip.text = ctx.getString(
-                        if (hardExcluded) R.string.app_picker_protected_chip else R.string.app_picker_caution_chip
+                        if (protectedApp) R.string.app_picker_protected_chip else R.string.app_picker_caution_chip
                     )
                     tvHint.text = item.blockSafety.hint
+                } else if (pinnedByInAppRules) {
+                    tvStateChip.visibility = View.VISIBLE
+                    tvHint.visibility = View.VISIBLE
+                    tvStateChip.text = ctx.getString(R.string.app_picker_in_app_rules_chip)
+                    tvHint.text = ctx.getString(R.string.app_picker_in_app_rules_pinned_hint)
                 } else {
                     tvStateChip.text = ""
                     tvHint.text = ""
@@ -269,7 +359,13 @@ class AppListAdapter(
                     ivTimer.setColorFilter(accent)
                     tvState.text = ctx.getString(R.string.limit_set)
                     tvLimit.text = buildString {
-                        if (hasDailyLimit) append(ctx.getString(R.string.daily_limit_label, limitMin))
+                        if (hasDailyLimit) {
+                            val resetMode = profile?.let { UsageLimitResetStore.getMode(ctx, it, item.packageName) }
+                            append(ctx.getString(
+                                if (resetMode == UsageLimitResetStore.MODE_SESSION) R.string.session_reset_limit_value_format else R.string.daily_limit_label,
+                                limitMin
+                            ))
+                        }
                         if (hasSessionLimit) {
                             if (isNotEmpty()) append("  •  ")
                             append(ctx.getString(R.string.session_limit_label, sessionLimitMin))
@@ -293,19 +389,24 @@ class AppListAdapter(
                 limitRow.visibility = View.GONE
             }
 
-            if (effectiveHasLimit && item.isAvailable) {
-                managed.add(item.packageName)
-            }
-            if (hardExcluded) {
-                managed.remove(item.packageName)
-            }
-
             cb.setOnCheckedChangeListener(null)
 
-            val lockSelectionDueToLimit = effectiveHasLimit && item.isAvailable
-            cb.isChecked = effectiveHasLimit || (!hardExcluded && managed.contains(item.packageName))
-            cb.isEnabled = !lockSelectionDueToLimit && !hardExcluded
-            cb.alpha = if (lockSelectionDueToLimit || hardExcluded) 0.65f else 1f
+            val currentlySelected = managed.contains(item.packageName) || pinnedByInAppRules || unavailableConfigured
+            val canToggleSelection = canChangeSelectionProvider(
+                currentlySelected,
+                !currentlySelected,
+            )
+            cb.isChecked = currentlySelected
+            cb.isEnabled = if (item.isAvailable) {
+                !readOnly || canToggleSelection
+            } else {
+                unavailableConfigured && (!readOnly || canToggleSelection)
+            }
+            cb.alpha = when {
+                !cb.isEnabled -> 0.45f
+                !item.isAvailable -> 0.85f
+                else -> 1f
+            }
 
             lateinit var listener: CompoundButton.OnCheckedChangeListener
             fun setCheckedSilently(value: Boolean) {
@@ -315,53 +416,111 @@ class AppListAdapter(
             }
 
             listener = CompoundButton.OnCheckedChangeListener { _, checked ->
+                val before = managed.contains(item.packageName) || pinnedByInAppRules || hasUnavailableConfiguration(ctx, profile, item)
+                if (!canChangeSelectionProvider(before, checked)) {
+                    setCheckedSilently(before)
+                    cb.isEnabled = if (item.isAvailable) {
+                        canChangeSelectionProvider(before, !before)
+                    } else {
+                        before && canChangeSelectionProvider(before, !before)
+                    }
+                    cb.alpha = if (cb.isEnabled) 1f else 0.45f
+                    return@OnCheckedChangeListener
+                }
                 if (checked) {
-                    if (softWarning) {
+                    val needsWarning = if (isAllowMode) {
+                        false
+                    } else {
+                        item.blockSafety.level != AppBlockSafety.Level.NONE
+                    }
+                    if (needsWarning) {
                         setCheckedSilently(false)
-                        AlertDialog.Builder(ctx)
-                            .setTitle(item.blockSafety.warningTitle ?: ctx.getString(R.string.app_picker_protected_caution_title))
-                            .setMessage(item.blockSafety.warningMessage ?: item.blockSafety.hint ?: ctx.getString(R.string.app_picker_protected_generic_hint))
-                            .setNegativeButton(android.R.string.cancel, null)
-                            .setPositiveButton(R.string.continue_label) { _, _ ->
-                                managed.add(item.packageName)
-                                notifyPkgChanged(item.packageName)
-                            }
-                            .showAccented()
+                        val allowSelection = {
+                            managed.add(item.packageName)
+                            notifySelectionCountChanged()
+                            notifyPkgChanged(item.packageName)
+                        }
+                        val protectedSelectionHandler = onProtectedSelectionRequested
+                        if (protectedSelectionHandler != null) {
+                            protectedSelectionHandler.invoke(item, allowSelection)
+                        } else {
+                            AlertDialog.Builder(ctx)
+                                .setTitle(item.blockSafety.warningTitle ?: ctx.getString(R.string.app_picker_protected_warning_title))
+                                .setMessage(item.blockSafety.warningMessage ?: item.blockSafety.hint ?: ctx.getString(R.string.app_picker_protected_warning_message))
+                                .setNegativeButton(android.R.string.cancel, null)
+                                .setPositiveButton(
+                                    if (protectedApp) {
+                                        R.string.app_picker_block_protected_confirm
+                                    } else {
+                                        R.string.continue_label
+                                    }
+                                ) { _, _ -> allowSelection() }
+                                .showAccented()
+                        }
                     } else {
                         managed.add(item.packageName)
+                        notifySelectionCountChanged()
                     }
                 } else {
-                    managed.remove(item.packageName)
+                    if (pinnedByInAppRules) {
+                        setCheckedSilently(true)
+                        Toast.makeText(ctx, R.string.app_picker_in_app_rules_pinned_toast, Toast.LENGTH_LONG).show()
+                    } else {
+                        managed.remove(item.packageName)
+                        notifySelectionCountChanged()
 
-                    if (!item.isAvailable && !profile.isNullOrBlank()) {
-                        UsageLimitStore.setLimitMinutes(ctx, profile, item.packageName, 0)
-                        SessionLimitStore.setLimitMinutes(ctx, profile, item.packageName, 0)
-                        AttemptLimitStore.setLimitAttempts(ctx, profile, item.packageName, 0)
-                        OpenCountStore.setToday(ctx, profile, item.packageName, 0)
-                        notifyPkgChanged(item.packageName)
+                        if (!item.isAvailable) {
+                            if (!profile.isNullOrBlank()) {
+                                UsageLimitStore.setLimitMinutes(ctx, profile, item.packageName, 0)
+                                SessionLimitStore.setLimitMinutes(ctx, profile, item.packageName, 0)
+                                AttemptLimitStore.setLimitAttempts(ctx, profile, item.packageName, 0)
+                                OpenCountStore.setToday(ctx, profile, item.packageName, 0)
+                                InAppRuleStore.clearRulesForPackage(ctx, profile, item.packageName)
+                            }
+                            allApps.removeAll { it.packageName == item.packageName }
+                            submitList(currentList.filterNot { it.packageName == item.packageName })
+                        }
                     }
                 }
             }
             cb.setOnCheckedChangeListener(listener)
 
-            if (item.isAvailable && !hardExcluded) {
+            bindRowActionButtons(item)
+        }
+
+        private fun bindRowActionButtons(item: AppEntry) {
+            val ctx = itemView.context
+            val hasWebsiteRules = hasWebsiteRulesShortcut(item)
+            val hasInAppRules = hasInAppRulesShortcut(item)
+            val hasSecondaryRules = hasWebsiteRules || hasInAppRules
+
+            // Browsers and supported in-app apps use the main row action button as a compact rules menu.
+            btnLimit.setImageResource(if (hasSecondaryRules) R.drawable.tune_24 else R.drawable.schedule_24)
+            btnLimit.contentDescription = ctx.getString(
+                if (hasSecondaryRules) R.string.app_picker_row_actions else R.string.set_daily_limit
+            )
+            btnLimit.setColorFilter(AccentColor.getAccentColorInt(ctx))
+
+            if (item.isAvailable) {
                 btnLimit.visibility = View.VISIBLE
-                btnLimit.isEnabled = true
-                btnLimit.alpha = 1f
-                btnLimit.setOnClickListener { onSetLimitClicked(item) }
-                btnLimit.setOnLongClickListener {
-                    onSetSessionLimitClicked?.invoke(item)
-                    true
-                }
-            } else if (item.isAvailable) {
-                btnLimit.visibility = View.VISIBLE
-                btnLimit.isEnabled = false
-                btnLimit.alpha = 0.45f
+                val readOnly = isReadOnlyProvider.invoke()
+                btnLimit.isEnabled = !readOnly
+                btnLimit.alpha = if (readOnly) 0.45f else 1f
                 btnLimit.setOnClickListener {
-                    Toast.makeText(ctx, item.blockSafety.hint ?: ctx.getString(R.string.app_picker_protected_generic_hint), Toast.LENGTH_LONG).show()
+                    if (isReadOnlyProvider.invoke()) {
+                        return@setOnClickListener
+                    }
+                    if (hasSecondaryRules && onRowActionsClicked != null) {
+                        onRowActionsClicked.invoke(item, hasWebsiteRules, hasInAppRules)
+                    } else {
+                        onSetLimitClicked(item)
+                    }
                 }
                 btnLimit.setOnLongClickListener {
-                    Toast.makeText(ctx, item.blockSafety.hint ?: ctx.getString(R.string.app_picker_protected_generic_hint), Toast.LENGTH_LONG).show()
+                    if (isReadOnlyProvider.invoke()) {
+                        return@setOnLongClickListener true
+                    }
+                    onSetSessionLimitClicked?.invoke(item)
                     true
                 }
             } else {
@@ -377,9 +536,17 @@ class AppListAdapter(
                 }
             }
         }
+
     }
 
     companion object {
+        private val IN_APP_RULE_PACKAGES = setOf(
+            "com.google.android.youtube",
+            "com.instagram.android",
+            "com.twitter.android",
+            "com.snapchat.android"
+        )
+
         private val DIFF = object : DiffUtil.ItemCallback<AppEntry>() {
             override fun areItemsTheSame(oldItem: AppEntry, newItem: AppEntry): Boolean {
                 return oldItem.packageName == newItem.packageName

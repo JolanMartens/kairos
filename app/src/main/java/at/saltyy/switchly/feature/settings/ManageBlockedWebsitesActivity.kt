@@ -19,6 +19,7 @@
 
 package at.saltyy.switchly.feature.settings
 
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.text.InputType
 import android.view.LayoutInflater
@@ -26,30 +27,40 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
 import android.widget.AutoCompleteTextView
-import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import at.saltyy.switchly.R
-import at.saltyy.switchly.data.prefs.BlockingToggleKeys
+import at.saltyy.switchly.blocking.BlockingRuntime
 import at.saltyy.switchly.data.prefs.DomainBlockStore
 import at.saltyy.switchly.data.prefs.DomainLimitStore
+import at.saltyy.switchly.data.prefs.WebsiteRuleModeStore
+import at.saltyy.switchly.data.prefs.ProfileStore
 import at.saltyy.switchly.data.prefs.SwitchModeStore
+import at.saltyy.switchly.theme.AccentColor
 import at.saltyy.switchly.theme.CustomAccentApplier
-import at.saltyy.switchly.ui.EdgeToEdgeUtils
+import at.saltyy.switchly.ui.SegmentedToggleUi
+import at.saltyy.switchly.ui.SwitchlyDropdownAdapter
 import at.saltyy.switchly.ui.ThemeUtils
+import at.saltyy.switchly.ui.attachEditDeleteSwipe
+import at.saltyy.switchly.ui.updateSelectionSubtitle
 import at.saltyy.switchly.ui.dialog.styleSwitchlyDialogButtons
+import at.saltyy.switchly.ui.dialog.styleSwitchlyDestructivePositiveButton
+import at.saltyy.switchly.ui.dialog.showDestructiveAccented
+import at.saltyy.switchly.ui.dialog.showAccented
 import at.saltyy.switchly.util.EditingLockGuard
+import at.saltyy.switchly.util.ProtectionEditPolicy
 import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.textfield.TextInputEditText
@@ -59,56 +70,132 @@ import kotlinx.coroutines.launch
 class ManageBlockedWebsitesActivity : AppCompatActivity() {
 
     private fun websiteEditingLocked(): Boolean {
-        val locked = SwitchModeStore.isEnabled(this)
-        if (locked) {
-            Toast.makeText(this, R.string.toast_disable_switchly_to_edit_websites, Toast.LENGTH_SHORT).show()
-        }
-        return locked
+        return EditingLockGuard.isLocked(this)
     }
+
+    private fun canAddBlockedWebsite(): Boolean =
+        ProtectionEditPolicy.canAddBlockedWebsite(this, currentProfile(), isAllowMode())
 
     private fun syncEditingLockUi() {
-        val locked = SwitchModeStore.isEnabled(this)
+        val locked = EditingLockGuard.isLocked(this)
+        val canAdd = canAddBlockedWebsite()
         findViewById<FloatingActionButton>(R.id.fabAdd)?.apply {
-            // Keep the FAB clickable so taps can explain why editing is locked
-            // instead of feeling broken/dead while Switchly is active.
-            isEnabled = !isSelectionMode
+            isEnabled = canAdd && !isSelectionMode
+            isClickable = canAdd && !isSelectionMode
+            alpha = if (isEnabled) 1f else 0.45f
+        }
+        findViewById<View>(R.id.btnEmptyAddWebsite)?.apply {
+            isEnabled = canAdd
+            isClickable = canAdd
+            alpha = if (canAdd) 1f else 0.45f
+        }
+        findViewById<MaterialButtonToggleGroup>(R.id.toggleWebsiteRuleMode)?.apply {
+            isEnabled = !locked
             alpha = if (locked) 0.62f else 1f
         }
-        findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.swWebsitesEnabled)?.alpha = if (locked) 0.62f else 1f
+        findViewById<View>(R.id.btnWebsiteModeBlock)?.isEnabled = !locked
+        findViewById<View>(R.id.btnWebsiteModeAllow)?.isEnabled = !locked
+
+        if (::adapter.isInitialized && adapter.itemCount > 0) {
+            adapter.notifyItemRangeChanged(0, adapter.itemCount)
+        }
+        invalidateOptionsMenu()
     }
 
+    private var emptyCard: View? = null
     private lateinit var rv: RecyclerView
-    private lateinit var empty: TextView
+    private lateinit var emptyTitle: TextView
+    private lateinit var emptyBody: TextView
     private lateinit var adapter: DomainRuleAdapter
     private lateinit var toolbar: MaterialToolbar
 
     private var isSelectionMode: Boolean = false
     private val selectedDomains = linkedSetOf<String>()
 
+    private fun currentProfile(): String = ProfileStore.getCurrent(this) ?: "default"
+
+    private fun isAllowMode(): Boolean =
+        WebsiteRuleModeStore.isAllowMode(this, currentProfile())
+
+    private fun syncRuleModeUi() {
+        val allow = isAllowMode()
+        toolbar.title = getString(R.string.website_rules_title)
+        toolbar.subtitle = websiteRulesSubtitle()
+        emptyTitle.text = getString(
+            if (allow) R.string.allowed_websites_empty_title else R.string.blocked_websites_empty_title
+        )
+        emptyBody.text = getString(
+            if (allow) R.string.allowed_websites_empty_body else R.string.blocked_websites_empty_body
+        )
+        findViewById<MaterialButtonToggleGroup>(R.id.toggleWebsiteRuleMode)?.check(
+            if (allow) R.id.btnWebsiteModeAllow else R.id.btnWebsiteModeBlock
+        )
+        findViewById<TextView>(R.id.tvWebsiteRuleModeSummary)?.text = getString(
+            if (allow) R.string.website_rule_mode_allow_summary else R.string.website_rule_mode_block_summary
+        )
+        applyWebsiteRuleModeButtonStyle()
+    }
+
+    private fun websiteRulesSubtitle(): String {
+        return getString(R.string.blocked_websites_profile_subtitle, currentProfile())
+    }
+
+    private fun setupWebsiteRuleMode() {
+        val group = findViewById<MaterialButtonToggleGroup>(R.id.toggleWebsiteRuleMode) ?: return
+        group.check(if (isAllowMode()) R.id.btnWebsiteModeAllow else R.id.btnWebsiteModeBlock)
+        group.addOnButtonCheckedListener { toggleGroup, checkedId, isChecked ->
+            if (!isChecked) return@addOnButtonCheckedListener
+            if (websiteEditingLocked()) {
+                toggleGroup.check(if (isAllowMode()) R.id.btnWebsiteModeAllow else R.id.btnWebsiteModeBlock)
+                return@addOnButtonCheckedListener
+            }
+            val mode = if (checkedId == R.id.btnWebsiteModeAllow) {
+                WebsiteRuleModeStore.MODE_ALLOW_SELECTED
+            } else {
+                WebsiteRuleModeStore.MODE_BLOCK_SELECTED
+            }
+            if (mode == WebsiteRuleModeStore.getMode(this, currentProfile())) return@addOnButtonCheckedListener
+            fun applyMode() {
+                WebsiteRuleModeStore.setMode(this, currentProfile(), mode)
+                syncRuleModeUi()
+                refreshList()
+            }
+            if (mode == WebsiteRuleModeStore.MODE_ALLOW_SELECTED) {
+                toggleGroup.check(R.id.btnWebsiteModeBlock)
+                val allowedCount = DomainBlockStore.getAllowedDomainsForProfile(this, currentProfile()).size
+                AlertDialog.Builder(this)
+                    .setTitle(R.string.website_allow_mode_preview_title)
+                    .setMessage(
+                        resources.getQuantityString(
+                            R.plurals.website_allow_mode_preview_body,
+                            allowedCount,
+                            allowedCount,
+                        )
+                    )
+                    .setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.website_allow_mode_preview_action) { _, _ -> applyMode() }
+                    .showAccented()
+            } else {
+                applyMode()
+            }
+        }
+        applyWebsiteRuleModeButtonStyle()
+    }
+
+    private fun applyWebsiteRuleModeButtonStyle() {
+        val blockButton = findViewById<com.google.android.material.button.MaterialButton>(R.id.btnWebsiteModeBlock)
+        val allowButton = findViewById<com.google.android.material.button.MaterialButton>(R.id.btnWebsiteModeAllow)
+        SegmentedToggleUi.apply(
+            this,
+            listOf(blockButton, allowButton),
+            if (isAllowMode()) allowButton.id else blockButton.id,
+        )
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeUtils.applyAccentTheme(this)
         super.onCreate(savedInstanceState)
-        if (EditingLockGuard.blockWithDialog(this, R.string.edit_locked_manage_websites)) return
         setContentView(R.layout.activity_manage_blocked_websites)
-
-        val swWebsitesEnabled = findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.swWebsitesEnabled)
-        swWebsitesEnabled?.let { sw ->
-            val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
-            val key = BlockingToggleKeys.KEY_BLOCK_WEBSITES
-            val initial = prefs.getBoolean(key, DomainBlockStore.isEnabled(this))
-            sw.isChecked = initial
-            // Keep both stores in sync (toggle + domain subsystem flag).
-            DomainBlockStore.setEnabled(this, initial)
-            sw.setOnCheckedChangeListener { _, isChecked ->
-                if (SwitchModeStore.isEnabled(this)) {
-                    sw.isChecked = !isChecked
-                    Toast.makeText(this, R.string.toast_disable_switchly_to_edit_websites, Toast.LENGTH_SHORT).show()
-                    return@setOnCheckedChangeListener
-                }
-                prefs.edit { putBoolean(key, isChecked) }
-                DomainBlockStore.setEnabled(this, isChecked)
-            }
-        }
 
         toolbar = findViewById(R.id.toolbar)
         setSupportActionBar(toolbar)
@@ -116,11 +203,27 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
         toolbar.setNavigationOnClickListener { finish() }
 
         rv = findViewById(R.id.list)
-        empty = findViewById(R.id.tvEmpty)
+        emptyTitle = findViewById(R.id.tvEmptyTitle)
+        emptyBody = findViewById(R.id.tvEmptyBody)
+        emptyCard = findViewById(R.id.emptyCard)
+
+        val ruleSettingsHeader = findViewById<View>(R.id.rowWebsiteRuleSettingsHeader)
+        val ruleSettingsPanel = findViewById<View>(R.id.websiteRuleSettingsPanel)
+        val ruleSettingsChevron = findViewById<ImageView>(R.id.ivWebsiteRuleSettingsChevron)
+        fun setRuleSettingsExpanded(expanded: Boolean) {
+            ruleSettingsPanel.visibility = if (expanded) View.VISIBLE else View.GONE
+            ruleSettingsChevron.setImageResource(
+                if (expanded) R.drawable.keyboard_arrow_up_24 else R.drawable.keyboard_arrow_down_24
+            )
+        }
+        setRuleSettingsExpanded(false)
+        ruleSettingsHeader.setOnClickListener {
+            setRuleSettingsExpanded(ruleSettingsPanel.visibility != View.VISIBLE)
+        }
 
         adapter = DomainRuleAdapter(
             onEdit = { showEditDialog(it) },
-            onRemove = { removeRule(it) },
+            onToggleEnabled = { domain, enabled -> setRuleEnabled(domain, enabled) },
             onToggleSelection = { toggleSelection(it) },
             isSelectionMode = { isSelectionMode },
             isSelected = { selectedDomains.contains(it) }
@@ -128,9 +231,26 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
 
         rv.layoutManager = LinearLayoutManager(this)
         rv.adapter = adapter
+        rv.attachEditDeleteSwipe(
+            canSwipe = { !isSelectionMode && !EditingLockGuard.isLocked(this) },
+            onEdit = { position ->
+                adapter.itemAt(position)?.let { showEditDialog(it.domain) }
+            },
+            onDelete = { position ->
+                adapter.itemAt(position)?.let { confirmDeleteSingle(it.domain) }
+            }
+        )
+
+        DomainBlockStore.migrateLegacyDomainsIntoCurrentProfileIfNeeded(this)
+        setupWebsiteRuleMode()
+        syncRuleModeUi()
 
         findViewById<FloatingActionButton>(R.id.fabAdd).setOnClickListener {
-            if (websiteEditingLocked()) return@setOnClickListener
+            if (!canAddBlockedWebsite()) return@setOnClickListener
+            showAddDialog()
+        }
+        findViewById<View>(R.id.btnEmptyAddWebsite).setOnClickListener {
+            if (!canAddBlockedWebsite()) return@setOnClickListener
             showAddDialog()
         }
 
@@ -147,6 +267,7 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        syncRuleModeUi()
         refreshList()
         syncEditingLockUi()
     }
@@ -164,12 +285,13 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
             DomainRule(
                 domain = d,
                 isHardBlocked = blocked.contains(d),
-                limitMin = DomainLimitStore.getLimitMinutes(this, d)
+                limitMin = DomainLimitStore.getLimitMinutes(this, d),
+                enabled = DomainBlockStore.isDomainEnabled(this, d)
             )
         }
 
         adapter.submit(rules)
-        empty.visibility = if (rules.isEmpty()) View.VISIBLE else View.GONE
+        emptyCard?.visibility = if (rules.isEmpty()) View.VISIBLE else View.GONE
 
         // Keep selection consistent.
         selectedDomains.retainAll(rules.map { it.domain }.toSet())
@@ -187,11 +309,12 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
     }
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        val readOnly = websiteEditingLocked()
         val hasItems = adapter.itemCount > 0
-        menu.findItem(R.id.action_browser_support)?.isVisible = !isSelectionMode
-        menu.findItem(R.id.action_select)?.isVisible = !isSelectionMode && hasItems
-        menu.findItem(R.id.action_cancel_selection)?.isVisible = isSelectionMode
-        menu.findItem(R.id.action_delete_selected)?.isVisible = isSelectionMode
+        menu.findItem(R.id.action_browser_support)?.isVisible = true
+        menu.findItem(R.id.action_select)?.isVisible = !readOnly && !isSelectionMode && hasItems
+        menu.findItem(R.id.action_cancel_selection)?.isVisible = !readOnly && isSelectionMode
+        menu.findItem(R.id.action_delete_selected)?.isVisible = !readOnly && isSelectionMode
 
         val deleteItem = menu.findItem(R.id.action_delete_selected)
         deleteItem?.isEnabled = selectedDomains.isNotEmpty()
@@ -224,19 +347,30 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
     private fun updateMenuState() {
         invalidateOptionsMenu()
         findViewById<FloatingActionButton>(R.id.fabAdd)?.visibility = if (isSelectionMode) View.GONE else View.VISIBLE
+        toolbar.updateSelectionSubtitle(
+            selectionMode = isSelectionMode,
+            selectedCount = selectedDomains.size,
+            normalSubtitle = websiteRulesSubtitle()
+        )
         syncEditingLockUi()
     }
 
+    private fun normalizeDialogBreaks(text: String): String =
+        text.replace("/n", "\n").replace("\\n", "\n")
+
     private fun showSupportedBrowsersInfo() {
         AlertDialog.Builder(this)
-            .setTitle(R.string.website_supported_browsers_title)
-            .setMessage(R.string.website_supported_browsers_message)
+            .setTitle(R.string.website_rules_info_title)
+            .setMessage(normalizeDialogBreaks(getString(R.string.website_rules_info_body)))
             .setPositiveButton(android.R.string.ok, null)
             .show()
             .styleSwitchlyDialogButtons()
     }
 
     private fun enterSelectionMode(preselect: String? = null) {
+        if (websiteEditingLocked()) {
+            return
+        }
         isSelectionMode = true
         selectedDomains.clear()
         preselect?.let { selectedDomains.add(it) }
@@ -252,25 +386,35 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
     }
 
     private fun toggleSelection(domain: String) {
-        if (!isSelectionMode) return
-        if (selectedDomains.contains(domain)) selectedDomains.remove(domain) else selectedDomains.add(domain)
+        if (!isSelectionMode) {
+            return
+        }
+        if (selectedDomains.contains(domain)) {
+            selectedDomains.remove(domain)
+        } else {
+            selectedDomains.add(domain)
+        }
         adapter.notifyItemRangeChanged(0, adapter.itemCount)
         updateMenuState()
     }
 
     private fun confirmDeleteSelected() {
-        if (websiteEditingLocked()) return
-        if (selectedDomains.isEmpty()) return
+        if (websiteEditingLocked()) {
+            return
+        }
+        if (selectedDomains.isEmpty()) {
+            return
+        }
         val count = selectedDomains.size
         val dlg = AlertDialog.Builder(this)
             .setTitle(getString(R.string.delete))
-            .setMessage(resources.getQuantityString(R.plurals.delete_websites_confirm, count, count))
+            .setMessage(resources.getQuantityString(R.plurals.delete_websites_confirm, count, count) + "\n\n" + getString(R.string.destructive_cannot_be_undone))
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.delete, null)
             .create()
 
         dlg.setOnShowListener {
-            dlg.styleSwitchlyDialogButtons()
+            dlg.styleSwitchlyDestructivePositiveButton()
             dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 selectedDomains.toList().forEach { removeRule(it) }
                 exitSelectionMode()
@@ -282,25 +426,53 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
     }
 
     private fun removeRule(domain: String) {
-        if (websiteEditingLocked()) return
+        if (websiteEditingLocked()) {
+            return
+        }
         DomainBlockStore.removeDomain(this, domain)
         DomainLimitStore.clear(this, domain)
         refreshList()
     }
 
+    private fun setRuleEnabled(domain: String, enabled: Boolean) {
+        if (websiteEditingLocked()) {
+            return
+        }
+        DomainBlockStore.setDomainEnabled(this, domain, enabled)
+        refreshList()
+    }
+
+    private fun confirmDeleteSingle(domain: String) {
+        if (websiteEditingLocked()) {
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.delete)
+            .setMessage(
+                domain + "\n\n" + getString(R.string.destructive_cannot_be_undone)
+            )
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.delete) { _, _ -> removeRule(domain) }
+            .showDestructiveAccented()
+    }
+
     private fun showAddDialog() {
-        if (websiteEditingLocked()) return
+        if (!canAddBlockedWebsite()) {
+            return
+        }
         showRuleDialog(
             title = getString(R.string.add_website_rule_title),
             initialDomain = "",
-            initialHardBlock = false,
+            initialHardBlock = true,
             initialLimit = 0,
             allowDomainEdit = true
         )
     }
 
     private fun showEditDialog(domain: String) {
-        if (websiteEditingLocked()) return
+        if (websiteEditingLocked()) {
+            return
+        }
         val hard = DomainBlockStore.getDomains(this).contains(domain)
         val limit = DomainLimitStore.getLimitMinutes(this, domain)
 
@@ -320,7 +492,7 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
         initialLimit: Int,
         allowDomainEdit: Boolean
     ) {
-        val v = LayoutInflater.from(this).inflate(R.layout.dialog_domain_rule, null)
+        val v = LayoutInflater.from(this).inflate(R.layout.dialog_domain_rule, FrameLayout(this), false)
 
         // In CUSTOM accent mode, ensure TextInput cursor/selection and dropdown indicators don't fall back to green.
         if (CustomAccentApplier.isCustomAccentEnabled(this)) {
@@ -336,12 +508,15 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
         etDomain.setText(initialDomain)
         etDomain.isEnabled = allowDomainEdit
 
-        val modeAlways = getString(R.string.rule_block_always)
+        val modeAlways = getString(if (isAllowMode()) R.string.rule_allowed_always else R.string.rule_block_always)
         val modeLimit = getString(R.string.rule_daily_limit)
 
-        val modeAdapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, listOf(modeAlways, modeLimit))
+        val modeAdapter = SwitchlyDropdownAdapter(this, listOf(modeAlways, modeLimit))
         acMode.setAdapter(modeAdapter)
-        acMode.setText(if (initialHardBlock) modeAlways else modeLimit, false)
+        val tightenOnlyAdd = websiteEditingLocked() && allowDomainEdit && !isAllowMode()
+        acMode.setText(if (tightenOnlyAdd || initialHardBlock) modeAlways else modeLimit, false)
+        acMode.isEnabled = !tightenOnlyAdd
+        acMode.alpha = if (tightenOnlyAdd) 0.62f else 1f
 
         etLimit.inputType = InputType.TYPE_CLASS_NUMBER
         etLimit.setText(if (initialLimit > 0) initialLimit.toString() else "")
@@ -373,6 +548,11 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
             }
 
             dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (websiteEditingLocked() && !tightenOnlyAdd) {
+                    dlg.dismiss()
+                    refreshList()
+                    return@setOnClickListener
+                }
                 val domainRaw = etDomain.text?.toString()?.trim().orEmpty()
 
                 if (domainRaw.isBlank()) {
@@ -390,6 +570,10 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
                 val hardBlock = acMode.text?.toString() == modeAlways
                 val limitMin = etLimit.text?.toString()?.trim()?.toIntOrNull()?.coerceAtLeast(0) ?: 0
 
+                if (tightenOnlyAdd && (!hardBlock || isAllowMode())) {
+                    return@setOnClickListener
+                }
+
                 if (!hardBlock && limitMin <= 0) {
                     tilLimit.error = getString(R.string.domain_limit_required)
                     return@setOnClickListener
@@ -397,14 +581,25 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
                     tilLimit.error = null
                 }
 
-                if (hardBlock) {
+                if (isAllowMode()) {
+                    DomainBlockStore.addDomain(this, normalized)
+                    DomainBlockStore.setDomainEnabled(this, normalized, true)
+                    if (hardBlock) {
+                        DomainLimitStore.clear(this, normalized)
+                    } else {
+                        DomainLimitStore.setLimitMinutes(this, normalized, limitMin)
+                    }
+                } else if (hardBlock) {
                     DomainLimitStore.clear(this, normalized)
                     DomainBlockStore.addDomain(this, normalized)
+                    DomainBlockStore.setDomainEnabled(this, normalized, true)
                 } else {
                     DomainBlockStore.removeDomain(this, normalized)
                     DomainLimitStore.setLimitMinutes(this, normalized, limitMin)
+                    DomainBlockStore.setDomainEnabled(this, normalized, true)
                 }
 
+                BlockingRuntime.ensureRunning(this)
                 refreshList()
                 dlg.dismiss()
             }
@@ -416,12 +611,13 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
     private data class DomainRule(
         val domain: String,
         val isHardBlocked: Boolean,
-        val limitMin: Int
+        val limitMin: Int,
+        val enabled: Boolean
     )
 
     private inner class DomainRuleAdapter(
         private val onEdit: (String) -> Unit,
-        private val onRemove: (String) -> Unit,
+        private val onToggleEnabled: (String, Boolean) -> Unit,
         private val onToggleSelection: (String) -> Unit,
         private val isSelectionMode: () -> Boolean,
         private val isSelected: (String) -> Boolean,
@@ -455,33 +651,77 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
 
         override fun getItemCount(): Int = items.size
 
+        fun itemAt(position: Int): DomainRule? = items.getOrNull(position)
+
         inner class VH(itemView: View) : RecyclerView.ViewHolder(itemView) {
             private val tvDomain: TextView = itemView.findViewById(R.id.tvDomain)
             private val tvMeta: TextView = itemView.findViewById(R.id.tvMeta)
-            private val btnEdit: View = itemView.findViewById(R.id.btnEdit)
+            private val cbRuleEnabled: MaterialCheckBox = itemView.findViewById(R.id.cbRuleEnabled)
             private val cbSelect: MaterialCheckBox = itemView.findViewById(R.id.cbSelect)
+            private val btnLimit: ImageButton = itemView.findViewById(R.id.btnLimit)
 
             fun bind(rule: DomainRule) {
+                val readOnly = websiteEditingLocked()
                 tvDomain.text = rule.domain
 
-                tvMeta.text = when {
-                    rule.isHardBlocked -> getString(R.string.rule_blocked)
+                val baseMeta = when {
                     rule.limitMin > 0 -> getString(R.string.daily_limit_value_format, rule.limitMin)
+                    rule.isHardBlocked && isAllowMode() -> getString(R.string.rule_allowed)
+                    rule.isHardBlocked -> getString(R.string.rule_blocked)
                     else -> ""
                 }
+                tvMeta.text = listOfNotNull(
+                    if (rule.enabled) null else getString(R.string.website_rule_disabled),
+                    baseMeta.takeIf { it.isNotBlank() }
+                ).joinToString(" · ")
+                val contentAlpha = if (rule.enabled) 1f else 0.52f
+                tvDomain.alpha = contentAlpha
+                tvMeta.alpha = if (rule.enabled) 0.70f else 0.56f
 
                 val selecting = isSelectionMode()
+                cbRuleEnabled.visibility = if (selecting) View.GONE else View.VISIBLE
                 cbSelect.visibility = if (selecting) View.VISIBLE else View.GONE
-                btnEdit.visibility = if (selecting) View.GONE else View.VISIBLE
+                btnLimit.visibility = if (selecting) View.GONE else View.VISIBLE
 
+                cbRuleEnabled.buttonTintList = AccentColor.getActiveColor(this@ManageBlockedWebsitesActivity)
+                cbRuleEnabled.setOnCheckedChangeListener(null)
+                cbRuleEnabled.isChecked = rule.enabled
+                cbRuleEnabled.isEnabled = !readOnly
+                cbRuleEnabled.alpha = if (readOnly) 0.45f else 1f
+                cbRuleEnabled.setOnClickListener {
+                    if (websiteEditingLocked()) {
+                        cbRuleEnabled.isChecked = rule.enabled
+                        cbRuleEnabled.isEnabled = false
+                        cbRuleEnabled.alpha = 0.45f
+                        return@setOnClickListener
+                    }
+                    onToggleEnabled(rule.domain, cbRuleEnabled.isChecked)
+                }
+
+                cbSelect.buttonTintList = AccentColor.getActiveColor(this@ManageBlockedWebsitesActivity)
                 cbSelect.isChecked = isSelected(rule.domain)
+                cbSelect.isEnabled = !readOnly
                 cbSelect.setOnClickListener {
-                    onToggleSelection(rule.domain)
+                    if (!websiteEditingLocked()) {
+                        onToggleSelection(rule.domain)
+                    }
+                }
+
+                btnLimit.imageTintList = ColorStateList.valueOf(AccentColor.getAccentColorInt(this@ManageBlockedWebsitesActivity))
+                btnLimit.isEnabled = !readOnly
+                btnLimit.alpha = if (readOnly) 0.45f else 1f
+                btnLimit.setOnClickListener {
+                    if (websiteEditingLocked()) {
+                        return@setOnClickListener
+                    }
+                    onEdit(rule.domain)
                 }
 
                 itemView.setOnLongClickListener {
+                    if (websiteEditingLocked()) {
+                        return@setOnLongClickListener true
+                    }
                     if (!isSelectionMode()) {
-                        if (websiteEditingLocked()) return@setOnLongClickListener true
                         enterSelectionMode(rule.domain)
                         true
                     } else {
@@ -492,10 +732,6 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
                 itemView.setOnClickListener {
                     if (websiteEditingLocked()) return@setOnClickListener
                     if (isSelectionMode()) onToggleSelection(rule.domain) else onEdit(rule.domain)
-                }
-                btnEdit.setOnClickListener {
-                    if (websiteEditingLocked()) return@setOnClickListener
-                    onEdit(rule.domain)
                 }
             }
         }

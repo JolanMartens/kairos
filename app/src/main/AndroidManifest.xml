@@ -2,25 +2,36 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Networking (Firebase Authentication + Cloud Sync) -->
+    <!-- Google Play Billing for Play Store Premium purchases -->
+    <uses-permission android:name="com.android.vending.BILLING" />
+
+    <!-- Network access for billing, maps, update checks, and optional online resources -->
     <uses-permission android:name="android.permission.INTERNET" />
-    
-    <!-- Usage Access (Screen time stats) -->
+
+    <!-- Usage access for screen-time statistics and app blocking decisions -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
-    
-    <!-- Allows checking whether the device is online/offline (used by Firebase + sync logic) -->
+
+    <!-- Android 16+ public API used to detect Advanced Protection Mode and explain limited fallback behavior -->
+    <uses-permission android:name="android.permission.QUERY_ADVANCED_PROTECTION_MODE" tools:targetApi="36" />
+
+    <!-- Direct system prompt for excluding Switchly from battery optimization -->
+    <uses-permission
+        android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
+        tools:ignore="BatteryLife" />
+
+    <!-- Network-state checks for online features and reliability guidance -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- Wifi Access -->
+    <!-- Wi-Fi state access for Wi-Fi schedules and triggers -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 
-    <!-- Android 13+ (Wi-Fi device scanning) -->
+    <!-- Android 13+ nearby Wi-Fi access without location derivation -->
     <uses-permission
         android:name="android.permission.NEARBY_WIFI_DEVICES"
         android:usesPermissionFlags="neverForLocation"
         tools:targetApi="33" />
 
-    <!-- Bluetooth -->
+    <!-- Legacy Bluetooth permissions for Android 11 and lower -->
     <uses-permission
         android:name="android.permission.BLUETOOTH"
         android:maxSdkVersion="30" />
@@ -28,17 +39,17 @@
         android:name="android.permission.BLUETOOTH_ADMIN"
         android:maxSdkVersion="30" />
 
-    <!-- Android 12+ -->
+    <!-- Android 12+ Bluetooth connection access -->
     <uses-permission
         android:name="android.permission.BLUETOOTH_CONNECT"
         android:usesPermissionFlags="neverForLocation"
         tools:targetApi="31" />
 
-    <!-- Location needed to read Wi-Fi SSID for Wi-Fi schedules -->
+    <!-- Location access needed to read Wi-Fi SSID and evaluate location schedules -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
-    <!-- Exact alarm on Android 12+ (user toggle exists) -->
+    <!-- Exact alarms for schedules on Android 12+ -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <!-- Background location improves Wi‑Fi trigger reliability when the app is not in the foreground.
@@ -47,50 +58,73 @@
         android:name="android.permission.ACCESS_BACKGROUND_LOCATION"
         tools:targetApi="29" />
 
-    <!-- Autostart on device reboot (restart blocking service) -->
+    <!-- Restart blockers, schedules, and widgets after device reboot -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
-    <!-- NFC requirements (unlock via NFC tag, tag writing) -->
+    <!-- NFC tag reading and writing -->
     <uses-permission android:name="android.permission.NFC" />
 
-    <!-- Notifications (Android 13+) -->
+    <!-- Explicit success haptic after NFC writes; no runtime permission is required -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- Notification runtime permission on Android 13+ -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- Foreground services -->
+    <!-- Foreground services for blocking and trigger monitoring -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
 
-    <!-- Android 14+ for foregroundServiceType="connectedDevice" -->
+    <!-- Android 14+ permission for Bluetooth connected-device foreground service type -->
     <uses-permission
         android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"
         tools:targetApi="34" />
 
-    <!-- Allows killing background processes -->
-    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
+    <!-- Android 14+ foreground-service type used only for the targeted vivo/iQOO Accessibility reliability guard. -->
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"
+        tools:targetApi="34" />
 
-    <!-- Allows Camera for QR Code -->
+    <!-- Background-process cleanup is only effective for other apps through Android 13. -->
+    <uses-permission
+        android:name="android.permission.KILL_BACKGROUND_PROCESSES"
+        android:maxSdkVersion="33" />
+
+    <!-- Camera access for QR and barcode scanning -->
     <uses-permission android:name="android.permission.CAMERA" />
 
-    <!-- Camera hardware is optional (ChromeOS/devices without camera) -->
+    <!-- Camera hardware is optional so Switchly can install on devices without a camera -->
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
 
-    <!-- NFC hardware is optional -->
+    <!-- NFC hardware is optional so Switchly can install on devices without NFC -->
     <uses-feature
         android:name="android.hardware.nfc"
         android:required="false" />
 
-    <!-- Needed so we can list launchable apps in the picker -->
+    <!-- Package visibility used by app pickers and protected-app detection. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+        </intent>
+        <intent>
+            <action android:name="android.view.InputMethod" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.SETTINGS" />
+        </intent>
     </queries>
 
     <application
-        android:name=".app.App"
+        android:name=".app.SwitchlyApp"
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -100,20 +134,17 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules">
 
-        <meta-data
-            android:name="com.google.android.geo.API_KEY"
-            android:value="${MAPS_API_KEY}" />
-
-        <meta-data
-            android:name="com.google.android.gms.version"
-            android:value="@integer/google_play_services_version" />
-
-        <!-- Required by some Google Maps/Play Services dynamite modules on Android 9+.
-             Keep optional so installs are not blocked on devices where the legacy library is absent. -->
+        <!-- Maps SDK 20.0.0 no longer declares this itself.
+              The legacy renderer can still be selected by older Google Play services and otherwise crashes on org.apache.http.*. -->
         <uses-library
             android:name="org.apache.http.legacy"
             android:required="false" />
 
+        <meta-data
+            android:name="com.google.android.geo.API_KEY"
+            android:value="${MAPS_API_KEY}" />
+
+        <!-- Device-admin receiver for Advanced Mode/uninstall protection -->
         <receiver
             android:name=".receiver.DPMReceiver"
             android:exported="true"
@@ -128,7 +159,7 @@
             </intent-filter>
         </receiver>
 
-        <!-- Main launcher -->
+        <!-- Main launcher activity -->
         <activity
             android:name=".ui.MainActivity"
             android:exported="true">
@@ -138,106 +169,98 @@
             </intent-filter>
         </activity>
 
+        <!-- Transparent entry point for QR, barcode, NFC-write, and blocked-notification shortcuts -->
         <activity
             android:name=".feature.entry.ScanLauncherActivity"
             android:exported="true"
             android:excludeFromRecents="true"
             android:launchMode="singleTop"
             android:noHistory="true"
-            android:taskAffinity=""
-            android:theme="@android:style/Theme.Translucent.NoTitleBar">
-            <intent-filter>
-                <action android:name="at.saltyy.switchly.action.OPEN_QR_SCAN" />
-                <action android:name="at.saltyy.switchly.action.OPEN_BARCODE_SCAN" />
-                <action android:name="at.saltyy.switchly.action.OPEN_NFC_WRITE" />
-                <action android:name="at.saltyy.switchly.action.OPEN_BLOCKED_NOTIFICATIONS" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
-
-        <!-- Settings -->
+        <!-- Settings root screen -->
         <activity
             android:name=".feature.settings.SettingsActivity"
             android:exported="false"
             android:label="@string/settings" />
 
-        <!-- Blocking hub -->
+        <!-- Rules hub screen -->
         <activity
-            android:name=".feature.tools.BlockingHubActivity"
+            android:name=".feature.tools.RulesHubActivity"
             android:exported="false"
-            android:label="@string/nav_blocking" />
+            android:label="@string/nav_rules" />
 
-        <!-- Manage hub -->
+        <!-- Activity hub screen -->
         <activity
-            android:name=".feature.tools.ToolsHubActivity"
+            android:name=".feature.tools.ActivityHubActivity"
             android:exported="false"
-            android:label="@string/nav_tools" />
+            android:label="@string/nav_activity" />
 
-        <!-- Schedules screen -->
+        <!-- Schedule management screen -->
         <activity
             android:name=".feature.schedule.SchedulesActivity"
             android:exported="false"
             android:label="@string/schedules_title"
-            android:parentActivityName=".feature.settings.SettingsActivity">
-            <meta-data
-                android:name="android.support.PARENT_ACTIVITY"
-                android:value=".feature.settings.SettingsActivity" />
-        </activity>
+            android:parentActivityName=".feature.settings.SettingsActivity" />
 
+        <!-- Map picker for location-based schedules -->
         <activity
             android:name=".feature.schedule.LocationMapPickerActivity"
             android:exported="false"
-            android:hardwareAccelerated="true"
             android:label="@string/schedules_location_map_picker_title"
             android:parentActivityName=".feature.schedule.SchedulesActivity" />
 
-        <!-- Onboarding -->
+        <!-- First-run onboarding flow -->
         <activity
             android:name=".feature.onboarding.OnboardingActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Switchly" />
+            android:exported="false" />
 
-        <!-- Profiles -->
+        <!-- Profile management screen -->
         <activity
             android:name=".feature.profiles.ManageProfilesActivity"
             android:exported="false" />
 
-        <!-- App picker -->
+        <!-- App rules picker screen -->
         <activity
             android:name=".feature.picker.AppPickerActivity"
             android:exported="false" />
 
-        <!-- NFC writer -->
+        <!-- Key/code management hub -->
         <activity
             android:name=".feature.tools.ManageKeysActivity"
             android:exported="false" />
 
+        <!-- NFC action tag writer -->
         <activity
             android:name=".nfc.NfcWriterActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Switchly" />
+            android:exported="false" />
 
+        <!-- NFC write waiting screen -->
         <activity
             android:name=".nfc.NfcWriteWaitingActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Switchly" />
+            android:exported="false" />
 
-        <!-- NFC NDEF dispatch -->
+        <!-- NFC dispatch activity for Switchly NDEF and fallback tag scans -->
         <activity
             android:name=".nfc.NfcEntryActivity"
             android:exported="true"
             android:launchMode="singleTop">
 
-            <!-- NFC NDEF discovered pointing to switchly://... -->
+            <!-- Switchly action and legacy URI tags. Host validation happens in code. -->
             <intent-filter>
                 <action android:name="android.nfc.action.NDEF_DISCOVERED" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:scheme="switchly" android:host="switch" android:pathPattern=".*" />
-                <data android:scheme="switchly" android:host="profile" android:pathPattern=".*" />
+                <data android:scheme="switchly" />
             </intent-filter>
 
-            <!-- Tech-discovered fallback for cards/tags that are claimed earlier than TAG_DISCOVERED for example IsoDep bank cards and some external/read-only tags). -->
+            <!-- Paired UID fallback for writable tags that contain unrelated plain text. -->
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
+            <!-- Tech-discovered fallback for cards/tags that are claimed earlier than TAG_DISCOVERED for example IsoDep bank cards and some external/read-only tags. -->
             <intent-filter>
                 <action android:name="android.nfc.action.TECH_DISCOVERED" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -253,228 +276,245 @@
             </intent-filter>
         </activity>
 
-        <!-- Blocker -->
+        <!-- Fullscreen blocker shown when a blocked app or website is opened -->
         <activity
             android:name=".feature.blocker.BlockerActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:taskAffinity=""
             android:launchMode="singleTask"
-            android:resizeableActivity="false"
-            android:supportsPictureInPicture="false"
             android:theme="@style/Theme.Switchly.Blocker"
-            tools:ignore="DiscouragedApi,NonResizeableActivity" />
+            tools:ignore="DiscouragedApi" />
 
-        <!-- About/developer tools -->
+        <!-- Support log viewer -->
         <activity
-            android:name=".feature.about.DeveloperModeActivity"
+            android:name=".feature.support.SupportLogActivity"
             android:exported="false"
-            android:label="@string/developer_mode_title" />
+            android:label="@string/support_logs_view_title" />
 
-        <activity
-            android:name=".feature.about.DeveloperLogActivity"
-            android:exported="false"
-            android:label="@string/developer_logging_title" />
-
+        <!-- Advanced mode information screen -->
         <activity
             android:name=".feature.about.AdvancedModeActivity"
             android:exported="false"
             android:label="@string/advanced_mode_title" />
 
-        <!-- FAQ -->
+        <!-- FAQ screen -->
         <activity
             android:name=".feature.faq.FaqActivity"
             android:exported="false"
             android:label="@string/faq_screen_title" />
 
-        <!-- Premium -->
+        <!-- Premium information screen -->
         <activity
             android:name=".feature.premium.PremiumInfoActivity"
             android:exported="false"
             android:label="@string/premium_title" />
 
+        <!-- Premium redeem-code screen -->
         <activity
             android:name=".feature.premium.PremiumRedeemActivity"
             android:exported="false"
             android:label="@string/premium_redeem_title"
-            android:parentActivityName=".feature.premium.PremiumInfoActivity">
-            <meta-data
-                android:name="android.support.PARENT_ACTIVITY"
-                android:value=".feature.premium.PremiumInfoActivity" />
-        </activity>
+            android:parentActivityName=".feature.premium.PremiumInfoActivity" />
 
-        <!-- Permissions screen -->
+        <!-- Permission setup screen -->
         <activity
             android:name=".feature.settings.PermissionsActivity"
             android:exported="false"
-            android:parentActivityName=".feature.settings.SettingsActivity">
-            <meta-data
-                android:name="android.support.PARENT_ACTIVITY"
-                android:value=".feature.settings.SettingsActivity" />
-        </activity>
+            android:parentActivityName=".feature.settings.SettingsActivity" />
 
-        <!-- Toggle screen -->
+        <!-- Home display/toggle options screen -->
         <activity
             android:name=".feature.settings.ToggleOptionsActivity"
             android:exported="false" />
 
-        <!-- Troubleshooting -->
-        <activity
-            android:name=".feature.settings.TroubleshootingActivity"
-            android:exported="false"
-            android:label="@string/troubleshooting_title"
-            android:parentActivityName=".feature.settings.SettingsActivity">
-            <meta-data
-                android:name="android.support.PARENT_ACTIVITY"
-                android:value=".feature.settings.SettingsActivity" />
-        </activity>
-
+        <!-- Blocking mode settings screen -->
         <activity
             android:name=".feature.settings.BlockingModesActivity"
             android:exported="false"
-            android:parentActivityName=".feature.settings.SettingsActivity">
-            <meta-data
-                android:name="android.support.PARENT_ACTIVITY"
-                android:value=".feature.settings.SettingsActivity" />
-        </activity>
+            android:parentActivityName=".feature.settings.SettingsActivity" />
 
+        <!-- Blocking feature settings screen -->
         <activity
             android:name=".feature.settings.BlockingFeaturesActivity"
             android:exported="false"
-            android:parentActivityName=".feature.settings.SettingsActivity">
-            <meta-data
-                android:name="android.support.PARENT_ACTIVITY"
-                android:value=".feature.settings.SettingsActivity" />
-        </activity>
+            android:parentActivityName=".feature.settings.SettingsActivity" />
 
-        <!-- Blocked notifications inbox -->
+        <!-- Blocked notification inbox -->
         <activity
             android:name=".feature.inbox.BlockedInboxActivity"
             android:exported="false"
             android:label="@string/blocked_inbox_title"
-            android:parentActivityName=".feature.settings.SettingsActivity">
-            <meta-data
-                android:name="android.support.PARENT_ACTIVITY"
-                android:value=".feature.settings.SettingsActivity" />
-        </activity>
+            android:parentActivityName=".feature.settings.SettingsActivity" />
 
-        <!-- External QR/deep-link scanner entry point. Shows confirmation, then forwards as QR action. -->
+        <!-- External QR/deep-link confirmation entry point -->
         <activity
             android:name=".feature.qr.ExternalQrActionActivity"
             android:exported="true"
             android:excludeFromRecents="true"
-            android:noHistory="true"
-            android:theme="@style/Theme.Switchly">
+            android:noHistory="true">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="switchly" android:host="switch" android:pathPattern=".*" />
-                <data android:scheme="switchly" android:host="profile" android:pathPattern=".*" />
+                <data android:scheme="switchly" />
             </intent-filter>
         </activity>
 
-        <!-- QR Scanner -->
+        <!-- QR scanner screen -->
         <activity
             android:name=".feature.qr.QrScanActivity"
             android:exported="false" />
 
-        <!-- Barcode Scanner -->
+        <!-- Barcode scanner screen -->
         <activity
             android:name=".feature.barcode.BarcodeScanActivity"
             android:exported="false" />
 
-        <!-- QR Generator -->
+        <!-- Unified QR + barcode scanner screen -->
+        <activity
+            android:name=".feature.scan.UnifiedScanActivity"
+            android:exported="false" />
+
+        <!-- QR action generator screen -->
         <activity
             android:name=".feature.qr.QrGenerateActivity"
             android:exported="false" />
 
-        <!-- What's new (release notes) -->
+        <!-- What's new/release notes screen -->
         <activity
             android:name=".feature.about.WhatsNewActivity"
             android:exported="false"
             android:label="@string/settings_changelog_title"
-            android:parentActivityName=".feature.settings.SettingsActivity">
-            <meta-data
-                android:name="android.support.PARENT_ACTIVITY"
-                android:value=".feature.settings.SettingsActivity" />
-        </activity>
+            android:parentActivityName=".feature.settings.SettingsActivity" />
 
-        <!-- Support -->
+        <!-- Support screen -->
         <activity
             android:name=".feature.support.SupportActivity"
             android:exported="false"
             android:label="@string/support_title"
-            android:parentActivityName=".feature.settings.SettingsActivity">
-            <meta-data
-                android:name="android.support.PARENT_ACTIVITY"
-                android:value=".feature.settings.SettingsActivity" />
-        </activity>
-        
-        <!-- Screen Time Dashboard -->
+            android:parentActivityName=".feature.settings.SettingsActivity" />
+
+        <!-- Switchly action and input overview -->
         <activity
-            android:name=".feature.usage.ScreenTimeDashboardActivity"
+            android:name=".feature.usage.SwitchlyOverviewActivity"
             android:exported="false" />
 
-        <!-- Screen Time Detail -->
+        <!-- Active time overview -->
         <activity
-            android:name=".feature.usage.ScreenTimeDetailActivity"
+            android:name=".feature.usage.ActiveTimeActivity"
+            android:exported="false" />
+
+        <!-- Active time detail screen for sessions and monthly totals -->
+        <activity
+            android:name=".feature.usage.ActiveTimeDetailActivity"
+            android:exported="false" />
+
+        <!-- Recent Switchly activity timeline -->
+        <activity
+            android:name=".feature.usage.ActivityHistoryActivity"
+            android:exported="false" />
+
+        <!-- App and website usage overview -->
+        <activity
+            android:name=".feature.usage.AppWebsiteUsageActivity"
+            android:exported="false" />
+
+        <!-- Most-used app screen-time distribution -->
+        <activity
+            android:name=".feature.usage.MostUsedAppsActivity"
+            android:exported="false" />
+
+        <!-- App usage detail screen -->
+        <activity
+            android:name=".feature.usage.AppUsageDetailActivity"
+            android:exported="false" />
+
+        <!-- App launch statistics and timeline screens -->
+        <activity
+            android:name=".feature.usage.AppLaunchesActivity"
+            android:exported="false" />
+
+        <!-- Apps excluded from usage statistics -->
+        <activity
+            android:name=".feature.usage.IgnoredUsageAppsActivity"
             android:exported="false" />
 
         <activity
-            android:name=".feature.usage.WebsiteDetailActivity"
+            android:name=".feature.usage.AppLaunchDetailActivity"
             android:exported="false" />
 
-        <!-- Manage Blocked Websites -->
+        <!-- Screen unlock statistics and detail timeline screens -->
+        <activity
+            android:name=".feature.usage.ScreenUnlocksActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".feature.usage.ScreenUnlockDetailActivity"
+            android:exported="false" />
+
+        <!-- Website usage detail screen -->
+        <activity
+            android:name=".feature.usage.WebsiteUsageDetailActivity"
+            android:exported="false" />
+
+        <!-- Website rules management screen -->
         <activity
             android:name=".feature.settings.ManageBlockedWebsitesActivity"
             android:exported="false" />
 
-        <!-- InApp Blocking -->
+        <!-- In-app rules setup screen -->
         <activity
-            android:name=".feature.settings.InAppBlockingActivity"
+            android:name=".feature.settings.InAppRulesActivity"
             android:exported="false" />
 
-        <!-- Manage Paired Tags -->
+        <!-- Paired NFC tag management screen -->
         <activity
             android:name=".feature.settings.ManagePairedTagsActivity"
             android:exported="false" />
 
-        <!-- Manage barcodes -->
+        <!-- Barcode action management screen -->
         <activity
             android:name=".feature.settings.ManageBarcodesActivity"
             android:exported="false" />
 
+        <!-- App lock settings screen -->
         <activity
             android:name=".feature.settings.AppLockSettingsActivity"
             android:exported="false" />
 
+        <!-- App lock challenge screen -->
         <activity
             android:name=".feature.settings.AppLockActivity"
             android:exported="false"
             android:excludeFromRecents="true"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.Switchly" />
+            android:launchMode="singleTop" />
 
-        <!-- App Info -->
+        <!-- App information screen -->
         <activity
             android:name=".feature.about.AppInfoActivity"
             android:exported="false" />
 
-        <!-- Device Info -->
+        <!-- Device information screen -->
         <activity
             android:name=".feature.about.DeviceInfoActivity"
             android:exported="false" />
-            
-        <!-- Developer Info -->
+
+        <!-- Other Switchly products screen -->
         <activity
             android:name=".feature.about.OtherSwitchlyProductsActivity"
             android:exported="false" />
+
+        <!-- Developer information screen -->
         <activity
             android:name=".feature.about.DeveloperInfoActivity"
             android:exported="false" />
 
-        <!-- Package Added Receiver -->
+        <activity
+            android:name=".feature.about.PrivacyReportActivity"
+            android:exported="false" />
+
+        <!-- Package-added receiver to refresh app lists after installs -->
         <receiver
             android:name=".platform.receiver.apps.PackageAddedReceiver"
             android:exported="true">
@@ -484,7 +524,7 @@
             </intent-filter>
         </receiver>
 
-        <!-- re-register watcher after app updates -->
+        <!-- Post-update receiver to re-register watchers after app updates -->
         <receiver
             android:name=".platform.receiver.system.PostUpdateReceiver"
             android:exported="false">
@@ -493,17 +533,16 @@
             </intent-filter>
         </receiver>
 
-        <!-- restart watcher after device reboot -->
+        <!-- Boot receiver to restart blockers, schedules, and widgets -->
         <receiver
             android:name=".platform.receiver.system.BootCompletedReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
 
-        <!-- Replan schedules when system time/timezone changes -->
+        <!-- Time-change receiver to re-evaluate schedules -->
         <receiver
             android:name=".platform.receiver.system.TimeChangeReceiver"
             android:exported="true">
@@ -514,7 +553,7 @@
             </intent-filter>
         </receiver>
 
-        <!-- Reschedule exact alarms after the user grants the special access -->
+        <!-- Exact-alarm permission receiver to reschedule alarms after grant changes -->
         <receiver
             android:name=".platform.receiver.system.ExactAlarmPermissionReceiver"
             android:exported="true">
@@ -523,7 +562,7 @@
             </intent-filter>
         </receiver>
 
-        <!-- Re-evaluate schedules when device is unlocked/user becomes present -->
+        <!-- User-unlock receiver to re-evaluate schedules and blockers -->
         <receiver
             android:name=".platform.receiver.system.UserUnlockReceiver"
             android:exported="true">
@@ -533,22 +572,21 @@
             </intent-filter>
         </receiver>
 
-        <!-- Geofence receiver (location-based schedules) -->
+        <!-- Geofence receiver for location-based schedules -->
         <receiver
             android:name=".platform.receiver.location.LocationGeofenceReceiver"
             android:exported="false" />
 
-        <!-- Schedule receiver (triggered via explicit PendingIntent) -->
+        <!-- Schedule receiver triggered by explicit PendingIntents -->
         <receiver
             android:name=".platform.receiver.schedule.ScheduleReceiver"
-            android:exported="false"
-            android:enabled="true" />
+            android:exported="false" />
 
-        <!-- QS tile -->
+        <!-- Quick Settings tile for toggling Switchly -->
         <service
             android:name=".platform.tile.SwitchlyTileService"
             android:exported="true"
-            android:icon="@drawable/app_blocking_white_24"
+            android:icon="@drawable/qs_switchly_24"
             android:label="@string/app_name"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
@@ -556,7 +594,7 @@
             </intent-filter>
         </service>
 
-        <!-- Scanner Quick Settings tiles -->
+        <!-- Quick Settings tile for opening the QR scanner -->
         <service
             android:name=".platform.tile.QrScanTileService"
             android:exported="true"
@@ -568,6 +606,7 @@
             </intent-filter>
         </service>
 
+        <!-- Quick Settings tile for opening the barcode scanner -->
         <service
             android:name=".platform.tile.BarcodeScanTileService"
             android:exported="true"
@@ -579,10 +618,12 @@
             </intent-filter>
         </service>
 
+        <!-- Shared receiver for home-screen widget quick actions -->
         <receiver
             android:name=".widget.QuickActionReceiver"
             android:exported="false" />
 
+        <!-- Home-screen widget for scanner shortcuts -->
         <receiver
             android:name=".widget.ScannerWidgetProvider"
             android:exported="true"
@@ -596,6 +637,7 @@
                 android:resource="@xml/scanner_widget_info" />
         </receiver>
 
+        <!-- Home-screen widget for QR scanning -->
         <receiver
             android:name=".widget.QrScanWidgetProvider"
             android:exported="true"
@@ -609,6 +651,7 @@
                 android:resource="@xml/qr_scan_widget_info" />
         </receiver>
 
+        <!-- Home-screen widget for barcode scanning -->
         <receiver
             android:name=".widget.BarcodeScanWidgetProvider"
             android:exported="true"
@@ -622,6 +665,7 @@
                 android:resource="@xml/barcode_scan_widget_info" />
         </receiver>
 
+        <!-- Home-screen widget for NFC writing -->
         <receiver
             android:name=".widget.NfcWriteWidgetProvider"
             android:exported="true"
@@ -635,6 +679,7 @@
                 android:resource="@xml/nfc_write_widget_info" />
         </receiver>
 
+        <!-- Home-screen widget for focus-now/temporary mode -->
         <receiver
             android:name=".widget.FocusNowWidgetProvider"
             android:exported="true"
@@ -648,6 +693,7 @@
                 android:resource="@xml/focus_now_widget_info" />
         </receiver>
 
+        <!-- Home-screen widget for blocked notifications -->
         <receiver
             android:name=".widget.BlockedNotificationsWidgetProvider"
             android:exported="true"
@@ -661,6 +707,7 @@
                 android:resource="@xml/blocked_notifications_widget_info" />
         </receiver>
 
+        <!-- Home-screen widget for pausing the blocker -->
         <receiver
             android:name=".widget.PauseBlockerWidgetProvider"
             android:exported="true"
@@ -674,6 +721,7 @@
                 android:resource="@xml/pause_blocker_widget_info" />
         </receiver>
 
+        <!-- Home-screen widget for the next scheduled action -->
         <receiver
             android:name=".widget.NextScheduleWidgetProvider"
             android:exported="true"
@@ -691,11 +739,25 @@
                 android:resource="@xml/next_schedule_widget_info" />
         </receiver>
 
-        <!-- Accessibility based blocker -->
+        <!-- Home-screen widget showing the current active Switchly timer -->
+        <receiver
+            android:name=".feature.widget.ActiveTimerWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_active_timer_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_active_timer_info" />
+        </receiver>
+
+        <!-- Accessibility service used for app and website blocking -->
         <service
             android:name=".blocking.SwitchlyAccessibilityService"
             android:exported="false"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:stopWithTask="false">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
             </intent-filter>
@@ -704,7 +766,36 @@
                 android:resource="@xml/switchly_accessibility_config" />
         </service>
 
-        <!-- Notification blocker (hides notifications from blocked apps; requires notification listener access) -->
+        <!--
+             vivo/iQOO may terminate the app process when its Recent Apps task is removed, even while Android still visually reports the Accessibility service as enabled.
+             This targeted guard keeps the process foreground-important only on affected OEMs while Switchly protection is enabled. 
+             It does not grant or re-enable Accessibility.
+        -->
+        <service
+            android:name=".blocking.OemAccessibilityKeepAliveService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:stopWithTask="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the user-enabled Switchly Accessibility blocking runtime alive on vivo/iQOO devices that otherwise terminate the app process when its Recent Apps task is removed." />
+        </service>
+
+        <!--
+             Android 16 Advanced Protection can make Accessibility unavailable. When that happens, this service provides a limited best-effort whole-app fallback using UsageEvents only.
+             It does not provide website or in-app Accessibility enforcement.
+        -->
+        <service
+            android:name=".blocking.UsageAccessFallbackBlockingService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:stopWithTask="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Provides limited user-configured whole-app blocking when Android Advanced Protection makes the Accessibility-based runtime unavailable and the user has granted Usage Access." />
+        </service>
+
+        <!-- Notification listener service used to hide notifications from blocked apps -->
         <service
             android:name=".blocking.NotificationBlockerService"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
@@ -714,19 +805,19 @@
             </intent-filter>
         </service>
 
-        <!-- Wi-Fi trigger service -->
+        <!-- Foreground service for Wi-Fi based profile triggers -->
         <service
             android:name=".platform.receiver.wifi.WifiTriggerService"
             android:exported="false"
             android:foregroundServiceType="location" />
 
-        <!-- Bluetooth trigger service -->
+        <!-- Foreground service for Bluetooth based profile triggers -->
         <service
             android:name=".platform.receiver.bluetooth.BluetoothTriggerService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
 
-        <!-- Bluetooth based profile triggers -->
+        <!-- Bluetooth connection receiver for profile trigger updates -->
         <receiver
             android:name=".platform.receiver.bluetooth.BluetoothConnectionReceiver"
             android:exported="true">
@@ -738,6 +829,7 @@
             </intent-filter>
         </receiver>
 
+        <!-- FileProvider for sharing exported backups, logs, and support files -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

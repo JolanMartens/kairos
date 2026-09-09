@@ -21,6 +21,8 @@ package at.saltyy.switchly.data.prefs
 
 import android.content.Context
 import androidx.core.content.edit
+import at.saltyy.switchly.util.getIntCompat
+import at.saltyy.switchly.util.getLongCompat
 
 /**
  * Runtime helper for schedule behavior:
@@ -44,6 +46,8 @@ object ScheduleRuntimeStore {
     private const val KEY_MANUAL_OVERRIDE_ACTIVE = "manual_override_active"
     private const val KEY_MANUAL_OVERRIDE_SCHEDULE_ID = "manual_override_schedule_id"
     private const val KEY_ACTIVE_RANGE_SCHEDULE_ID = "active_range_schedule_id"
+    private const val KEY_MANUAL_SCHEDULE_PAUSE_ACTIVE = "manual_schedule_pause_active"
+    private const val KEY_MANUAL_SCHEDULE_PAUSE_SCHEDULE_ID = "manual_schedule_pause_schedule_id"
     private const val KEY_LAST_TICK_MS = "last_tick_ms"
     private const val KEY_LAST_EXECUTION_MS = "last_execution_ms"
     private const val KEY_LAST_DISABLE_BLOCKED_NFC_MS = "last_disable_blocked_nfc_ms"
@@ -104,7 +108,7 @@ object ScheduleRuntimeStore {
 
     fun getManualOverrideScheduleId(ctx: Context): Int {
         val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return sp.getInt(KEY_MANUAL_OVERRIDE_SCHEDULE_ID, -1)
+        return sp.getIntCompat(KEY_MANUAL_OVERRIDE_SCHEDULE_ID, -1)
     }
 
     fun setManualOverrideScheduleId(ctx: Context, scheduleId: Int) {
@@ -119,7 +123,7 @@ object ScheduleRuntimeStore {
 
     fun getActiveRangeScheduleId(ctx: Context): Int {
         val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return sp.getInt(KEY_ACTIVE_RANGE_SCHEDULE_ID, -1)
+        return sp.getIntCompat(KEY_ACTIVE_RANGE_SCHEDULE_ID, -1)
     }
 
     fun setActiveRangeScheduleId(ctx: Context, scheduleId: Int) {
@@ -130,6 +134,33 @@ object ScheduleRuntimeStore {
     fun clearActiveRangeScheduleId(ctx: Context) {
         val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         sp.edit { remove(KEY_ACTIVE_RANGE_SCHEDULE_ID) }
+    }
+
+    fun isManualSchedulePauseActive(ctx: Context): Boolean {
+        val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return sp.getBoolean(KEY_MANUAL_SCHEDULE_PAUSE_ACTIVE, false)
+    }
+
+    fun getManualSchedulePauseScheduleId(ctx: Context): Int {
+        val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return sp.getIntCompat(KEY_MANUAL_SCHEDULE_PAUSE_SCHEDULE_ID, -1)
+    }
+
+    fun isManualSchedulePausedFor(ctx: Context, scheduleId: Int): Boolean {
+        return isManualSchedulePauseActive(ctx) && getManualSchedulePauseScheduleId(ctx) == scheduleId
+    }
+
+    fun setManualSchedulePauseActive(ctx: Context, value: Boolean, scheduleId: Int = -1) {
+        val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        sp.edit {
+            if (value && scheduleId > 0) {
+                putBoolean(KEY_MANUAL_SCHEDULE_PAUSE_ACTIVE, true)
+                putInt(KEY_MANUAL_SCHEDULE_PAUSE_SCHEDULE_ID, scheduleId)
+            } else {
+                remove(KEY_MANUAL_SCHEDULE_PAUSE_ACTIVE)
+                remove(KEY_MANUAL_SCHEDULE_PAUSE_SCHEDULE_ID)
+            }
+        }
     }
 
     fun getLastFiredToken(ctx: Context, scheduleId: Int): String? {
@@ -154,7 +185,7 @@ object ScheduleRuntimeStore {
 
     fun getLastTickMs(ctx: Context): Long {
         val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return sp.getLong(KEY_LAST_TICK_MS, 0L)
+        return sp.getLongCompat(KEY_LAST_TICK_MS, 0L)
     }
 
     fun markExecutedNow(ctx: Context) {
@@ -164,7 +195,7 @@ object ScheduleRuntimeStore {
 
     fun getLastExecutionMs(ctx: Context): Long {
         val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return sp.getLong(KEY_LAST_EXECUTION_MS, 0L)
+        return sp.getLongCompat(KEY_LAST_EXECUTION_MS, 0L)
     }
 
     fun markDisableBlockedByNfc(ctx: Context) {
@@ -174,7 +205,7 @@ object ScheduleRuntimeStore {
 
     fun getLastDisableBlockedByNfcMs(ctx: Context): Long {
         val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return sp.getLong(KEY_LAST_DISABLE_BLOCKED_NFC_MS, 0L)
+        return sp.getLongCompat(KEY_LAST_DISABLE_BLOCKED_NFC_MS, 0L)
     }
 
     fun clearDisableBlockedByNfc(ctx: Context) {
@@ -184,7 +215,7 @@ object ScheduleRuntimeStore {
 
     fun getLastLocationTransitionMs(ctx: Context, scheduleId: Int, transitionKey: String): Long {
         val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return sp.getLong(KEY_LAST_LOCATION_TRANSITION_PREFIX + scheduleId + "_" + transitionKey, 0L)
+        return sp.getLongCompat(KEY_LAST_LOCATION_TRANSITION_PREFIX + scheduleId + "_" + transitionKey, 0L)
     }
 
     fun setLastLocationTransitionMs(ctx: Context, scheduleId: Int, transitionKey: String, value: Long) {
@@ -215,6 +246,8 @@ object ScheduleRuntimeStore {
             putBoolean(KEY_MANUAL_OVERRIDE_ACTIVE, false)
             remove(KEY_MANUAL_OVERRIDE_SCHEDULE_ID)
             remove(KEY_ACTIVE_RANGE_SCHEDULE_ID)
+            remove(KEY_MANUAL_SCHEDULE_PAUSE_ACTIVE)
+            remove(KEY_MANUAL_SCHEDULE_PAUSE_SCHEDULE_ID)
             val keys = sp.all.keys.filter {
                 it.startsWith(KEY_LAST_FIRED_PREFIX) ||
                     it.startsWith(KEY_LAST_LOCATION_TRANSITION_PREFIX) ||

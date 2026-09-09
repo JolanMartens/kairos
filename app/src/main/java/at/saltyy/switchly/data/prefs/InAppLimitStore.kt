@@ -41,7 +41,9 @@ object InAppLimitStore {
     fun getLimitMinutes(context: Context, profile: String): Int {
         val sharedPreferences = prefs(context)
         val key = key(profile)
-        if (!sharedPreferences.contains(key)) return 0
+        if (!sharedPreferences.contains(key)) {
+            return 0
+        }
         return readMinutesCompat(sharedPreferences, key)
     }
 
@@ -56,6 +58,29 @@ object InAppLimitStore {
         }
 
         sharedPreferences.edit { putInt(key, safeMinutes) }
+    }
+
+    fun onProfileRenamed(context: Context, oldProfile: String, newProfile: String) {
+        val sharedPreferences = prefs(context)
+        val oldKey = key(oldProfile)
+        val newKey = key(newProfile)
+        if (!sharedPreferences.contains(oldKey)) {
+            return
+        }
+        val value = readMinutesCompat(sharedPreferences, oldKey)
+        sharedPreferences.edit {
+            if (value > 0) putInt(newKey, value) else remove(newKey)
+            remove(oldKey)
+        }
+    }
+
+    fun onProfileRemoved(context: Context, profile: String) {
+        prefs(context).edit { remove(key(profile)) }
+    }
+
+    fun copyProfile(context: Context, fromProfile: String, toProfile: String) {
+        val value = getLimitMinutes(context, fromProfile)
+        setLimitMinutes(context, toProfile, value)
     }
 
     private fun sanitizeProfile(profile: String): String {

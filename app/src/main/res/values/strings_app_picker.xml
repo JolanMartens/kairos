@@ -2,17 +2,49 @@
 <resources>
 
     <!-- ====================================================== -->
-    <!-- Picker basics -->
+    <!-- Allow mode preview -->
     <!-- ====================================================== -->
-    <string name="blocked_list_title">Blocked apps</string>
+    <string name="app_allow_mode_preview_title">Use Allow selected?</string>
+    <string name="app_allow_mode_preview_body">With the current list, %1$s and %2$s. Apps not shown in this picker remain available.</string>
+    <plurals name="app_allow_mode_preview_blocked_count">
+        <item quantity="one">%d app will be blocked</item>
+        <item quantity="other">%d apps will be blocked</item>
+    </plurals>
+    <plurals name="app_allow_mode_preview_allowed_count">
+        <item quantity="one">%d will remain available</item>
+        <item quantity="other">%d will remain available</item>
+    </plurals>
+    <string name="app_allow_mode_preview_action">Use mode</string>
+
+    <!-- ====================================================== -->
+    <!-- List basics -->
+    <!-- ====================================================== -->
+    <string name="blocked_list_title">App list</string>
     <string name="blocked_app_default">App blocked</string>
-    <string name="blocked_message">You can’t use this app while Switchly is active.</string>
     <string name="no_blocked_apps">No blocked apps</string>
-    <string name="pick_apps">Pick apps</string>
+    <string name="no_allowed_apps">No allowed apps</string>
+    <string name="blocked_message">You can’t use this app while Switchly is active.</string>
     <string name="search_apps">Search apps</string>
 
     <!-- ====================================================== -->
-    <!-- Selection actions -->
+    <!-- Profile rule mode -->
+    <!-- ====================================================== -->
+    <string name="profile_rule_mode_title">App rule mode</string>
+    <string name="profile_rule_mode_block">Block selected</string>
+    <string name="profile_rule_mode_allow">Allow selected</string>
+    <string name="profile_rule_mode_block_summary">Selected apps are blocked while this profile is active.</string>
+    <string name="profile_rule_mode_allow_summary">Only selected apps from this picker list are allowed while this profile is active. Apps not shown here are treated as allowed.</string>
+    <string name="profile_name_mode_format">%1$s · Apps: %2$s</string>
+
+    <!-- ====================================================== -->
+    <!-- Picker titles and descriptions -->
+    <!-- ====================================================== -->
+    <string name="pick_apps">Pick apps</string>
+    <string name="pick_allowed_apps">Allowed app list</string>
+    <string name="pick_blocked_apps">Blocked app list</string>
+
+    <!-- ====================================================== -->
+    <!-- Bulk actions -->
     <!-- ====================================================== -->
     <string name="app_picker_select_all">Select all</string>
     <string name="app_picker_clear_all">Clear all</string>
@@ -21,33 +53,51 @@
         <item quantity="one">Skipped %d safety-sensitive app.</item>
         <item quantity="other">Skipped %d safety-sensitive apps.</item>
     </plurals>
+    <string name="app_picker_select_all_allow">Allow all</string>
+    <string name="app_picker_clear_all_allow">Clear allowed</string>
+    <string name="continue_label">Continue</string>
+    <string name="close">Close</string>
 
     <!-- ====================================================== -->
-    <!-- Protected app chips and hints -->
+    <!-- Protected chips and generic hints -->
     <!-- ====================================================== -->
     <string name="app_picker_protected_chip">Protected</string>
     <string name="app_picker_caution_chip">Caution</string>
-    <string name="app_picker_protected_generic_hint">This app is protected for device safety.</string>
-    <string name="app_picker_protected_keyboard_hint">Your current keyboard is excluded from blocking so you don’t lock yourself out of typing.</string>
-    <string name="app_picker_protected_launcher_hint">Your current launcher is excluded from blocking so you don’t lock yourself out of Home.</string>
+    <string name="app_picker_protected_generic_hint">This app is protected because Android or your device may depend on it. You can still select it manually after confirming the risk.</string>
+    <string name="app_picker_protected_keyboard_hint">Your current keyboard is protected because blocking it can lock you out of typing.</string>
+    <string name="app_picker_protected_launcher_hint">Your current launcher is protected because blocking it can trap you in a blocking loop or make Home unavailable.</string>
     <string name="app_picker_protected_caution_title">This app is safety-sensitive</string>
+    <string name="app_picker_protected_warning_title">Block protected app anyway?</string>
+    <string name="app_picker_protected_warning_message">Android or your device may depend on this app. Blocking it can cause repeated blocking loops, break Home, typing, calls, permissions, setup, or recovery, and may make the device difficult to use. Switchly cannot guarantee that your device remains recoverable. Continue only if you understand and accept the risk.</string>
+    <string name="app_picker_block_protected_confirm">Block anyway</string>
+    <string name="app_picker_keyboard_warning_title">Block your current keyboard anyway?</string>
+    <string name="app_picker_keyboard_warning_message">Blocking your current keyboard can prevent you from typing, entering passwords, searching, or recovering Switchly settings. Make sure another keyboard and Emergency Unlock are available.</string>
+    <string name="app_picker_launcher_warning_title">Block your current launcher anyway?</string>
+    <string name="app_picker_launcher_warning_message">Blocking your current launcher can cause a repeated Home-screen blocking loop or leave you without a usable Home screen. Make sure another launcher and Emergency Unlock are available.</string>
+    <string name="app_picker_assistant_hint">Google and assistant apps can be blocked, but doing so may affect launcher search or voice-assistant features on some devices.</string>
+    <string name="app_picker_assistant_warning_title">Block Google or assistant app anyway?</string>
+    <string name="app_picker_assistant_warning_message">Blocking this app may disable or interfere with launcher search, Discover, or voice-assistant features on some devices. You can remove it from the blocked list again if those features stop working as expected.</string>
+    <string name="app_picker_system_ui_hint">System UI controls core Android surfaces such as status, navigation, notifications, and lock-screen behavior.</string>
+    <string name="app_picker_system_ui_warning_title">Block System UI anyway?</string>
+    <string name="app_picker_system_ui_warning_message">Blocking System UI can break navigation, notifications, the status bar, lock-screen behavior, or basic device recovery. This is extremely risky.</string>
 
     <!-- ====================================================== -->
-    <!-- Sensitive app warnings -->
+    <!-- Safety-sensitive app warnings -->
     <!-- ====================================================== -->
+    <string name="app_picker_play_store_hint">Play Store is safety-sensitive because it can install or update apps.</string>
+    <string name="app_picker_play_store_warning_title">Block Play Store anyway?</string>
+    <string name="app_picker_play_store_warning_message">Blocking Play Store can make app installs, updates, and recovery harder.</string>
     <string name="app_picker_wallet_hint">Wallet apps can interfere with gestures or quick access on some devices.</string>
-    <string name="app_picker_dialer_hint">Blocking your current phone app can make calls and emergency access harder.</string>
     <string name="app_picker_wallet_warning_title">Block this wallet app anyway?</string>
     <string name="app_picker_wallet_warning_message">Wallet apps can interfere with gestures or quick access on some devices. Only block this app if you’re sure you can still use your phone normally.</string>
     <string name="app_picker_wallet_warning_message_samsung">Samsung Wallet can be opened from the bottom-edge Quick access gesture on Galaxy devices. Blocking it can interfere with normal Home screen use. Only block it if you’re sure you still want that behavior.</string>
+    <string name="app_picker_dialer_hint">Blocking your current phone app can make calls and emergency access harder.</string>
     <string name="app_picker_dialer_warning_title">Block this phone app anyway?</string>
     <string name="app_picker_dialer_warning_message">Blocking your current phone app can make regular calls and emergency access harder.</string>
     <string name="app_picker_settings_hint">Blocking Settings can make troubleshooting and permission changes harder.</string>
     <string name="app_picker_settings_warning_title">Block Settings anyway?</string>
     <string name="app_picker_settings_warning_message">Blocking Settings can make troubleshooting and permission changes harder.</string>
-    <string name="app_picker_play_store_hint">Play Store is safety-sensitive because it can install or update apps.</string>
-    <string name="app_picker_play_store_warning_title">Block Play Store anyway?</string>
-    <string name="app_picker_play_store_warning_message">Blocking Play Store can make app installs, updates, and recovery harder.</string>
+    <string name="app_picker_block_settings_confirm">Block Settings</string>
     <string name="app_picker_installer_hint">Package installer is safety-sensitive because it installs or updates apps.</string>
     <string name="app_picker_installer_warning_title">Block package installer anyway?</string>
     <string name="app_picker_installer_warning_message">Blocking the package installer can make app installs, updates, and recovery harder.</string>
@@ -57,9 +107,10 @@
     <string name="app_picker_files_hint">Files and document picker apps can be important for backups, restores, exports, and recovery.</string>
     <string name="app_picker_files_warning_title">Block files app anyway?</string>
     <string name="app_picker_files_warning_message">Blocking files or document picker apps can make backups, restores, exports, and recovery harder.</string>
-    <string name="app_picker_browser_hint">Browsers are often used for downloads, support, sign-in, and recovery steps.</string>
-    <string name="app_picker_browser_warning_title">Block browser app anyway?</string>
-    <string name="app_picker_browser_warning_message">Blocking a browser can make downloads, support, and recovery steps harder.</string>
+
+    <!-- ====================================================== -->
+    <!-- Settings lockout requirements -->
+    <!-- ====================================================== -->
     <string name="app_picker_settings_requirements_title">Emergency Unlock required</string>
     <string name="app_picker_settings_requirements_message">To block Settings, advanced protection must be enabled and Emergency Unlock with an Emergency PIN must already be configured.</string>
     <string name="app_picker_settings_second_warning_title">Are you absolutely sure?</string>
@@ -67,18 +118,42 @@
     <string name="app_picker_settings_temporarily_allowed">Settings temporarily allowed to prevent a lockout.</string>
 
     <!-- ====================================================== -->
-    <!-- Other/fallback resources -->
+    <!-- Cleanup notices -->
     <!-- ====================================================== -->
-    <string name="continue_label">Continue</string>
-    <string name="close">Close</string>
-    <plurals name="app_picker_removed_protected_notice">
-        <item quantity="one">Removed %d protected app from this profile for device safety.</item>
-        <item quantity="other">Removed %d protected apps from this profile for device safety.</item>
-    </plurals>
     <plurals name="unavailable_apps_cleared_notice">
         <item quantity="one">%1$d unavailable app entry was removed. Tap Save to keep the cleanup.</item>
         <item quantity="other">%1$d unavailable app entries were removed. Tap Save to keep the cleanup.</item>
     </plurals>
-    <string name="app_picker_block_settings_confirm">Block Settings</string>
+
+    <!-- ====================================================== -->
+    <!-- App rules info and allow mode warnings -->
+    <!-- ====================================================== -->
+    <string name="app_rules_title">App rules</string>
+    <string name="app_rules_profile_subtitle">Rules for: %1$s</string>
+    <string name="app_rules_info_title">App rules</string>
+    <string name="app_rules_info_body">App rules apply only to the selected profile. Use this list for complete apps; website and in-app rules have their own screens.\n\nChoose a mode:\n• Block selected: Selected apps are blocked. Other apps stay available unless a limit blocks them.\n• Allow selected: Selected apps stay available. Other apps shown in this list are blocked. Apps not shown here stay available.\n\nAvailable apps:\n• The list contains installed apps with a regular launcher entry.\n• Removed apps can remain marked as Unavailable until you remove them.\n• Protected system apps are skipped by Select all and require a separate risk confirmation.\n\nAutomatically block new apps is available in Block selected mode and adds newly installed launchable apps to this profile.</string>
+    <string name="allow_mode_empty_save_title">No allowed apps selected?</string>
+    <string name="allow_mode_empty_save_message">This profile is in Allow selected mode, but no apps are selected. Listed picker apps may be blocked, but apps not shown in the picker are treated as allowed.</string>
+    <string name="allow_mode_empty_save_confirm">Save anyway</string>
+
+    <!-- ====================================================== -->
+    <!-- Website and in-app shortcuts -->
+    <!-- ====================================================== -->
+    <string name="app_picker_open_website_rules_for">Website rules for %1$s</string>
+    <string name="app_picker_open_in_app_rules_for">In-app rules for %1$s</string>
+    <string name="app_picker_in_app_rules_chip">In-app</string>
+    <string name="app_picker_in_app_rules_pinned_hint">Remove in-app rules first.</string>
+    <string name="app_picker_in_app_rules_pinned_toast">Remove in-app rules first.</string>
+
+    <!-- ====================================================== -->
+    <!-- Picker row action menu -->
+    <!-- ====================================================== -->
+    <string name="app_picker_row_actions">App actions</string>
+    <string name="app_picker_row_action_app_limits">App limits</string>
+    <string name="app_picker_row_action_app_limits_summary">Set time or open limits for this app.</string>
+    <string name="app_picker_row_action_website_rules">Website rules</string>
+    <string name="app_picker_row_action_website_rules_summary">Manage browser website/domain rules for this profile.</string>
+    <string name="app_picker_row_action_in_app_rules">In-app rules</string>
+    <string name="app_picker_row_action_in_app_rules_summary">Manage supported in-app sections for this profile.</string>
 
 </resources>

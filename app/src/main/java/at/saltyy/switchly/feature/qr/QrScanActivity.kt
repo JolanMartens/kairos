@@ -23,7 +23,6 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
@@ -39,9 +38,10 @@ import androidx.core.net.toUri
 import at.saltyy.switchly.R
 import at.saltyy.switchly.data.prefs.AutomationModeStore
 import at.saltyy.switchly.data.prefs.QrScanCountStore
-import at.saltyy.switchly.data.prefs.QrTempActionLimiterStore
 import at.saltyy.switchly.data.prefs.ScanCodeStore
+import at.saltyy.switchly.nfc.InternalScanDispatchGuard
 import at.saltyy.switchly.nfc.NfcEntryActivity
+import at.saltyy.switchly.util.ScanFeedback
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -66,7 +66,13 @@ class QrScanActivity : AppCompatActivity() {
     ) { granted ->
         if (granted) startCamera()
         else {
-            Toast.makeText(this, R.string.permission_camera_required, Toast.LENGTH_SHORT).show()
+            ScanFeedback.error(
+                this,
+                "QR",
+                "permission_missing",
+                getString(R.string.scan_error_camera_permission_qr),
+                long = true,
+            )
             finish()
         }
     }
@@ -94,9 +100,11 @@ class QrScanActivity : AppCompatActivity() {
     private fun allowDirectOpen(): Boolean = intent?.getBooleanExtra(EXTRA_ALLOW_DIRECT_OPEN, false) == true
 
     private fun canOpenScanner(): Boolean {
-        if (isPickMode() || allowDirectOpen()) return true
+        if (isPickMode() || allowDirectOpen()) {
+            return true
+        }
         if (!allowDirectOpen() && !AutomationModeStore.isQrAllowed(this)) {
-            Toast.makeText(this, R.string.mode_blocked_qr_action, Toast.LENGTH_SHORT).show()
+            ScanFeedback.error(this, "QR", "control_mode_blocked", getString(R.string.mode_blocked_qr_action))
             return false
         }
         return true
@@ -105,7 +113,11 @@ class QrScanActivity : AppCompatActivity() {
     private fun startCamera() {
         val providerFuture = ProcessCameraProvider.getInstance(this)
         providerFuture.addListener({
-            val provider = providerFuture.get()
+            val provider = runCatching { providerFuture.get() }.getOrElse {
+                ScanFeedback.error(this, "QR", "camera_unavailable", getString(R.string.scan_error_camera_unavailable), long = true)
+                finish()
+                return@addListener
+            }
 
             val preview = Preview.Builder().build().also {
                 it.surfaceProvider = previewView.surfaceProvider
@@ -119,13 +131,18 @@ class QrScanActivity : AppCompatActivity() {
                 analyze(imageProxy)
             }
 
-            provider.unbindAll()
-            provider.bindToLifecycle(
-                this,
-                CameraSelector.DEFAULT_BACK_CAMERA,
-                preview,
-                analysis
-            )
+            runCatching {
+                provider.unbindAll()
+                provider.bindToLifecycle(
+                    this,
+                    CameraSelector.DEFAULT_BACK_CAMERA,
+                    preview,
+                    analysis
+                )
+            }.onFailure {
+                ScanFeedback.error(this, "QR", "camera_unavailable", getString(R.string.scan_error_camera_unavailable), long = true)
+                finish()
+            }
         }, ContextCompat.getMainExecutor(this))
     }
 
@@ -155,7 +172,9 @@ class QrScanActivity : AppCompatActivity() {
     }
 
     private fun handleQr(raw: String) {
-        if (!handled.compareAndSet(false, true)) return
+        if (!handled.compareAndSet(false, true)) {
+            return
+        }
 
         if (isPickMode()) {
             setResult(
@@ -169,74 +188,42 @@ class QrScanActivity : AppCompatActivity() {
         }
 
         if (!allowDirectOpen() && !AutomationModeStore.isQrAllowed(this)) {
-            Toast.makeText(this, R.string.mode_blocked_qr_action, Toast.LENGTH_SHORT).show()
+            ScanFeedback.error(this, "QR", "control_mode_blocked", getString(R.string.mode_blocked_qr_action))
             finish()
             return
         }
 
         val managed = ScanCodeStore.findEntry(this, ScanCodeStore.Kind.QR, raw)
         if (managed != null) {
-            val check = ScanCodeStore.checkLimits(this, managed)
-            if (check != null) {
-                Toast.makeText(this, check, Toast.LENGTH_SHORT).show()
-                finish()
-                return
-            }
-
-            if (!consumeTemporaryQrQuotaIfNeeded(managed.actionUri)) return
-
-            ScanCodeStore.consume(this, managed)
             QrScanCountStore.incrementToday(this)
-            dispatchActionUri(managed.actionUri)
+            dispatchActionUri(managed.actionUri, managedRawValue = raw)
             return
         }
 
         val uri = raw.toUri()
         if (uri.scheme.equals("switchly", ignoreCase = true)) {
-            if (!consumeTemporaryQrQuotaIfNeeded(raw)) return
-
             QrScanCountStore.incrementToday(this)
             dispatchActionUri(raw)
             return
         }
 
-        Toast.makeText(this, R.string.invalid_qr_code, Toast.LENGTH_SHORT).show()
+        ScanFeedback.error(this, "QR", "not_linked", getString(R.string.scan_error_qr_not_linked))
         finish()
     }
 
-    private fun consumeTemporaryQrQuotaIfNeeded(rawUri: String): Boolean {
-        if (!QrTempActionLimiterStore.isEnabled(this)) return true
-        if (!QrTempActionLimiterStore.isLimitedTemporaryAction(rawUri)) return true
-
-        return when (val result = QrTempActionLimiterStore.check(rawUri, this)) {
-            QrTempActionLimiterStore.CheckResult.Allowed -> {
-                QrTempActionLimiterStore.consume(rawUri, this)
-                true
-            }
-
-            is QrTempActionLimiterStore.CheckResult.Cooldown -> {
-                Toast.makeText(this, getString(R.string.qr_temp_limiter_cooldown, result.minutesRemaining), Toast.LENGTH_SHORT).show()
-                finish()
-                false
-            }
-
-            is QrTempActionLimiterStore.CheckResult.DailyLimitReached -> {
-                Toast.makeText(
-                    this,
-                    resources.getQuantityString(R.plurals.qr_temp_limiter_daily_limit, result.limit, result.limit),
-                    Toast.LENGTH_SHORT
-                ).show()
-                finish()
-                false
-            }
-        }
-    }
-
-    private fun dispatchActionUri(rawUri: String) {
+    private fun dispatchActionUri(rawUri: String, managedRawValue: String? = null) {
         val uri = rawUri.toUri()
+        val source = ScanCodeStore.Kind.QR.raw
+        val token = InternalScanDispatchGuard.issue(this, source)
         startActivity(
             Intent(Intent.ACTION_VIEW, uri)
-                .putExtra(EXTRA_SCAN_SOURCE, ScanCodeStore.Kind.QR.raw)
+                .putExtra(EXTRA_SCAN_SOURCE, source)
+                .putExtra(InternalScanDispatchGuard.EXTRA_TOKEN, token)
+                .apply {
+                    if (!managedRawValue.isNullOrBlank()) {
+                        putExtra(NfcEntryActivity.EXTRA_MANAGED_SCAN_RAW_VALUE, managedRawValue)
+                    }
+                }
                 .setClass(this, NfcEntryActivity::class.java)
         )
         finish()

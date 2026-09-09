@@ -20,6 +20,9 @@
 package at.saltyy.switchly.feature.picker
 
 import android.content.Context
+import android.content.res.Configuration
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -33,7 +36,10 @@ import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -42,24 +48,36 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import at.saltyy.switchly.R
 import at.saltyy.switchly.blocking.BlockingRuntime
-import at.saltyy.switchly.data.prefs.AttemptLimitStore
-import at.saltyy.switchly.data.prefs.AutomationModeStore
 import at.saltyy.switchly.data.prefs.ProfileStore
+import at.saltyy.switchly.data.prefs.AttemptLimitStore
+import at.saltyy.switchly.data.prefs.IgnoredUsageAppsStore
+import at.saltyy.switchly.data.prefs.InAppRuleStore
+import at.saltyy.switchly.data.prefs.ProfileRuleModeStore
 import at.saltyy.switchly.data.prefs.SessionLimitStore
-import at.saltyy.switchly.data.prefs.SwitchModeStore
 import at.saltyy.switchly.data.prefs.UsageLimitStore
-import at.saltyy.switchly.data.prefs.UsageStore
+import at.saltyy.switchly.feature.settings.ManageBlockedWebsitesActivity
+import at.saltyy.switchly.feature.settings.InAppRulesActivity
 import at.saltyy.switchly.feature.usage.QuickLimitDialogs
 import at.saltyy.switchly.theme.AccentColor
 import at.saltyy.switchly.theme.CustomAccentApplier
+import at.saltyy.switchly.ui.SegmentedToggleUi
 import at.saltyy.switchly.ui.ThemeUtils
+import at.saltyy.switchly.ui.applySwitchlyStyle
 import at.saltyy.switchly.ui.dialog.showAccented
+import at.saltyy.switchly.ui.dialog.SwitchlyInfoRow
+import at.saltyy.switchly.ui.dialog.showSwitchlyInfoDialog
+import at.saltyy.switchly.ui.dialog.SwitchlyDialogOption
+import at.saltyy.switchly.ui.dialog.showSwitchlyOptionDialog
 import at.saltyy.switchly.util.ActivityTransitionCompat
 import at.saltyy.switchly.util.AppBlockSafety
+import at.saltyy.switchly.util.EditingLockGuard
 import at.saltyy.switchly.util.LocaleHelper
-import at.saltyy.switchly.util.SwitchlyAppAccessGuard
+import at.saltyy.switchly.util.PackageLaunchIntentCompat
+import at.saltyy.switchly.util.ProtectionEditPolicy
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.color.MaterialColors
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputLayout
@@ -67,48 +85,108 @@ import java.util.Locale
 
 class AppPickerActivity : AppCompatActivity() {
 
+    companion object {
+        const val EXTRA_PROFILE_NAME = "extra_profile_name"
+        const val EXTRA_ALLOW_LOCKED_PROFILE_STRICT_EDITS = "extra_allow_locked_profile_strict_edits"
+    }
+
     private lateinit var adapter: AppListAdapter
     private var currentProfile: String? = null
+    private var currentRuleMode: String = ProfileRuleModeStore.MODE_BLOCK_SELECTED
     private var autoBlockNewAppsCheckbox: CheckBox? = null
+    private var originalManagedPackages: Set<String> = emptySet()
+    private var allowLockedProfileStrictEdits: Boolean = false
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LocaleHelper.wrapContext(newBase))
     }
 
+    private fun selectedPackagesForCurrentMode(profile: String): Set<String> {
+        // App list selection should only reflect the profile's actual block/allow list.
+        // App/session/attempt limits are shown as limit metadata on the row, but they must not pin the checkbox on.
+        // Otherwise users cannot remove a previously blocked browser/app from the list just because it has a limit or warning row.
+        return if (currentRuleMode == ProfileRuleModeStore.MODE_ALLOW_SELECTED) {
+            ProfileStore.getAllowedForProfile(this, profile)
+        } else {
+            ProfileStore.getBlockedForProfile(this, profile)
+        }
+    }
+
+    private fun saveCurrentModeSelection(profile: String) {
+        val managed = AppBlockSafety.sanitizeManagedPackages(this, adapter.getManagedPackages())
+        if (currentRuleMode == ProfileRuleModeStore.MODE_ALLOW_SELECTED) {
+            ProfileStore.setAllowedForProfile(this, profile, managed)
+        } else {
+            ProfileStore.setBlockedForProfile(this, profile, managed)
+        }
+    }
+
+    private fun ensureSwitchlyDisabledForAppRules(): Boolean {
+        return !EditingLockGuard.isLocked(this)
+    }
+
+    private fun canTightenCurrentProfile(): Boolean =
+        if (allowLockedProfileStrictEdits && !currentProfile.isNullOrBlank()) {
+            true
+        } else {
+            ProtectionEditPolicy.canTightenActiveProfile(this, currentProfile)
+        }
+
+    private fun canChangeSelection(currentlySelected: Boolean, requestedSelected: Boolean): Boolean =
+        ProtectionEditPolicy.canChangeSelection(
+            context = this,
+            profile = currentProfile,
+            allowMode = currentRuleMode == ProfileRuleModeStore.MODE_ALLOW_SELECTED,
+            currentlySelected = currentlySelected,
+            requestedSelected = requestedSelected,
+            allowInactiveProfile = allowLockedProfileStrictEdits,
+        )
+
+    private fun syncReadOnlyUi() {
+        val readOnly = EditingLockGuard.isLocked(this)
+        val canTighten = readOnly && canTightenCurrentProfile()
+
+        findViewById<MaterialButtonToggleGroup>(R.id.toggleProfileRuleMode)?.apply {
+            isEnabled = !readOnly
+            alpha = if (readOnly) 0.62f else 1f
+        }
+        findViewById<MaterialButton>(R.id.btnBlockSelectedMode)?.isEnabled = !readOnly
+        findViewById<MaterialButton>(R.id.btnAllowSelectedMode)?.isEnabled = !readOnly
+        findViewById<CheckBox>(R.id.cbAutoBlockNewApps)?.apply {
+            isEnabled = !readOnly && currentRuleMode != ProfileRuleModeStore.MODE_ALLOW_SELECTED && !currentProfile.isNullOrBlank()
+            alpha = if (readOnly) 0.45f else if (isEnabled) 1f else 0.55f
+        }
+        listOf(R.id.btnSelectAll, R.id.btnClearAll).forEach { viewId ->
+            findViewById<View>(viewId)?.apply {
+                isEnabled = !readOnly
+                isClickable = !readOnly
+                alpha = if (readOnly) 0.45f else 1f
+            }
+        }
+        findViewById<View>(R.id.btnSave)?.apply {
+            isEnabled = !readOnly || canTighten
+            isClickable = !readOnly || canTighten
+            alpha = if (isEnabled) 1f else 0.45f
+        }
+
+        if (::adapter.isInitialized && adapter.itemCount > 0) {
+            adapter.notifyItemRangeChanged(0, adapter.itemCount)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeUtils.applyAccentTheme(this)
         super.onCreate(savedInstanceState)
-        if (SwitchlyAppAccessGuard.blockIfLocked(this)) return
         setContentView(R.layout.activity_app_picker)
         CustomAccentApplier.applyIfNeeded(this)
-
-        val enabled = SwitchModeStore.isEnabled(this)
-        val nfcLocked = enabled && SwitchModeStore.isNfcRequiredForDisable(this)
-        if (nfcLocked) {
-            Toast.makeText(
-                this,
-                getString(R.string.toast_cannot_change_profile_while_locked),
-                Toast.LENGTH_SHORT
-            ).show()
-            finish()
-            return
-        }
-
-        if (enabled && !AutomationModeStore.isAppPickerAllowedWhileEnabled(this)) {
-            Toast.makeText(
-                this,
-                getString(R.string.toast_disable_switchly_to_edit_blocked_apps),
-                Toast.LENGTH_SHORT
-            ).show()
-            finish()
-            return
-        }
 
         val toolbar = findViewById<MaterialToolbar>(R.id.toolbar)
         setSupportActionBar(toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         toolbar.setNavigationOnClickListener { finish() }
         toolbar.setBackgroundColor(AccentColor.getToolbarColor(this))
+        val toolbarIconColor = toolbarForegroundColor()
+        toolbar.navigationIcon?.mutate()?.setTint(toolbarIconColor)
 
         val rvApps = findViewById<RecyclerView>(R.id.rvApps)
         val searchBox = findViewById<TextInputLayout>(R.id.searchBox)
@@ -117,28 +195,66 @@ class AppPickerActivity : AppCompatActivity() {
         val btnClearAll = findViewById<MaterialButton>(R.id.btnClearAll)
         val btnSave = findViewById<Button>(R.id.btnSave)
         val cbAutoBlockNewApps = findViewById<CheckBox>(R.id.cbAutoBlockNewApps)
+        val toggleProfileRuleMode = findViewById<MaterialButtonToggleGroup>(R.id.toggleProfileRuleMode)
+        val btnBlockSelectedMode = findViewById<MaterialButton>(R.id.btnBlockSelectedMode)
+        val btnAllowSelectedMode = findViewById<MaterialButton>(R.id.btnAllowSelectedMode)
+        val tvProfileRuleModeSummary = findViewById<TextView>(R.id.tvProfileRuleModeSummary)
+        val rowRuleSettingsHeader = findViewById<View>(R.id.rowRuleSettingsHeader)
+        val ruleSettingsPanel = findViewById<View>(R.id.ruleSettingsPanel)
+        val ivRuleSettingsChevron = findViewById<ImageView>(R.id.ivRuleSettingsChevron)
+        findViewById<ImageButton>(R.id.btnAppRulesInfo).apply {
+            imageTintList = ColorStateList.valueOf(toolbarIconColor)
+            setColorFilter(toolbarIconColor)
+            post {
+                imageTintList = ColorStateList.valueOf(toolbarIconColor)
+                setColorFilter(toolbarIconColor)
+            }
+            setOnClickListener { showAppRulesInfo() }
+        }
         autoBlockNewAppsCheckbox = cbAutoBlockNewApps
+
+        fun setRuleSettingsExpanded(expanded: Boolean) {
+            ruleSettingsPanel.visibility = if (expanded) View.VISIBLE else View.GONE
+            ivRuleSettingsChevron.setImageResource(
+                if (expanded) R.drawable.keyboard_arrow_up_24 else R.drawable.keyboard_arrow_down_24
+            )
+        }
+        setRuleSettingsExpanded(false)
+        rowRuleSettingsHeader.setOnClickListener {
+            setRuleSettingsExpanded(ruleSettingsPanel.visibility != View.VISIBLE)
+        }
 
         rvApps.layoutManager = LinearLayoutManager(this)
 
-        currentProfile = ProfileStore.getCurrent(this)
+        val requestedProfile = intent.getStringExtra(EXTRA_PROFILE_NAME)?.trim().orEmpty()
+        val requestedProfileExists = requestedProfile.isNotBlank() && ProfileStore.getProfiles(this).contains(requestedProfile)
+        currentProfile = requestedProfile.takeIf { requestedProfileExists }
+            ?: ProfileStore.getCurrent(this)
+        allowLockedProfileStrictEdits =
+            requestedProfileExists && intent.getBooleanExtra(EXTRA_ALLOW_LOCKED_PROFILE_STRICT_EDITS, false)
+        currentRuleMode = currentProfile?.let { ProfileRuleModeStore.getMode(this, it) }
+            ?: ProfileRuleModeStore.MODE_BLOCK_SELECTED
+        setupProfileRuleMode(
+            toggleProfileRuleMode,
+            btnBlockSelectedMode,
+            btnAllowSelectedMode,
+            tvProfileRuleModeSummary,
+            cbAutoBlockNewApps,
+            toolbar,
+            btnSelectAll,
+            btnClearAll
+        )
 
-        val preselectedManaged: Set<String> = if (!currentProfile.isNullOrEmpty()) {
-            buildSet {
-                val profile = currentProfile!!
-                addAll(ProfileStore.getBlockedForProfile(this@AppPickerActivity, profile))
-                addAll(UsageLimitStore.getAllLimitedPackages(this@AppPickerActivity, profile))
-                addAll(SessionLimitStore.getAllLimitedPackages(this@AppPickerActivity, profile))
-                addAll(AttemptLimitStore.getAllLimitedPackages(this@AppPickerActivity, profile))
-            }
-        } else {
-            emptySet()
-        }
+        val preselectedManaged: Set<String> = currentProfile?.takeIf { it.isNotBlank() }
+            ?.let { selectedPackagesForCurrentMode(it) }
+            ?: emptySet()
+        originalManagedPackages = AppBlockSafety.sanitizeManagedPackages(this, preselectedManaged)
 
         adapter = AppListAdapter(
             allApps = emptyList(),
             preselectedManaged = AppBlockSafety.sanitizeManagedPackages(this, preselectedManaged),
             currentProfileProvider = { currentProfile },
+            isAllowModeProvider = { currentRuleMode == ProfileRuleModeStore.MODE_ALLOW_SELECTED },
             onSetLimitClicked = { app ->
                 QuickLimitDialogs.showForApp(
                     activity = this,
@@ -148,7 +264,24 @@ class AppPickerActivity : AppCompatActivity() {
                     adapter.notifyPkgChanged(app.packageName)
                 }
             },
-            onSetSessionLimitClicked = { app -> showSessionLimitDialog(app) }
+            onSetSessionLimitClicked = { app ->
+                QuickLimitDialogs.showForApp(
+                    activity = this,
+                    pkg = app.packageName,
+                    label = app.label
+                ) { adapter.notifyPkgChanged(app.packageName) }
+            },
+            onWebsiteRulesClicked = { app -> openWebsiteRulesFromPicker(app) },
+            onInAppRulesClicked = { app -> openInAppRulesFromPicker(app) },
+            onRowActionsClicked = { app, hasWebsiteRules, hasInAppRules ->
+                showPickerRowActions(app, hasWebsiteRules, hasInAppRules)
+            },
+            onProtectedSelectionRequested = { app, onAllowed ->
+                ensureAppCanBeManaged(app, onAllowed)
+            },
+            onSelectionChanged = { updateClearButtonLabel(btnClearAll) },
+            isReadOnlyProvider = { EditingLockGuard.isLocked(this) },
+            canChangeSelectionProvider = { current, requested -> canChangeSelection(current, requested) }
         )
         rvApps.adapter = adapter
 
@@ -165,6 +298,7 @@ class AppPickerActivity : AppCompatActivity() {
         setupAutoBlockNewAppsCheckbox(cbAutoBlockNewApps)
         setupBulkButtons(btnSelectAll, btnClearAll, btnSave)
         updateClearButtonLabel(btnClearAll)
+        syncReadOnlyUi()
 
         Thread {
             val load = loadPickerEntries(this, preselectedManaged)
@@ -172,12 +306,12 @@ class AppPickerActivity : AppCompatActivity() {
 
             runOnUiThread {
                 val sanitizedPreselected = AppBlockSafety.sanitizeManagedPackages(this, preselectedManaged)
-                val removedProtectedCount = (preselectedManaged - sanitizedPreselected).size
 
                 adapter = AppListAdapter(
                     allApps = load.entries,
                     preselectedManaged = sanitizedPreselected,
                     currentProfileProvider = { currentProfile },
+                    isAllowModeProvider = { currentRuleMode == ProfileRuleModeStore.MODE_ALLOW_SELECTED },
                     onSetLimitClicked = { app ->
                         QuickLimitDialogs.showForApp(
                             activity = this,
@@ -187,23 +321,30 @@ class AppPickerActivity : AppCompatActivity() {
                             adapter.notifyPkgChanged(app.packageName)
                         }
                     },
-                    onSetSessionLimitClicked = { app -> showSessionLimitDialog(app) }
+                    onSetSessionLimitClicked = { app ->
+                        QuickLimitDialogs.showForApp(
+                            activity = this,
+                            pkg = app.packageName,
+                            label = app.label
+                        ) { adapter.notifyPkgChanged(app.packageName) }
+                    },
+                    onWebsiteRulesClicked = { app -> openWebsiteRulesFromPicker(app) },
+                    onInAppRulesClicked = { app -> openInAppRulesFromPicker(app) },
+                    onRowActionsClicked = { app, hasWebsiteRules, hasInAppRules ->
+                        showPickerRowActions(app, hasWebsiteRules, hasInAppRules)
+                    },
+                    onProtectedSelectionRequested = { app, onAllowed ->
+                        ensureAppCanBeManaged(app, onAllowed)
+                    },
+                    onSelectionChanged = { updateClearButtonLabel(btnClearAll) },
+                    isReadOnlyProvider = { EditingLockGuard.isLocked(this) },
+                    canChangeSelectionProvider = { current, requested -> canChangeSelection(current, requested) }
                 )
                 rvApps.adapter = adapter
 
                 setupSearch(etSearch)
                 setupSaveButton(btnSave)
-
-                if (removedProtectedCount > 0) {
-                    showPickerNotice(
-                        btnSave,
-                        resources.getQuantityString(
-                            R.plurals.app_picker_removed_protected_notice,
-                            removedProtectedCount,
-                            removedProtectedCount
-                        )
-                    )
-                }
+                syncReadOnlyUi()
 
                 if (load.unavailableCount > 0) {
                     updateClearButtonLabel(btnClearAll)
@@ -222,7 +363,12 @@ class AppPickerActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (SwitchlyAppAccessGuard.blockIfLocked(this)) return
+        syncReadOnlyUi()
+        if (::adapter.isInitialized) {
+            if (adapter.itemCount > 0) {
+                adapter.notifyItemRangeChanged(0, adapter.itemCount)
+            }
+        }
     }
 
     override fun finish() {
@@ -236,8 +382,26 @@ class AppPickerActivity : AppCompatActivity() {
     )
 
     private fun loadPickerEntries(context: Context, preselectedManaged: Set<String>): PickerLoadResult {
-        val installed = loadLaunchableApps(context)
-        if (preselectedManaged.isEmpty()) {
+        val hiddenFromPickers = IgnoredUsageAppsStore.getAppPickerHiddenPackages(context)
+        val installed = (loadLaunchableApps(context) + loadSupportedInAppApps(context))
+            .distinctBy { it.packageName }
+            .filterNot { it.packageName in hiddenFromPickers }
+            .sortedBy { it.label.lowercase(Locale.getDefault()) }
+        val activeProfile = currentProfile?.takeIf { it.isNotBlank() }
+        val activeInAppRulePackages = activeProfile
+            ?.let { InAppRuleStore.getPackagesWithEnabledRules(context, it) }
+            ?: emptySet()
+        val activeLimitPackages = activeProfile?.let { profile ->
+            buildSet {
+                addAll(UsageLimitStore.getAllLimitedPackages(context, profile))
+                addAll(SessionLimitStore.getAllLimitedPackages(context, profile))
+                addAll(AttemptLimitStore.getAllLimitedPackages(context, profile))
+            }
+        }.orEmpty()
+        // Hidden apps disappear from new selections. Existing configuration stays visible/editable, but protection is ignored for the package until it is unhidden.
+        val packagesToResolve = preselectedManaged + activeInAppRulePackages + activeLimitPackages
+
+        if (packagesToResolve.isEmpty()) {
             return PickerLoadResult(entries = installed, unavailableCount = 0)
         }
 
@@ -245,10 +409,10 @@ class AppPickerActivity : AppCompatActivity() {
         val selectedNotInLauncher = mutableListOf<AppEntry>()
         val unavailable = mutableListOf<AppEntry>()
         val packageListLooksIncomplete = installed.size < 50 &&
-            preselectedManaged.size >= 50 &&
-            preselectedManaged.size > installed.size
+            packagesToResolve.size >= 50 &&
+            packagesToResolve.size > installed.size
 
-        preselectedManaged
+        packagesToResolve
             .asSequence()
             .filter { it.isNotBlank() }
             .distinct()
@@ -260,7 +424,7 @@ class AppPickerActivity : AppCompatActivity() {
                 if (installedEntry != null) {
                     selectedNotInLauncher += installedEntry
                 } else if (packageListLooksIncomplete) {
-                    // If Android/Samsung only returns a very small visible app list while the profile already contains many selected packages, avoid treating those packages as uninstalled. 
+                    // If Android/Samsung only returns a very small visible app list while the profile already contains many selected packages, avoid treating those packages as uninstalled.
                     // Some devices limit package visibility and would otherwise mark real installed apps as unavailable and remove them in bulk.
                     selectedNotInLauncher += AppEntry(
                         packageName = pkg,
@@ -283,15 +447,29 @@ class AppPickerActivity : AppCompatActivity() {
         return PickerLoadResult(entries = entries, unavailableCount = unavailable.size)
     }
 
+    private fun loadSupportedInAppApps(context: Context): List<AppEntry> {
+        return InAppRuleStore.supportedPackages()
+            .mapNotNull { pkg ->
+                if (!PackageLaunchIntentCompat.isLaunchable(context, pkg)) return@mapNotNull null
+                resolveInstalledPackageEntry(context, pkg)
+            }
+    }
+
     private fun loadLaunchableApps(context: Context): List<AppEntry> {
         val pm = context.packageManager
         val byPackage = linkedMapOf<String, AppEntry>()
 
         fun addEntryFromApplicationInfo(ai: ApplicationInfo?) {
-            if (ai == null) return
+            if (ai == null) {
+                return
+            }
             val pkg = ai.packageName?.takeIf { it.isNotBlank() } ?: return
-            if (pkg == context.packageName) return
-            if (pkg in byPackage) return
+            if (pkg == context.packageName) {
+                return
+            }
+            if (pkg in byPackage) {
+                return
+            }
 
             val label = runCatching { pm.getApplicationLabel(ai).toString() }.getOrNull()
                 ?.takeIf { it.isNotBlank() } ?: pkg
@@ -303,14 +481,10 @@ class AppPickerActivity : AppCompatActivity() {
             )
         }
 
-        listOf(
-            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
-            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
-        ).forEach { launcherIntent ->
-            runCatching { pm.queryIntentActivities(launcherIntent, 0) }
-                .getOrDefault(emptyList())
-                .forEach { ri -> addEntryFromApplicationInfo(ri.activityInfo?.applicationInfo) }
-        }
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        runCatching { pm.queryIntentActivities(launcherIntent, 0) }
+            .getOrDefault(emptyList())
+            .forEach { ri -> addEntryFromApplicationInfo(ri.activityInfo?.applicationInfo) }
 
         // Keep the base list limited to Android's launcher query.
         // Selected packages are resolved individually below via getApplicationInfoCompat(), so installed apps are not marked unavailable just because a Samsung/Android launcher query returned an incomplete list.
@@ -340,6 +514,218 @@ class AppPickerActivity : AppCompatActivity() {
         }
     }
 
+    private fun setupProfileRuleMode(
+        toggleProfileRuleMode: MaterialButtonToggleGroup,
+        btnBlockSelectedMode: MaterialButton,
+        btnAllowSelectedMode: MaterialButton,
+        tvProfileRuleModeSummary: TextView,
+        cbAutoBlockNewApps: CheckBox,
+        toolbar: MaterialToolbar,
+        btnSelectAll: MaterialButton,
+        btnClearAll: MaterialButton
+    ) {
+        val isAllow = currentRuleMode == ProfileRuleModeStore.MODE_ALLOW_SELECTED
+        toggleProfileRuleMode.clearOnButtonCheckedListeners()
+        toggleProfileRuleMode.check(if (isAllow) R.id.btnAllowSelectedMode else R.id.btnBlockSelectedMode)
+        toggleProfileRuleMode.addOnButtonCheckedListener { group, checkedId, isChecked ->
+            if (!isChecked) return@addOnButtonCheckedListener
+
+            if (!ensureSwitchlyDisabledForAppRules()) {
+                group.check(if (currentRuleMode == ProfileRuleModeStore.MODE_ALLOW_SELECTED) R.id.btnAllowSelectedMode else R.id.btnBlockSelectedMode)
+                return@addOnButtonCheckedListener
+            }
+
+            val activeProfile = currentProfile
+            if (activeProfile.isNullOrBlank()) {
+                group.check(if (currentRuleMode == ProfileRuleModeStore.MODE_ALLOW_SELECTED) R.id.btnAllowSelectedMode else R.id.btnBlockSelectedMode)
+                Toast.makeText(this, R.string.select_profile_first, Toast.LENGTH_SHORT).show()
+                return@addOnButtonCheckedListener
+            }
+
+            val requested = if (checkedId == R.id.btnAllowSelectedMode) {
+                ProfileRuleModeStore.MODE_ALLOW_SELECTED
+            } else {
+                ProfileRuleModeStore.MODE_BLOCK_SELECTED
+            }
+
+            if (requested == currentRuleMode) return@addOnButtonCheckedListener
+
+            fun applyRequestedMode() {
+                saveCurrentModeSelection(activeProfile)
+                currentRuleMode = requested
+                ProfileRuleModeStore.setMode(this, activeProfile, requested)
+                adapter.replaceManagedPackages(
+                    AppBlockSafety.sanitizeManagedPackages(this, selectedPackagesForCurrentMode(activeProfile))
+                )
+                applyProfileRuleModeUi(
+                    toggleProfileRuleMode,
+                    btnBlockSelectedMode,
+                    btnAllowSelectedMode,
+                    tvProfileRuleModeSummary,
+                    cbAutoBlockNewApps,
+                    toolbar,
+                    btnSelectAll,
+                    btnClearAll
+                )
+                BlockingRuntime.ensureRunning(this)
+            }
+
+            if (requested == ProfileRuleModeStore.MODE_ALLOW_SELECTED) {
+                group.check(R.id.btnBlockSelectedMode)
+                val allowedCount = ProfileStore.getAllowedForProfile(this, activeProfile).size
+                val blockedCount = (adapter.itemCount - allowedCount).coerceAtLeast(0)
+                AlertDialog.Builder(this)
+                    .setTitle(R.string.app_allow_mode_preview_title)
+                    .setMessage(
+                        getString(
+                            R.string.app_allow_mode_preview_body,
+                            resources.getQuantityString(
+                                R.plurals.app_allow_mode_preview_blocked_count,
+                                blockedCount,
+                                blockedCount,
+                            ),
+                            resources.getQuantityString(
+                                R.plurals.app_allow_mode_preview_allowed_count,
+                                allowedCount,
+                                allowedCount,
+                            ),
+                        )
+                    )
+                    .setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.app_allow_mode_preview_action) { _, _ -> applyRequestedMode() }
+                    .showAccented()
+            } else {
+                applyRequestedMode()
+            }
+        }
+
+        applyProfileRuleModeUi(
+            toggleProfileRuleMode,
+            btnBlockSelectedMode,
+            btnAllowSelectedMode,
+            tvProfileRuleModeSummary,
+            cbAutoBlockNewApps,
+            toolbar,
+            btnSelectAll,
+            btnClearAll
+        )
+    }
+
+    private fun showPickerRowActions(app: AppEntry, hasWebsiteRules: Boolean, hasInAppRules: Boolean) {
+        val actions = mutableListOf<Pair<SwitchlyDialogOption, () -> Unit>>()
+
+        if (hasWebsiteRules) {
+            actions += SwitchlyDialogOption(
+                title = getString(R.string.app_picker_row_action_website_rules),
+                summary = getString(R.string.app_picker_row_action_website_rules_summary),
+                iconRes = R.drawable.language_24
+            ) to { openWebsiteRulesFromPicker(app) }
+        }
+
+        if (hasInAppRules) {
+            actions += SwitchlyDialogOption(
+                title = getString(R.string.app_picker_row_action_in_app_rules),
+                summary = getString(R.string.app_picker_row_action_in_app_rules_summary),
+                iconRes = R.drawable.tune_24
+            ) to { openInAppRulesFromPicker(app) }
+        }
+
+        actions += SwitchlyDialogOption(
+            title = getString(R.string.app_picker_row_action_app_limits),
+            summary = getString(R.string.app_picker_row_action_app_limits_summary),
+            iconRes = R.drawable.schedule_24
+        ) to {
+            QuickLimitDialogs.showForApp(
+                activity = this,
+                pkg = app.packageName,
+                label = app.label
+            ) {
+                adapter.notifyPkgChanged(app.packageName)
+            }
+        }
+
+        showSwitchlyOptionDialog(
+            title = app.label,
+            options = actions.map { it.first },
+            showCancelButton = false
+        ) { index ->
+            actions.getOrNull(index)?.second?.invoke()
+        }
+    }
+
+    private fun openWebsiteRulesFromPicker(app: AppEntry) {
+        Toast.makeText(
+            this,
+            getString(R.string.app_picker_open_website_rules_for, app.label),
+            Toast.LENGTH_SHORT
+        ).show()
+        startActivity(Intent(this, ManageBlockedWebsitesActivity::class.java))
+    }
+
+    private fun openInAppRulesFromPicker(app: AppEntry) {
+        Toast.makeText(
+            this,
+            getString(R.string.app_picker_open_in_app_rules_for, app.label),
+            Toast.LENGTH_SHORT
+        ).show()
+        startActivity(
+            Intent(this, InAppRulesActivity::class.java)
+                .putExtra(InAppRulesActivity.EXTRA_FOCUS_PACKAGE, app.packageName)
+        )
+    }
+
+    private fun applyProfileRuleModeUi(
+        toggleProfileRuleMode: MaterialButtonToggleGroup,
+        btnBlockSelectedMode: MaterialButton,
+        btnAllowSelectedMode: MaterialButton,
+        tvProfileRuleModeSummary: TextView,
+        cbAutoBlockNewApps: CheckBox,
+        toolbar: MaterialToolbar,
+        btnSelectAll: MaterialButton,
+        btnClearAll: MaterialButton
+    ) {
+        val isAllow = currentRuleMode == ProfileRuleModeStore.MODE_ALLOW_SELECTED
+        val selectedId = if (isAllow) R.id.btnAllowSelectedMode else R.id.btnBlockSelectedMode
+        if (toggleProfileRuleMode.checkedButtonId != selectedId) {
+            toggleProfileRuleMode.check(selectedId)
+        }
+
+        toolbar.title = getString(R.string.app_rules_title)
+        toolbar.subtitle = getString(
+            R.string.app_rules_profile_subtitle,
+            currentProfile?.takeIf { it.isNotBlank() } ?: getString(R.string.profile_label_default)
+        )
+        tvProfileRuleModeSummary.setText(if (isAllow) R.string.profile_rule_mode_allow_summary else R.string.profile_rule_mode_block_summary)
+        btnSelectAll.setText(if (isAllow) R.string.app_picker_select_all_allow else R.string.app_picker_select_all)
+        btnClearAll.setText(if (isAllow) R.string.app_picker_clear_all_allow else R.string.app_picker_clear_all)
+        SegmentedToggleUi.apply(
+            this,
+            listOf(btnBlockSelectedMode, btnAllowSelectedMode),
+            selectedId,
+        )
+
+        cbAutoBlockNewApps.isEnabled = !isAllow && !currentProfile.isNullOrBlank()
+        cbAutoBlockNewApps.isChecked = !isAllow && (currentProfile?.let { ProfileStore.isAutoBlockNewAppsEnabled(this, it) } ?: false)
+        val autoBlockAlpha = if (isAllow) 0.55f else 1f
+        cbAutoBlockNewApps.alpha = autoBlockAlpha
+        findViewById<TextView>(R.id.tvAutoBlockNewAppsSummary)?.alpha = autoBlockAlpha
+    }
+
+    private fun normalizeDialogBreaks(text: String): String =
+        text.replace("/n", "\n").replace("\\n", "\n")
+
+    private fun showAppRulesInfo() {
+        showSwitchlyInfoDialog(
+            title = getString(R.string.app_rules_info_title),
+            rows = listOf(
+                SwitchlyInfoRow(
+                    label = getString(R.string.app_rules_info_title),
+                    value = normalizeDialogBreaks(getString(R.string.app_rules_info_body)),
+                ),
+            ),
+        )
+    }
+
     private fun setupSearch(etSearch: TextInputEditText) {
         etSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -361,9 +747,18 @@ class AppPickerActivity : AppCompatActivity() {
 
     private fun setupAutoBlockNewAppsCheckbox(cbAutoBlockNewApps: CheckBox) {
         val profile = currentProfile
-        cbAutoBlockNewApps.isEnabled = !profile.isNullOrBlank()
-        cbAutoBlockNewApps.isChecked = profile?.let { ProfileStore.isAutoBlockNewAppsEnabled(this, it) } ?: false
+        val isAllow = currentRuleMode == ProfileRuleModeStore.MODE_ALLOW_SELECTED
+        cbAutoBlockNewApps.isEnabled = !isAllow && !profile.isNullOrBlank()
+        cbAutoBlockNewApps.isChecked = !isAllow && (profile?.let { ProfileStore.isAutoBlockNewAppsEnabled(this, it) } ?: false)
         cbAutoBlockNewApps.setOnCheckedChangeListener { _, isChecked ->
+            if (!ensureSwitchlyDisabledForAppRules()) {
+                cbAutoBlockNewApps.setOnCheckedChangeListener(null)
+                cbAutoBlockNewApps.isChecked = !isAllow && (profile?.let { ProfileStore.isAutoBlockNewAppsEnabled(this, it) } ?: false)
+                cbAutoBlockNewApps.isEnabled = false
+                cbAutoBlockNewApps.alpha = 0.45f
+                return@setOnCheckedChangeListener
+            }
+            if (currentRuleMode == ProfileRuleModeStore.MODE_ALLOW_SELECTED) return@setOnCheckedChangeListener
             val activeProfile = currentProfile
             if (activeProfile.isNullOrBlank()) return@setOnCheckedChangeListener
             ProfileStore.setAutoBlockNewAppsEnabled(this, activeProfile, isChecked)
@@ -375,9 +770,10 @@ class AppPickerActivity : AppCompatActivity() {
 
     private fun setupBulkButtons(btnSelectAll: MaterialButton, btnClearAll: MaterialButton, btnSave: Button) {
         btnSelectAll.setOnClickListener {
+            if (!ensureSwitchlyDisabledForAppRules()) return@setOnClickListener
             val skipped = adapter.selectAllVisible()
             val activeProfile = currentProfile
-            if (!activeProfile.isNullOrBlank()) {
+            if (!activeProfile.isNullOrBlank() && currentRuleMode != ProfileRuleModeStore.MODE_ALLOW_SELECTED) {
                 ProfileStore.setAutoBlockNewAppsEnabled(this, activeProfile, true)
                 ProfileStore.setAutoBlockKnownPackages(this, activeProfile, ProfileStore.getLaunchablePackages(this))
                 autoBlockNewAppsCheckbox?.isChecked = true
@@ -392,7 +788,8 @@ class AppPickerActivity : AppCompatActivity() {
         }
 
         btnClearAll.setOnClickListener {
-            val unavailableCount = adapter.unavailableManagedCount()
+            if (!ensureSwitchlyDisabledForAppRules()) return@setOnClickListener
+            val unavailableCount = adapter.unavailableManagedCount(this)
             if (unavailableCount > 0) {
                 val removed = adapter.clearUnavailable(this)
                 updateClearButtonLabel(btnClearAll)
@@ -414,8 +811,10 @@ class AppPickerActivity : AppCompatActivity() {
 
     private fun updateClearButtonLabel(btnClearAll: MaterialButton) {
         btnClearAll.setText(
-            if (::adapter.isInitialized && adapter.unavailableManagedCount() > 0) {
+            if (::adapter.isInitialized && adapter.unavailableManagedCount(this) > 0) {
                 R.string.app_picker_clear_unavailable
+            } else if (currentRuleMode == ProfileRuleModeStore.MODE_ALLOW_SELECTED) {
+                R.string.app_picker_clear_all_allow
             } else {
                 R.string.app_picker_clear_all
             }
@@ -425,6 +824,7 @@ class AppPickerActivity : AppCompatActivity() {
     private fun showPickerNotice(anchor: View, message: CharSequence) {
         Snackbar.make(anchor, message, Snackbar.LENGTH_LONG)
             .setAnchorView(anchor)
+            .applySwitchlyStyle()
             .show()
     }
 
@@ -437,21 +837,68 @@ class AppPickerActivity : AppCompatActivity() {
             }
 
             val managed = AppBlockSafety.sanitizeManagedPackages(this, adapter.getManagedPackages())
-            ProfileStore.setBlockedForProfile(this, profile, managed)
+            val allowMode = currentRuleMode == ProfileRuleModeStore.MODE_ALLOW_SELECTED
+            if (!ProtectionEditPolicy.canSaveSelection(
+                    context = this,
+                    profile = profile,
+                    allowMode = allowMode,
+                    original = originalManagedPackages,
+                    requested = managed,
+                    allowInactiveProfile = allowLockedProfileStrictEdits,
+                )
+            ) {
+                EditingLockGuard.showLockedDialog(this, R.string.rules_tighten_only_active_message)
+                syncReadOnlyUi()
+                return@setOnClickListener
+            }
+            if (allowMode && managed.isEmpty()) {
+                AlertDialog.Builder(this)
+                    .setTitle(R.string.allow_mode_empty_save_title)
+                    .setMessage(R.string.allow_mode_empty_save_message)
+                    .setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.allow_mode_empty_save_confirm) { _, _ ->
+                        saveManagedApps(profile, managed)
+                    }
+                    .showAccented()
+                return@setOnClickListener
+            }
 
-            BlockingRuntime.ensureRunning(this)
-            finish()
+            saveManagedApps(profile, managed)
         }
+    }
+
+    private fun saveManagedApps(profile: String, managed: Set<String>) {
+        val allowMode = currentRuleMode == ProfileRuleModeStore.MODE_ALLOW_SELECTED
+        if (!ProtectionEditPolicy.canSaveSelection(
+                context = this,
+                profile = profile,
+                allowMode = allowMode,
+                original = originalManagedPackages,
+                requested = managed,
+                allowInactiveProfile = allowLockedProfileStrictEdits,
+            )
+        ) {
+            syncReadOnlyUi()
+            return
+        }
+        if (allowMode) {
+            ProfileStore.setAllowedForProfile(this, profile, managed)
+        } else {
+            ProfileStore.setBlockedForProfile(this, profile, managed)
+        }
+        BlockingRuntime.ensureRunning(this)
+        finish()
     }
 
     private fun ensureAppCanBeManaged(app: AppEntry, onAllowed: () -> Unit) {
         when (app.blockSafety.level) {
-            AppBlockSafety.Level.HARD_EXCLUDED -> {
-                Toast.makeText(
-                    this,
-                    app.blockSafety.hint ?: getString(R.string.app_picker_protected_generic_hint),
-                    Toast.LENGTH_LONG
-                ).show()
+            AppBlockSafety.Level.PROTECTED -> {
+                AlertDialog.Builder(this)
+                    .setTitle(app.blockSafety.warningTitle ?: getString(R.string.app_picker_protected_warning_title))
+                    .setMessage(app.blockSafety.warningMessage ?: getString(R.string.app_picker_protected_warning_message))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.app_picker_block_protected_confirm) { _, _ -> onAllowed() }
+                    .showAccented()
             }
 
             AppBlockSafety.Level.SOFT_WARNING -> {
@@ -502,8 +949,7 @@ class AppPickerActivity : AppCompatActivity() {
                 return@ensureAppCanBeManaged
             }
 
-            if (SwitchModeStore.isEnabled(this)) {
-                Toast.makeText(this, R.string.toast_disable_switchly_to_edit_app_limits, Toast.LENGTH_SHORT).show()
+            if (EditingLockGuard.isLocked(this)) {
                 return@ensureAppCanBeManaged
             }
 
@@ -516,21 +962,31 @@ class AppPickerActivity : AppCompatActivity() {
                 }
             } + getString(R.string.custom_minutes)
 
-            AlertDialog.Builder(this)
-                .setTitle(getString(R.string.set_session_limit_title, app.label))
-                .setItems(labels.toTypedArray()) { _, which ->
-                    if (which < presets.size) {
-                        val chosen = presets[which]
-                        SessionLimitStore.setLimitMinutes(this, profile, app.packageName, chosen)
+            val currentLimit = SessionLimitStore.getLimitMinutes(this, profile, app.packageName)
+            showSwitchlyOptionDialog(
+                title = getString(R.string.set_session_limit_title, app.label),
+                options = labels.mapIndexed { index, label ->
+                    SwitchlyDialogOption(
+                        title = label,
+                        selected = if (index < presets.size) {
+                            presets[index] == currentLimit
+                        } else {
+                            currentLimit !in presets
+                        }
+                    )
+                },
+                confirmSelection = true
+            ) { which ->
+                if (which < presets.size) {
+                    val chosen = presets[which]
+                    SessionLimitStore.setLimitMinutes(this, profile, app.packageName, chosen)
 
-                        BlockingRuntime.ensureRunning(this)
-                        adapter.notifyPkgChanged(app.packageName)
-                    } else {
-                        showCustomSessionMinutesInput(app)
-                    }
+                    BlockingRuntime.ensureRunning(this)
+                    adapter.notifyPkgChanged(app.packageName)
+                } else {
+                    showCustomSessionMinutesInput(app)
                 }
-                .setNegativeButton(R.string.cancel, null)
-                .showAccented()
+            }
         }
     }
 
@@ -568,8 +1024,7 @@ class AppPickerActivity : AppCompatActivity() {
                         return@setPositiveButton
                     }
 
-                    if (SwitchModeStore.isEnabled(this)) {
-                        Toast.makeText(this, R.string.toast_disable_switchly_to_edit_app_limits, Toast.LENGTH_SHORT).show()
+                    if (EditingLockGuard.isLocked(this)) {
                         return@setPositiveButton
                     }
 
@@ -579,6 +1034,16 @@ class AppPickerActivity : AppCompatActivity() {
                     adapter.notifyPkgChanged(app.packageName)
                 }
                 .showAccented()
+        }
+    }
+
+    private fun toolbarForegroundColor(): Int {
+        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        return if (night) {
+            Color.WHITE
+        } else {
+            Color.BLACK
         }
     }
 }

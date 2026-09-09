@@ -24,6 +24,7 @@ import androidx.core.content.ContextCompat
 import at.saltyy.switchly.R
 import at.saltyy.switchly.data.prefs.WebUsageStore
 
+// Loads and transforms web usage data.
 object WebUsageRepo {
 
     fun getLast7DaysSummary(ctx: Context, topN: Int = 20): UsageSummary {
@@ -35,47 +36,58 @@ object WebUsageRepo {
     }
 
     fun getThisMonthSummary(ctx: Context, topN: Int = 20): UsageSummary {
-        val c = java.util.Calendar.getInstance()
-        val today = java.util.Calendar.getInstance()
-        c.set(java.util.Calendar.DAY_OF_MONTH, 1)
-        // days since start of month including today
-        val dayMs = 24L * 60L * 60L * 1000L
-        val startDay = (c.timeInMillis/dayMs)
-        val endDay = (today.timeInMillis/dayMs)
-        val days = ((endDay - startDay) + 1).toInt().coerceAtLeast(1).coerceAtMost(366)
+        val days = java.util.Calendar.getInstance()
+            .get(java.util.Calendar.DAY_OF_MONTH)
+            .coerceAtLeast(1)
+            .coerceAtMost(31)
         return getSummary(ctx, days = days, topN = topN)
     }
 
     fun getThisYearSummary(ctx: Context, topN: Int = 20): UsageSummary {
-        val c = java.util.Calendar.getInstance()
-        val today = java.util.Calendar.getInstance()
-        c.set(java.util.Calendar.MONTH, java.util.Calendar.JANUARY)
-        c.set(java.util.Calendar.DAY_OF_MONTH, 1)
-        val dayMs = 24L * 60L * 60L * 1000L
-        val startDay = (c.timeInMillis/dayMs)
-        val endDay = (today.timeInMillis/dayMs)
-        val days = ((endDay - startDay) + 1).toInt().coerceAtLeast(1).coerceAtMost(366)
+        val days = java.util.Calendar.getInstance()
+            .get(java.util.Calendar.DAY_OF_YEAR)
+            .coerceAtLeast(1)
+            .coerceAtMost(366)
         return getSummary(ctx, days = days, topN = topN)
+    }
+
+    fun getDateRangeSummary(ctx: Context, startMs: Long, endMs: Long, topN: Int = 20): UsageSummary {
+        val totalsByDomain = WebUsageStore.getUsageMsMapForDateRange(ctx, startMs, endMs)
+        if (totalsByDomain.isEmpty()) {
+            return UsageSummary(0L, emptyList())
+        }
+
+        val totalAll = totalsByDomain.values.sum().coerceAtLeast(1L)
+        val icon = ContextCompat.getDrawable(ctx, R.drawable.language_24)
+        val top = totalsByDomain.entries
+            .sortedByDescending { it.value }
+            .take(topN)
+            .map { (domain, ms) ->
+                AppUsage(
+                    packageName = domain,
+                    label = domain,
+                    icon = icon,
+                    timeMs = ms,
+                    percent = (ms.toFloat() / totalAll.toFloat()).coerceIn(0f, 1f)
+                )
+            }
+
+        return UsageSummary(totalTimeMs = totalsByDomain.values.sum(), topApps = top)
     }
 
     fun getOverallSummary(ctx: Context, topN: Int = 20): UsageSummary {
         WebUsageStore.flush(ctx)
-        val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(ctx)
         val totalsByDomain = HashMap<String, Long>()
-
-        for ((k, v) in prefs.all) {
-            if (!k.startsWith("web_usage_day_")) continue
-            // web_usage_day_YYYYMMDD_<domain>
-            val rest = k.removePrefix("web_usage_day_")
-            if (rest.length <= 9) continue
-            val domain = rest.substring(9)
-            val ms = (v as? Long) ?: 0L
+        for (domain in WebUsageStore.getDomains(ctx)) {
+            val ms = WebUsageStore.getUsageMsAllTime(ctx, domain)
             if (domain.isNotBlank() && ms > 0L) {
-                totalsByDomain[domain] = (totalsByDomain[domain] ?: 0L) + ms
+                totalsByDomain[domain] = ms
             }
         }
 
-        if (totalsByDomain.isEmpty()) return UsageSummary(0L, emptyList())
+        if (totalsByDomain.isEmpty()) {
+            return UsageSummary(0L, emptyList())
+        }
 
         val totalAll = totalsByDomain.values.sum().coerceAtLeast(1L)
         val icon = ContextCompat.getDrawable(ctx, R.drawable.language_24)
@@ -104,7 +116,9 @@ object WebUsageRepo {
         // Include buffered increments from the Accessibility service.
         WebUsageStore.flush(ctx)
         val domains = WebUsageStore.getDomains(ctx)
-        if (domains.isEmpty()) return UsageSummary(0L, emptyList())
+        if (domains.isEmpty()) {
+            return UsageSummary(0L, emptyList())
+        }
 
         val totals = ArrayList<Pair<String, Long>>(domains.size)
         for (d in domains) {

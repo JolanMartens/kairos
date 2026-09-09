@@ -19,17 +19,18 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:minHeight="?attr/actionBarSize"
-            app:title="@string/toggle_options_title"
-            app:navigationIcon="@drawable/arrow_back_ios_24" />
+            app:navigationIcon="@drawable/keyboard_arrow_left_24"
+            app:title="@string/toggle_options_title" />
     </com.google.android.material.appbar.AppBarLayout>
 
+    <!-- Content -->
     <ScrollView
         android:id="@+id/scrollToggleOptions"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:paddingStart="16dp"
-        android:paddingEnd="16dp"
         android:paddingTop="20dp"
+        android:paddingEnd="16dp"
         android:paddingBottom="24dp"
         app:layout_behavior="@string/appbar_scrolling_view_behavior">
 
@@ -44,9 +45,9 @@
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="14dp"
                 android:visibility="gone"
-                app:cardUseCompatPadding="true"
                 app:cardCornerRadius="16dp"
                 app:cardElevation="1dp"
+                app:cardUseCompatPadding="true"
                 app:strokeWidth="1dp">
 
                 <LinearLayout
@@ -69,7 +70,7 @@
 
                     <TextView
                         android:id="@+id/tvNfcLockedHint"
-                        style="@style/TextAppearance.MaterialComponents.Body2"
+                        android:textAppearance="?attr/textAppearanceBody2"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
@@ -79,9 +80,9 @@
                         android:id="@+id/btnNfcLockedHowTo"
                         android:layout_width="44dp"
                         android:layout_height="44dp"
+                        android:padding="10dp"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:contentDescription="@string/info"
-                        android:padding="10dp"
                         android:src="@drawable/info_24"
                         app:tint="?attr/colorOnSurface" />
                 </LinearLayout>
@@ -91,26 +92,30 @@
                 android:id="@+id/cardGuidedSetupHint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="14dp"
-                app:cardUseCompatPadding="true"
-                app:cardCornerRadius="16dp"
-                app:cardElevation="1dp"
-                app:strokeWidth="1dp">
+                android:layout_marginBottom="8dp"
+                app:cardBackgroundColor="@android:color/transparent"
+                app:cardCornerRadius="0dp"
+                app:cardElevation="0dp"
+                app:cardUseCompatPadding="false"
+                app:strokeWidth="0dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:paddingStart="4dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="4dp"
+                    android:paddingBottom="6dp">
 
                     <TextView
-                        style="@style/TextAppearance.MaterialComponents.Subtitle1"
+                        android:textAppearance="?attr/textAppearanceSubtitle1"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/toggle_guided_card_title" />
 
                     <TextView
-                        style="@style/TextAppearance.MaterialComponents.Body2"
+                        android:textAppearance="?attr/textAppearanceBody2"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
@@ -119,18 +124,17 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnOpenFaqTips"
-                        style="@style/Widget.MaterialComponents.Button.TextButton"
+                        style="@style/Switchly.TextButton"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:text="@string/toggle_guided_card_action" />
-
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
             <TextView
                 android:id="@+id/tvManageBlockingModesTitle"
-                style="@style/TextAppearance.MaterialComponents.Subtitle1"
+                android:textAppearance="?attr/textAppearanceSubtitle1"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
@@ -138,45 +142,35 @@
                 android:text="@string/toggle_group_manage_blocking_modes"
                 android:textStyle="bold" />
 
-            <!-- Control mode -->
+            <!-- Control modes: choose the primary automation/control mode -->
             <TextView
                 android:id="@+id/tvControlModeSection"
-                style="@style/TextAppearance.MaterialComponents.Subtitle1"
+                android:textAppearance="?attr/textAppearanceSubtitle1"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/toggle_section_control_mode"
+                android:layout_marginBottom="4dp"
                 android:gravity="center_vertical"
-                app:drawableStartCompat="@drawable/sync_24"
+                android:text="@string/toggle_section_control_mode"
                 android:drawablePadding="8dp"
-                app:drawableTint="?attr/colorOnSurface"
-                android:layout_marginBottom="4dp"/>
+                app:drawableStartCompat="@drawable/sync_24"
+                app:drawableTint="?attr/colorOnSurface" />
 
             <TextView
                 android:id="@+id/tvControlModeSectionSummary"
-                style="@style/TextAppearance.MaterialComponents.Body2"
+                android:textAppearance="?attr/textAppearanceBody2"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="8dp"
                 android:alpha="0.82"
                 android:text="@string/toggle_section_control_mode_summary" />
 
-            <TextView
-                android:id="@+id/tvControlModeLockHint"
-                style="@style/TextAppearance.MaterialComponents.Body2"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="10dp"
-                android:text="@string/control_mode_lock_inline_hint"
-                android:alpha="0.84"
-                android:visibility="gone" />
-
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardControlMode"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:cardUseCompatPadding="true"
                 app:cardCornerRadius="20dp"
-                app:cardElevation="2dp">
+                app:cardElevation="2dp"
+                app:cardUseCompatPadding="true">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -196,9 +190,9 @@
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
+                            android:contentDescription="@null"
                             android:src="@drawable/alarm_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
+                            app:tint="?attr/colorPrimary" />
 
                         <Space
                             android:layout_width="14dp"
@@ -211,13 +205,13 @@
                             android:orientation="vertical">
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
+                                android:textAppearance="?attr/textAppearanceBody1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/pref_mode_schedule_title" />
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
+                                android:textAppearance="?attr/textAppearanceBody2"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
@@ -228,16 +222,16 @@
                             android:id="@+id/switchModeSchedule"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:textOn=""
                             android:textOff=""
-                            app:showText="false"/>
+                            android:textOn=""
+                            app:showText="false" />
                     </LinearLayout>
 
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
 
                     <LinearLayout
                         android:id="@+id/rowModeNfc"
@@ -251,9 +245,9 @@
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
+                            android:contentDescription="@null"
                             android:src="@drawable/nfc_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
+                            app:tint="?attr/colorOnSurface" />
 
                         <Space
                             android:layout_width="14dp"
@@ -266,13 +260,13 @@
                             android:orientation="vertical">
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
+                                android:textAppearance="?attr/textAppearanceBody1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/pref_mode_nfc_title" />
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
+                                android:textAppearance="?attr/textAppearanceBody2"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
@@ -283,16 +277,16 @@
                             android:id="@+id/switchModeNfc"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:textOn=""
                             android:textOff=""
-                            app:showText="false"/>
+                            android:textOn=""
+                            app:showText="false" />
                     </LinearLayout>
 
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
 
                     <LinearLayout
                         android:id="@+id/rowModeQr"
@@ -306,9 +300,9 @@
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
+                            android:contentDescription="@null"
                             android:src="@drawable/qr_code_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
+                            app:tint="?attr/colorOnSurface" />
 
                         <Space
                             android:layout_width="14dp"
@@ -321,13 +315,13 @@
                             android:orientation="vertical">
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
+                                android:textAppearance="?attr/textAppearanceBody1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/pref_mode_qr_title" />
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
+                                android:textAppearance="?attr/textAppearanceBody2"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
@@ -338,16 +332,16 @@
                             android:id="@+id/switchModeQr"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:textOn=""
                             android:textOff=""
-                            app:showText="false"/>
+                            android:textOn=""
+                            app:showText="false" />
                     </LinearLayout>
 
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
 
                     <LinearLayout
                         android:id="@+id/rowModeBarcode"
@@ -361,9 +355,9 @@
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
+                            android:contentDescription="@null"
                             android:src="@drawable/barcode_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
+                            app:tint="?attr/colorOnSurface" />
 
                         <Space
                             android:layout_width="14dp"
@@ -376,13 +370,13 @@
                             android:orientation="vertical">
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
+                                android:textAppearance="?attr/textAppearanceBody1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/pref_mode_barcode_title" />
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
+                                android:textAppearance="?attr/textAppearanceBody2"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
@@ -393,16 +387,16 @@
                             android:id="@+id/switchModeBarcode"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:textOn=""
                             android:textOff=""
-                            app:showText="false"/>
+                            android:textOn=""
+                            app:showText="false" />
                     </LinearLayout>
 
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
 
                     <LinearLayout
                         android:id="@+id/rowModeMixed"
@@ -416,9 +410,9 @@
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
+                            android:contentDescription="@null"
                             android:src="@drawable/sync_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
+                            app:tint="?attr/colorOnSurface" />
 
                         <Space
                             android:layout_width="14dp"
@@ -431,13 +425,13 @@
                             android:orientation="vertical">
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
+                                android:textAppearance="?attr/textAppearanceBody1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/pref_mode_mixed_title" />
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
+                                android:textAppearance="?attr/textAppearanceBody2"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
@@ -448,31 +442,30 @@
                             android:id="@+id/switchModeMixed"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:textOn=""
                             android:textOff=""
-                            app:showText="false"/>
+                            android:textOn=""
+                            app:showText="false" />
                     </LinearLayout>
-
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Mixed mode channels -->
+            <!-- Mixed mode channels: allowed control methods and active-state exceptions -->
             <TextView
                 android:id="@+id/tvMixedChannelsSection"
-                style="@style/TextAppearance.MaterialComponents.Subtitle1"
+                android:textAppearance="?attr/textAppearanceSubtitle1"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
-                android:text="@string/toggle_section_mixed_channels"
+                android:layout_marginBottom="10dp"
                 android:gravity="center_vertical"
-                app:drawableStartCompat="@drawable/toggle_on_24"
+                android:text="@string/toggle_section_mixed_channels"
                 android:drawablePadding="8dp"
-                app:drawableTint="?attr/colorOnSurface"
-                android:layout_marginBottom="10dp"/>
+                app:drawableStartCompat="@drawable/toggle_on_24"
+                app:drawableTint="?attr/colorOnSurface" />
 
             <TextView
                 android:id="@+id/tvMixedChannelsSectionSummary"
-                style="@style/TextAppearance.MaterialComponents.Body2"
+                android:textAppearance="?attr/textAppearanceBody2"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="8dp"
@@ -484,9 +477,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:visibility="gone"
-                app:cardUseCompatPadding="true"
                 app:cardCornerRadius="20dp"
-                app:cardElevation="2dp">
+                app:cardElevation="2dp"
+                app:cardUseCompatPadding="true">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -506,11 +499,13 @@
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
+                            android:contentDescription="@null"
                             android:src="@drawable/alarm_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
+                            app:tint="?attr/colorOnSurface" />
 
-                        <Space android:layout_width="14dp" android:layout_height="1dp" />
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -519,13 +514,13 @@
                             android:orientation="vertical">
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
+                                android:textAppearance="?attr/textAppearanceBody1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/pref_mixed_allow_schedule_title" />
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
+                                android:textAppearance="?attr/textAppearanceBody2"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
@@ -536,17 +531,17 @@
                             android:id="@+id/switchMixedAllowSchedule"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:textOn=""
                             android:textOff=""
-                            app:showText="false"/>
+                            android:textOn=""
+                            app:showText="false" />
                     </LinearLayout>
 
                     <View
                         android:id="@+id/dividerAfterMixedAllowSchedule"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
 
                     <LinearLayout
                         android:id="@+id/rowMixedAllowNfc"
@@ -560,11 +555,13 @@
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
+                            android:contentDescription="@null"
                             android:src="@drawable/nfc_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
+                            app:tint="?attr/colorOnSurface" />
 
-                        <Space android:layout_width="14dp" android:layout_height="1dp" />
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -573,13 +570,13 @@
                             android:orientation="vertical">
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
+                                android:textAppearance="?attr/textAppearanceBody1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/pref_mixed_allow_nfc_title" />
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
+                                android:textAppearance="?attr/textAppearanceBody2"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
@@ -590,17 +587,17 @@
                             android:id="@+id/switchMixedAllowNfc"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:textOn=""
                             android:textOff=""
-                            app:showText="false"/>
+                            android:textOn=""
+                            app:showText="false" />
                     </LinearLayout>
 
                     <View
                         android:id="@+id/dividerAfterMixedAllowNfc"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
 
                     <LinearLayout
                         android:id="@+id/rowMixedAllowQr"
@@ -614,11 +611,13 @@
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
+                            android:contentDescription="@null"
                             android:src="@drawable/qr_code_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
+                            app:tint="?attr/colorOnSurface" />
 
-                        <Space android:layout_width="14dp" android:layout_height="1dp" />
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -627,13 +626,13 @@
                             android:orientation="vertical">
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
+                                android:textAppearance="?attr/textAppearanceBody1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/pref_mixed_allow_qr_title" />
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
+                                android:textAppearance="?attr/textAppearanceBody2"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
@@ -644,17 +643,17 @@
                             android:id="@+id/switchMixedAllowQr"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:textOn=""
                             android:textOff=""
-                            app:showText="false"/>
+                            android:textOn=""
+                            app:showText="false" />
                     </LinearLayout>
 
                     <View
                         android:id="@+id/dividerAfterMixedAllowQr"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
 
                     <LinearLayout
                         android:id="@+id/rowMixedAllowBarcode"
@@ -668,11 +667,13 @@
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
+                            android:contentDescription="@null"
                             android:src="@drawable/apps_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
+                            app:tint="?attr/colorOnSurface" />
 
-                        <Space android:layout_width="14dp" android:layout_height="1dp" />
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -681,13 +682,13 @@
                             android:orientation="vertical">
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
+                                android:textAppearance="?attr/textAppearanceBody1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/pref_mixed_allow_barcode_title" />
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
+                                android:textAppearance="?attr/textAppearanceBody2"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
@@ -698,17 +699,17 @@
                             android:id="@+id/switchMixedAllowBarcode"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:textOn=""
                             android:textOff=""
-                            app:showText="false"/>
+                            android:textOn=""
+                            app:showText="false" />
                     </LinearLayout>
 
                     <View
                         android:id="@+id/dividerAfterMixedAllowBarcode"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
 
                     <LinearLayout
                         android:id="@+id/rowMixedAllowButton"
@@ -722,11 +723,13 @@
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
+                            android:contentDescription="@null"
                             android:src="@drawable/toggle_off_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
+                            app:tint="?attr/colorOnSurface" />
 
-                        <Space android:layout_width="14dp" android:layout_height="1dp" />
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -735,13 +738,13 @@
                             android:orientation="vertical">
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
+                                android:textAppearance="?attr/textAppearanceBody1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/pref_mixed_allow_button_title" />
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
+                                android:textAppearance="?attr/textAppearanceBody2"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
@@ -752,17 +755,17 @@
                             android:id="@+id/switchMixedAllowButton"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:textOn=""
                             android:textOff=""
-                            app:showText="false"/>
+                            android:textOn=""
+                            app:showText="false" />
                     </LinearLayout>
 
                     <View
                         android:id="@+id/dividerAfterMixedAllowButton"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
 
                     <LinearLayout
                         android:id="@+id/rowMixedAllowAppPicking"
@@ -776,11 +779,13 @@
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
+                            android:contentDescription="@null"
                             android:src="@drawable/apps_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
+                            app:tint="?attr/colorOnSurface" />
 
-                        <Space android:layout_width="14dp" android:layout_height="1dp" />
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -789,13 +794,13 @@
                             android:orientation="vertical">
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
+                                android:textAppearance="?attr/textAppearanceBody1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/pref_mixed_allow_app_picking_title" />
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
+                                android:textAppearance="?attr/textAppearanceBody2"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
@@ -806,17 +811,17 @@
                             android:id="@+id/switchMixedAllowAppPicking"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:textOn=""
                             android:textOff=""
-                            app:showText="false"/>
+                            android:textOn=""
+                            app:showText="false" />
                     </LinearLayout>
 
                     <View
                         android:id="@+id/dividerAfterMixedAllowAppPicking"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
 
                     <LinearLayout
                         android:id="@+id/rowMixedAllowProfileSwitching"
@@ -830,11 +835,13 @@
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
+                            android:contentDescription="@null"
                             android:src="@drawable/switch_account_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
+                            app:tint="?attr/colorOnSurface" />
 
-                        <Space android:layout_width="14dp" android:layout_height="1dp" />
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -843,13 +850,13 @@
                             android:orientation="vertical">
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
+                                android:textAppearance="?attr/textAppearanceBody1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/pref_mixed_allow_profile_switching_title" />
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
+                                android:textAppearance="?attr/textAppearanceBody2"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
@@ -860,36 +867,38 @@
                             android:id="@+id/switchMixedAllowProfileSwitching"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:textOn=""
                             android:textOff=""
-                            app:showText="false"/>
+                            android:textOn=""
+                            app:showText="false" />
                     </LinearLayout>
 
                     <View
                         android:id="@+id/dividerAfterMixedAllowProfileSwitching"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
 
                     <LinearLayout
                         android:id="@+id/rowMixedAllowScheduleEditing"
-                        android:visibility="gone"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="horizontal"
                         android:gravity="center_vertical"
                         android:padding="14dp"
-                        android:background="?attr/selectableItemBackground">
+                        android:background="?attr/selectableItemBackground"
+                        android:visibility="gone">
 
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
+                            android:contentDescription="@null"
                             android:src="@drawable/schedule_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
+                            app:tint="?attr/colorOnSurface" />
 
-                        <Space android:layout_width="14dp" android:layout_height="1dp" />
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -898,13 +907,13 @@
                             android:orientation="vertical">
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
+                                android:textAppearance="?attr/textAppearanceBody1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/pref_mixed_allow_schedule_editing_title" />
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
+                                android:textAppearance="?attr/textAppearanceBody2"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
@@ -915,17 +924,17 @@
                             android:id="@+id/switchMixedAllowScheduleEditing"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:textOn=""
                             android:textOff=""
-                            app:showText="false"/>
+                            android:textOn=""
+                            app:showText="false" />
                     </LinearLayout>
 
                     <View
                         android:id="@+id/dividerAfterMixedAllowScheduleEditing"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
 
                     <LinearLayout
                         android:id="@+id/rowAllowButtonEnable"
@@ -939,9 +948,9 @@
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
+                            android:contentDescription="@null"
                             android:src="@drawable/play_arrow_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
+                            app:tint="?attr/colorOnSurface" />
 
                         <Space
                             android:layout_width="14dp"
@@ -954,13 +963,13 @@
                             android:orientation="vertical">
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
+                                android:textAppearance="?attr/textAppearanceBody1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/pref_allow_button_enable_title" />
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
+                                android:textAppearance="?attr/textAppearanceBody2"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
@@ -971,17 +980,17 @@
                             android:id="@+id/switchAllowButtonEnable"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:textOn=""
                             android:textOff=""
-                            app:showText="false"/>
+                            android:textOn=""
+                            app:showText="false" />
                     </LinearLayout>
 
                     <View
                         android:id="@+id/dividerAfterAllowButtonEnable"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
 
                     <LinearLayout
                         android:id="@+id/rowMixedAllowNfcTagWriting"
@@ -995,106 +1004,9 @@
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
+                            android:contentDescription="@null"
                             android:src="@drawable/nfc_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
-
-                        <Space android:layout_width="14dp" android:layout_height="1dp" />
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-
-                            <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/pref_mixed_allow_nfc_tag_writing_title" />
-
-                            <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:text="@string/pref_mixed_allow_nfc_tag_writing_summary" />
-                        </LinearLayout>
-
-                        <com.google.android.material.switchmaterial.SwitchMaterial
-                            android:id="@+id/switchMixedAllowNfcTagWriting"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:textOn=""
-                            android:textOff=""
-                            app:showText="false"/>
-                    </LinearLayout>
-
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <TextView
-                android:id="@+id/tvManageOtherBlockingFeaturesTitle"
-                style="@style/TextAppearance.MaterialComponents.Subtitle1"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
-                android:layout_marginBottom="8dp"
-                android:text="@string/toggle_group_manage_other_blocking_features"
-                android:textStyle="bold" />
-
-            <!-- Additional features -->
-            <TextView
-                android:id="@+id/tvAdditionalFeaturesSection"
-                style="@style/TextAppearance.MaterialComponents.Subtitle1"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/toggle_section_additional_features"
-                android:gravity="center_vertical"
-                app:drawableStartCompat="@drawable/tune_24"
-                android:drawablePadding="8dp"
-                app:drawableTint="?attr/colorOnSurface"
-                android:layout_marginBottom="10dp"/>
-
-            <TextView
-                android:id="@+id/tvAdditionalFeaturesSectionSummary"
-                style="@style/TextAppearance.MaterialComponents.Body2"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:alpha="0.82"
-                android:text="@string/toggle_section_additional_features_summary" />
-
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/cardAdditionalFeatures"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                app:cardUseCompatPadding="true"
-                app:cardCornerRadius="20dp"
-                app:cardElevation="2dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="6dp">
-
-                    <!-- Block Switchly Settings Access -->
-                    <LinearLayout
-                        android:id="@+id/rowLockSwitchlyAppAccess"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:padding="14dp"
-                        android:background="?attr/selectableItemBackground">
-
-                        <ImageView
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
-                            android:src="@drawable/lock_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
+                            app:tint="?attr/colorOnSurface" />
 
                         <Space
                             android:layout_width="14dp"
@@ -1107,54 +1019,78 @@
                             android:orientation="vertical">
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
+                                android:textAppearance="?attr/textAppearanceBody1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="@string/pref_lock_switchly_app_access_title" />
+                                android:text="@string/pref_mixed_allow_nfc_tag_writing_title" />
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
+                                android:textAppearance="?attr/textAppearanceBody2"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="@string/pref_lock_switchly_app_access_summary" />
+                                android:text="@string/pref_mixed_allow_nfc_tag_writing_summary" />
                         </LinearLayout>
 
-                        <LinearLayout
+                        <com.google.android.material.switchmaterial.SwitchMaterial
+                            android:id="@+id/switchMixedAllowNfcTagWriting"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:orientation="vertical"
-                            android:gravity="center_horizontal">
-
-                            <androidx.appcompat.widget.AppCompatImageButton
-                                android:id="@+id/btnInfoLockSwitchlyAppAccess"
-                                android:layout_width="44dp"
-                                android:layout_height="44dp"
-                                android:background="?attr/selectableItemBackgroundBorderless"
-                                android:contentDescription="@string/info"
-                                android:padding="10dp"
-                                android:src="@drawable/info_24"
-                                app:tint="?attr/colorOnSurface" />
-
-                            <com.google.android.material.switchmaterial.SwitchMaterial
-                                android:id="@+id/switchLockSwitchlyAppAccess"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:textOn=""
-                                android:textOff=""
-                                app:showText="false"/>
-
-                        </LinearLayout>
+                            android:textOff=""
+                            android:textOn=""
+                            app:showText="false" />
                     </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
 
-                    <View
-                        android:id="@+id/dividerAfterLockSwitchlyAppAccess"
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
+            <TextView
+                android:id="@+id/tvManageOtherBlockingFeaturesTitle"
+                android:textAppearance="?attr/textAppearanceSubtitle1"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="22dp"
+                android:layout_marginBottom="8dp"
+                android:text="@string/toggle_group_manage_other_blocking_features"
+                android:textStyle="bold" />
 
-                    <!-- Require NFC to unlock -->
+            <!-- Feature access while blocking -->
+            <TextView
+                android:id="@+id/tvAdditionalFeaturesSection"
+                android:textAppearance="?attr/textAppearanceSubtitle1"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="22dp"
+                android:layout_marginBottom="10dp"
+                android:gravity="center_vertical"
+                android:text="@string/toggle_section_additional_features"
+                android:drawablePadding="8dp"
+                app:drawableStartCompat="@drawable/tune_24"
+                app:drawableTint="?attr/colorOnSurface" />
+
+            <TextView
+                android:id="@+id/tvAdditionalFeaturesSectionSummary"
+                android:textAppearance="?attr/textAppearanceBody2"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:alpha="0.82"
+                android:text="@string/toggle_section_additional_features_summary" />
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardAdditionalFeatures"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardCornerRadius="20dp"
+                app:cardElevation="2dp"
+                app:cardUseCompatPadding="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="6dp">
+
+                    <!-- Require NFC to disable Switchly -->
                     <LinearLayout
                         android:id="@+id/rowRequireNfcUnlock"
                         android:layout_width="match_parent"
@@ -1167,9 +1103,9 @@
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
+                            android:contentDescription="@null"
                             android:src="@drawable/nfc_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
+                            app:tint="?attr/colorOnSurface" />
 
                         <Space
                             android:layout_width="14dp"
@@ -1182,13 +1118,13 @@
                             android:orientation="vertical">
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
+                                android:textAppearance="?attr/textAppearanceBody1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/pref_require_nfc_unlock_title" />
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
+                                android:textAppearance="?attr/textAppearanceBody2"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
@@ -1199,19 +1135,19 @@
                             android:id="@+id/switchRequireNfcUnlock"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:textOn=""
                             android:textOff=""
-                            app:showText="false"/>
+                            android:textOn=""
+                            app:showText="false" />
                     </LinearLayout>
 
                     <View
                         android:id="@+id/dividerRequireNfcUnlock"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
 
-                    <!-- NFC Pairing: enable paired UID enforcement + management UI -->
+                    <!-- Paired NFC tag support -->
                     <LinearLayout
                         android:id="@+id/rowEnablePairedUids"
                         android:layout_width="match_parent"
@@ -1224,9 +1160,9 @@
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
+                            android:contentDescription="@null"
                             android:src="@drawable/nfc_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
+                            app:tint="?attr/colorOnSurface" />
 
                         <Space
                             android:layout_width="14dp"
@@ -1239,52 +1175,35 @@
                             android:orientation="vertical">
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
+                                android:textAppearance="?attr/textAppearanceBody1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/pref_enable_paired_uids_title" />
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
+                                android:textAppearance="?attr/textAppearanceBody2"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
                                 android:text="@string/pref_enable_paired_uids_summary" />
                         </LinearLayout>
 
-                        <LinearLayout
+                        <com.google.android.material.switchmaterial.SwitchMaterial
+                            android:id="@+id/switchEnablePairedUids"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:orientation="vertical"
-                            android:gravity="center_horizontal">
-
-                            <androidx.appcompat.widget.AppCompatImageButton
-                                android:id="@+id/btnInfoEnablePairedUids"
-                                android:layout_width="44dp"
-                                android:layout_height="44dp"
-                                android:background="?attr/selectableItemBackgroundBorderless"
-                                android:contentDescription="@string/info"
-                                android:padding="10dp"
-                                android:src="@drawable/info_24"
-                                app:tint="?attr/colorOnSurface" />
-
-                            <com.google.android.material.switchmaterial.SwitchMaterial
-                                android:id="@+id/switchEnablePairedUids"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:textOn=""
-                                android:textOff=""
-                                app:showText="false"/>
-
-                        </LinearLayout>
+                            android:layout_marginStart="8dp"
+                            android:textOff=""
+                            android:textOn=""
+                            app:showText="false" />
                     </LinearLayout>
 
                     <View
                         android:id="@+id/dividerAfterEnablePairedUids"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
 
                     <LinearLayout
                         android:id="@+id/rowAutoPairOnWrite"
@@ -1298,9 +1217,9 @@
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
+                            android:contentDescription="@null"
                             android:src="@drawable/nfc_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
+                            app:tint="?attr/colorOnSurface" />
 
                         <Space
                             android:layout_width="14dp"
@@ -1313,13 +1232,13 @@
                             android:orientation="vertical">
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
+                                android:textAppearance="?attr/textAppearanceBody1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/pref_auto_pair_on_write_title" />
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
+                                android:textAppearance="?attr/textAppearanceBody2"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
@@ -1330,19 +1249,857 @@
                             android:id="@+id/switchAutoPairOnWrite"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:textOn=""
                             android:textOff=""
-                            app:showText="false"/>
+                            android:textOn=""
+                            app:showText="false" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- System status: ongoing notification -->
+            <TextView
+                android:id="@+id/tvDisplayStatusSection"
+                android:textAppearance="?attr/textAppearanceSubtitle1"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:layout_marginBottom="4dp"
+                android:gravity="center_vertical"
+                android:text="@string/toggle_subsection_status"
+                android:drawablePadding="8dp"
+                app:drawableStartCompat="@drawable/notifications_24"
+                app:drawableTint="?attr/colorOnSurface" />
+
+            <TextView
+                android:id="@+id/tvDisplayStatusSectionSummary"
+                android:textAppearance="?attr/textAppearanceBody2"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:alpha="0.82"
+                android:text="@string/toggle_subsection_status_summary" />
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardDisplayStatusControls"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardCornerRadius="20dp"
+                app:cardElevation="2dp"
+                app:cardUseCompatPadding="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="6dp">
+
+                    <LinearLayout
+                        android:id="@+id/rowPersistentStatusNotification"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:padding="14dp"
+                        android:background="?attr/selectableItemBackground">
+
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/notifications_24"
+                            app:tint="?attr/colorOnSurface" />
+
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:textAppearance="?attr/textAppearanceBody1"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/pref_persistent_status_notification_title" />
+
+                            <TextView
+                                android:textAppearance="?attr/textAppearanceBody2"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/pref_persistent_status_notification_summary" />
+                        </LinearLayout>
+
+                        <com.google.android.material.switchmaterial.SwitchMaterial
+                            android:id="@+id/switchPersistentStatusNotification"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textOff=""
+                            android:textOn=""
+                            app:showText="false" />
                     </LinearLayout>
 
                     <View
-                        android:id="@+id/dividerAfterAutoPairOnWrite"
+                        android:id="@+id/dividerPersistentStatusNotificationMode"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
 
-                    <!-- Quick Settings Tile -->
+                    <LinearLayout
+                        android:id="@+id/rowPersistentStatusNotificationMode"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="68dp"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:padding="14dp"
+                        android:background="?attr/selectableItemBackground">
+
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/tune_24"
+                            app:tint="?attr/colorOnSurface" />
+
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:textAppearance="?attr/textAppearanceBody1"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/pref_persistent_status_notification_mode_title" />
+
+                            <TextView
+                                android:id="@+id/tvPersistentStatusNotificationModeValue"
+                                android:textAppearance="?attr/textAppearanceBody2"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/status_notification_mode_full" />
+                        </LinearLayout>
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:alpha="0.7"
+                            android:contentDescription="@string/open"
+                            android:src="@drawable/keyboard_arrow_right_24"
+                            app:tint="?android:attr/textColorSecondary" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Safety & restrictions -->
+            <TextView
+                android:id="@+id/tvSafetyControlsSection"
+                android:textAppearance="?attr/textAppearanceSubtitle1"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="22dp"
+                android:layout_marginBottom="10dp"
+                android:gravity="center_vertical"
+                android:text="@string/toggle_section_protection"
+                android:drawablePadding="8dp"
+                app:drawableStartCompat="@drawable/security_24"
+                app:drawableTint="?attr/colorOnSurface" />
+
+            <TextView
+                android:id="@+id/tvProtectionSectionSummary"
+                android:textAppearance="?attr/textAppearanceBody2"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:alpha="0.82"
+                android:text="@string/toggle_section_protection_summary" />
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardSafetyControls"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardCornerRadius="20dp"
+                app:cardElevation="2dp"
+                app:cardUseCompatPadding="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="6dp">
+
+                    <!-- Blocked-app notification filtering -->
+                    <LinearLayout
+                        android:id="@+id/rowBlockNotifications"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:padding="14dp"
+                        android:background="?attr/selectableItemBackground">
+
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/notifications_24"
+                            app:tint="?attr/colorOnSurface" />
+
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:textAppearance="?attr/textAppearanceBody1"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/pref_block_notifications_title" />
+
+                            <TextView
+                                android:textAppearance="?attr/textAppearanceBody2"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/pref_block_notifications_summary" />
+                        </LinearLayout>
+
+                        <com.google.android.material.switchmaterial.SwitchMaterial
+                            android:id="@+id/switchBlockNotifications"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textOff=""
+                            android:textOn=""
+                            app:showText="false" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
+
+                    <!-- Start Switchly after reboot -->
+                    <LinearLayout
+                        android:id="@+id/rowAutostart"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:padding="14dp"
+                        android:background="?attr/selectableItemBackground">
+
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/battery_24"
+                            app:tint="?attr/colorOnSurface" />
+
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:textAppearance="?attr/textAppearanceBody1"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/pref_autostart_title" />
+
+                            <TextView
+                                android:textAppearance="?attr/textAppearanceBody2"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/pref_autostart_summary" />
+                        </LinearLayout>
+
+                        <com.google.android.material.switchmaterial.SwitchMaterial
+                            android:id="@+id/switchAutostart"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textOff=""
+                            android:textOn=""
+                            app:showText="false" />
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/dividerAfterAutostart"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
+
+                    <!-- Emergency unlock feature -->
+                    <LinearLayout
+                        android:id="@+id/rowEmergency"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:padding="14dp"
+                        android:background="?attr/selectableItemBackground">
+
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/security_24"
+                            app:tint="?attr/colorOnSurface" />
+
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:textAppearance="?attr/textAppearanceBody1"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/pref_emergency_title" />
+
+                            <TextView
+                                android:textAppearance="?attr/textAppearanceBody2"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/pref_emergency_summary" />
+                        </LinearLayout>
+
+                        <com.google.android.material.switchmaterial.SwitchMaterial
+                            android:id="@+id/switchEmergency"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textOff=""
+                            android:textOn=""
+                            app:showText="false" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Display & shortcuts overview -->
+            <TextView
+                android:id="@+id/tvDisplayControlsSection"
+                android:textAppearance="?attr/textAppearanceSubtitle1"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="22dp"
+                android:layout_marginBottom="10dp"
+                android:gravity="center_vertical"
+                android:text="@string/toggle_section_ui"
+                android:drawablePadding="8dp"
+                app:drawableStartCompat="@drawable/dashboard_24"
+                app:drawableTint="?attr/colorOnSurface" />
+
+            <TextView
+                android:id="@+id/tvUiSectionSummary"
+                android:textAppearance="?attr/textAppearanceBody2"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:alpha="0.82"
+                android:text="@string/toggle_section_ui_summary" />
+
+            <!-- In-app Home: Switchly Home cards and shortcuts -->
+            <TextView
+                android:id="@+id/tvDisplayHomeSection"
+                android:textAppearance="?attr/textAppearanceSubtitle1"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="4dp"
+                android:gravity="center_vertical"
+                android:text="@string/toggle_subsection_in_app_home"
+                android:drawablePadding="8dp"
+                app:drawableStartCompat="@drawable/dashboard_24"
+                app:drawableTint="?attr/colorOnSurface" />
+
+            <TextView
+                android:id="@+id/tvDisplayHomeSectionSummary"
+                android:textAppearance="?attr/textAppearanceBody2"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:alpha="0.82"
+                android:text="@string/toggle_subsection_in_app_home_summary" />
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardDisplayHomeControls"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardCornerRadius="20dp"
+                app:cardElevation="2dp"
+                app:cardUseCompatPadding="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="6dp">
+
+                    <LinearLayout
+                        android:id="@+id/rowHomeLayoutDetailed"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:padding="14dp"
+                        android:background="?attr/selectableItemBackground">
+
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/dashboard_24"
+                            app:tint="?attr/colorOnSurface" />
+
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:textAppearance="?attr/textAppearanceBody1"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/pref_home_layout_mode_title" />
+
+                            <TextView
+                                android:id="@+id/tvHomeLayoutModeSummary"
+                                android:textAppearance="?attr/textAppearanceBody2"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/pref_home_layout_mode_summary" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvHomeLayoutModeValue"
+                            android:textAppearance="?attr/textAppearanceBody2"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:alpha="0.82"
+                            android:text="@string/home_layout_detailed" />
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:layout_marginStart="8dp"
+                            android:alpha="0.6"
+                            android:contentDescription="@string/open"
+                            android:src="@drawable/keyboard_arrow_right_24" />
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/dividerAfterHomeLayoutDetailed"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
+
+                    <LinearLayout
+                        android:id="@+id/rowHomeLayoutCustom"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:padding="14dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:visibility="gone">
+
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/tune_24"
+                            app:tint="?attr/colorOnSurface" />
+
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:textAppearance="?attr/textAppearanceBody1"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/pref_home_layout_custom_title" />
+
+                            <TextView
+                                android:textAppearance="?attr/textAppearanceBody2"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/pref_home_layout_custom_summary" />
+                        </LinearLayout>
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:layout_marginStart="8dp"
+                            android:alpha="0.6"
+                            android:contentDescription="@string/open"
+                            android:src="@drawable/keyboard_arrow_right_24" />
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/dividerAfterHomeLayoutCustom"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="?attr/colorOnSurface"
+                        android:visibility="gone"
+                        android:alpha="0.12" />
+
+                    <LinearLayout
+                        android:id="@+id/rowShowQuickActions"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:padding="14dp"
+                        android:background="?attr/selectableItemBackground">
+
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/apps_24"
+                            app:tint="?attr/colorOnSurface" />
+
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:textAppearance="?attr/textAppearanceBody1"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/pref_show_quick_actions_title" />
+
+                            <TextView
+                                android:textAppearance="?attr/textAppearanceBody2"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/pref_show_quick_actions_summary" />
+                        </LinearLayout>
+
+                        <com.google.android.material.switchmaterial.SwitchMaterial
+                            android:id="@+id/switchShowQuickActions"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textOff=""
+                            android:textOn=""
+                            app:showText="false" />
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/dividerAfterShowQuickActions"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
+
+                    <LinearLayout
+                        android:id="@+id/rowShowTemporaryMode"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:padding="14dp"
+                        android:background="?attr/selectableItemBackground">
+
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/schedule_24"
+                            app:tint="?attr/colorOnSurface" />
+
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:textAppearance="?attr/textAppearanceBody1"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/pref_show_temporary_mode_title" />
+
+                            <TextView
+                                android:textAppearance="?attr/textAppearanceBody2"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/pref_show_temporary_mode_summary" />
+                        </LinearLayout>
+
+                        <com.google.android.material.switchmaterial.SwitchMaterial
+                            android:id="@+id/switchShowTemporaryMode"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textOff=""
+                            android:textOn=""
+                            app:showText="false" />
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/dividerAfterShowTemporaryMode"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
+
+                    <LinearLayout
+                        android:id="@+id/rowLockActiveTemporaryTimer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:padding="14dp"
+                        android:background="?attr/selectableItemBackground">
+
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/lock_24"
+                            app:tint="?attr/colorOnSurface" />
+
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:textAppearance="?attr/textAppearanceBody1"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/pref_lock_active_temporary_timer_title" />
+
+                            <TextView
+                                android:textAppearance="?attr/textAppearanceBody2"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/pref_lock_active_temporary_timer_summary" />
+                        </LinearLayout>
+
+                        <com.google.android.material.switchmaterial.SwitchMaterial
+                            android:id="@+id/switchLockActiveTemporaryTimer"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textOff=""
+                            android:textOn=""
+                            app:showText="false" />
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/dividerAfterLockActiveTemporaryTimer"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
+
+                    <LinearLayout
+                        android:id="@+id/rowShowActiveDuration"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:padding="14dp"
+                        android:background="?attr/selectableItemBackground">
+
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/bar_chart_24"
+                            app:tint="?attr/colorPrimary" />
+
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:textAppearance="?attr/textAppearanceBody1"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/pref_show_active_duration_title" />
+
+                            <TextView
+                                android:textAppearance="?attr/textAppearanceBody2"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/pref_show_active_duration_summary" />
+                        </LinearLayout>
+
+                        <com.google.android.material.switchmaterial.SwitchMaterial
+                            android:id="@+id/switchShowActiveDuration"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textOff=""
+                            android:textOn=""
+                            app:showText="false" />
+                    </LinearLayout>
+
+                    <View
+                        android:id="@+id/dividerAfterShowActiveDuration"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
+
+                    <LinearLayout
+                        android:id="@+id/rowShowEmergencyUnlock"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:padding="14dp"
+                        android:background="?attr/selectableItemBackground">
+
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/security_24"
+                            app:tint="?attr/colorOnSurface" />
+
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:textAppearance="?attr/textAppearanceBody1"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/pref_show_emergency_unlock_title" />
+
+                            <TextView
+                                android:textAppearance="?attr/textAppearanceBody2"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/pref_show_emergency_unlock_summary" />
+                        </LinearLayout>
+
+                        <com.google.android.material.switchmaterial.SwitchMaterial
+                            android:id="@+id/switchShowEmergencyUnlock"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textOff=""
+                            android:textOn=""
+                            app:showText="false" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Tiles: Android Quick Settings tiles -->
+            <TextView
+                android:id="@+id/tvDisplayTilesSection"
+                android:textAppearance="?attr/textAppearanceSubtitle1"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:layout_marginBottom="4dp"
+                android:gravity="center_vertical"
+                android:text="@string/toggle_subsection_tiles"
+                android:drawablePadding="8dp"
+                app:drawableStartCompat="@drawable/toggle_on_24"
+                app:drawableTint="?attr/colorOnSurface" />
+
+            <TextView
+                android:id="@+id/tvDisplayTilesSectionSummary"
+                android:textAppearance="?attr/textAppearanceBody2"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:alpha="0.82"
+                android:text="@string/toggle_subsection_tiles_summary" />
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardDisplayTileControls"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardCornerRadius="20dp"
+                app:cardElevation="2dp"
+                app:cardUseCompatPadding="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="6dp">
+
                     <LinearLayout
                         android:id="@+id/rowQuickTile"
                         android:layout_width="match_parent"
@@ -1355,9 +2112,9 @@
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
+                            android:contentDescription="@null"
                             android:src="@drawable/dashboard_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
+                            app:tint="?attr/colorOnSurface" />
 
                         <Space
                             android:layout_width="14dp"
@@ -1370,17 +2127,17 @@
                             android:orientation="vertical">
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
+                                android:textAppearance="?attr/textAppearanceBody1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/pref_qs_tile_title" />
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
+                                android:id="@+id/tvQuickTileSummary"
+                                android:textAppearance="?attr/textAppearanceBody2"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:id="@+id/tvQuickTileSummary"
                                 android:text="@string/pref_qs_tile_summary" />
                         </LinearLayout>
 
@@ -1388,18 +2145,18 @@
                             android:id="@+id/ivQuickTileChevron"
                             android:layout_width="20dp"
                             android:layout_height="20dp"
-                            android:src="@drawable/arrow_forward_ios_24"
-                            app:tint="?attr/colorOnSurface"
                             android:alpha="0.55"
-                            android:contentDescription="@null" />
+                            android:contentDescription="@null"
+                            android:src="@drawable/open_in_new_24"
+                            app:tint="?attr/colorOnSurface" />
                     </LinearLayout>
 
                     <View
                         android:id="@+id/dividerAfterQuickTile"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
 
                     <LinearLayout
                         android:id="@+id/rowQrQuickTile"
@@ -1413,11 +2170,13 @@
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
+                            android:contentDescription="@null"
                             android:src="@drawable/qr_code_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
+                            app:tint="?attr/colorOnSurface" />
 
-                        <Space android:layout_width="14dp" android:layout_height="1dp" />
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -1426,17 +2185,17 @@
                             android:orientation="vertical">
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
+                                android:textAppearance="?attr/textAppearanceBody1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/pref_qr_qs_tile_title" />
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
+                                android:id="@+id/tvQrQuickTileSummary"
+                                android:textAppearance="?attr/textAppearanceBody2"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:id="@+id/tvQrQuickTileSummary"
                                 android:text="@string/pref_qr_qs_tile_summary" />
                         </LinearLayout>
 
@@ -1444,18 +2203,18 @@
                             android:id="@+id/ivQrQuickTileChevron"
                             android:layout_width="20dp"
                             android:layout_height="20dp"
-                            android:src="@drawable/arrow_forward_ios_24"
-                            app:tint="?attr/colorOnSurface"
                             android:alpha="0.55"
-                            android:contentDescription="@null" />
+                            android:contentDescription="@null"
+                            android:src="@drawable/open_in_new_24"
+                            app:tint="?attr/colorOnSurface" />
                     </LinearLayout>
 
                     <View
                         android:id="@+id/dividerAfterQrQuickTile"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
 
                     <LinearLayout
                         android:id="@+id/rowBarcodeQuickTile"
@@ -1469,11 +2228,13 @@
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
+                            android:contentDescription="@null"
                             android:src="@drawable/barcode_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
+                            app:tint="?attr/colorOnSurface" />
 
-                        <Space android:layout_width="14dp" android:layout_height="1dp" />
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -1482,17 +2243,17 @@
                             android:orientation="vertical">
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
+                                android:textAppearance="?attr/textAppearanceBody1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/pref_barcode_qs_tile_title" />
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
+                                android:id="@+id/tvBarcodeQuickTileSummary"
+                                android:textAppearance="?attr/textAppearanceBody2"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:id="@+id/tvBarcodeQuickTileSummary"
                                 android:text="@string/pref_barcode_qs_tile_summary" />
                         </LinearLayout>
 
@@ -1500,52 +2261,51 @@
                             android:id="@+id/ivBarcodeQuickTileChevron"
                             android:layout_width="20dp"
                             android:layout_height="20dp"
-                            android:src="@drawable/arrow_forward_ios_24"
-                            app:tint="?attr/colorOnSurface"
                             android:alpha="0.55"
-                            android:contentDescription="@null" />
+                            android:contentDescription="@null"
+                            android:src="@drawable/open_in_new_24"
+                            app:tint="?attr/colorOnSurface" />
                     </LinearLayout>
 
                     <View
                         android:id="@+id/dividerAfterBarcodeQuickTile"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
-
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Protection -->
+            <!-- Widgets: Android home-screen widgets -->
             <TextView
-                android:id="@+id/tvSafetyControlsSection"
-                style="@style/TextAppearance.MaterialComponents.Subtitle1"
+                android:id="@+id/tvDisplayWidgetsSection"
+                android:textAppearance="?attr/textAppearanceSubtitle1"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="22dp"
-                android:text="@string/toggle_section_protection"
+                android:layout_marginTop="18dp"
+                android:layout_marginBottom="4dp"
                 android:gravity="center_vertical"
-                app:drawableStartCompat="@drawable/security_24"
+                android:text="@string/toggle_subsection_widgets"
                 android:drawablePadding="8dp"
-                app:drawableTint="?attr/colorOnSurface"
-                android:layout_marginBottom="10dp"/>
+                app:drawableStartCompat="@drawable/apps_24"
+                app:drawableTint="?attr/colorOnSurface" />
 
             <TextView
-                android:id="@+id/tvProtectionSectionSummary"
-                style="@style/TextAppearance.MaterialComponents.Body2"
+                android:id="@+id/tvDisplayWidgetsSectionSummary"
+                android:textAppearance="?attr/textAppearanceBody2"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="8dp"
                 android:alpha="0.82"
-                android:text="@string/toggle_section_protection_summary" />
+                android:text="@string/toggle_subsection_widgets_summary" />
 
             <com.google.android.material.card.MaterialCardView
-                android:id="@+id/cardSafetyControls"
+                android:id="@+id/cardDisplayWidgetControls"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:cardUseCompatPadding="true"
                 app:cardCornerRadius="20dp"
-                app:cardElevation="2dp">
+                app:cardElevation="2dp"
+                app:cardUseCompatPadding="true">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -1553,9 +2313,8 @@
                     android:orientation="vertical"
                     android:padding="6dp">
 
-                    <!-- Block notifications -->
                     <LinearLayout
-                        android:id="@+id/rowBlockNotifications"
+                        android:id="@+id/rowWidgetBarcode"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="horizontal"
@@ -1566,11 +2325,13 @@
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
-                            android:src="@drawable/notifications_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
+                            android:contentDescription="@null"
+                            android:src="@drawable/barcode_24"
+                            app:tint="?attr/colorPrimary" />
 
-                        <Space android:layout_width="14dp" android:layout_height="1dp"/>
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -1579,37 +2340,38 @@
                             android:orientation="vertical">
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
+                                android:textAppearance="?attr/textAppearanceBody1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="@string/pref_block_notifications_title" />
+                                android:text="@string/pref_widget_barcode_title" />
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
+                                android:textAppearance="?attr/textAppearanceBody2"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="@string/pref_block_notifications_summary" />
+                                android:text="@string/pref_widget_barcode_summary" />
                         </LinearLayout>
 
-                        <com.google.android.material.switchmaterial.SwitchMaterial
-                            android:id="@+id/switchBlockNotifications"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:textOn=""
-                            android:textOff=""
-                            app:showText="false"/>
+                        <ImageView
+                            android:id="@+id/ivWidgetBarcodeChevron"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:alpha="0.55"
+                            android:contentDescription="@null"
+                            android:src="@drawable/keyboard_arrow_right_24"
+                            app:tint="?attr/colorOnSurface" />
                     </LinearLayout>
 
                     <View
+                        android:id="@+id/dividerAfterWidgetBarcode"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
 
-                    <!-- Autostart -->
                     <LinearLayout
-                        android:id="@+id/rowAutostart"
+                        android:id="@+id/rowWidgetQr"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="horizontal"
@@ -1620,11 +2382,13 @@
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
-                            android:src="@drawable/battery_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
+                            android:contentDescription="@null"
+                            android:src="@drawable/qr_code_24"
+                            app:tint="?attr/colorPrimary" />
 
-                        <Space android:layout_width="14dp" android:layout_height="1dp"/>
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -1633,84 +2397,38 @@
                             android:orientation="vertical">
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
+                                android:textAppearance="?attr/textAppearanceBody1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="@string/pref_autostart_title" />
+                                android:text="@string/pref_widget_qr_title" />
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
+                                android:textAppearance="?attr/textAppearanceBody2"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="@string/pref_autostart_summary" />
+                                android:text="@string/pref_widget_qr_summary" />
                         </LinearLayout>
 
-                        <com.google.android.material.switchmaterial.SwitchMaterial
-                            android:id="@+id/switchAutostart"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:textOn=""
-                            android:textOff=""
-                            app:showText="false"/>
+                        <ImageView
+                            android:id="@+id/ivWidgetQrChevron"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:alpha="0.55"
+                            android:contentDescription="@null"
+                            android:src="@drawable/keyboard_arrow_right_24"
+                            app:tint="?attr/colorOnSurface" />
                     </LinearLayout>
 
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- UI & Info -->
-            <TextView
-                android:id="@+id/tvDisplayControlsSection"
-                style="@style/TextAppearance.MaterialComponents.Subtitle1"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="22dp"
-                android:text="@string/toggle_section_ui"
-                android:gravity="center_vertical"
-                app:drawableStartCompat="@drawable/dashboard_24"
-                android:drawablePadding="8dp"
-                app:drawableTint="?attr/colorOnSurface"
-                android:layout_marginBottom="10dp"/>
-
-            <TextView
-                android:id="@+id/tvUiSectionSummary"
-                style="@style/TextAppearance.MaterialComponents.Body2"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:alpha="0.82"
-                android:text="@string/toggle_section_ui_summary" />
-
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/cardDisplayControls"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                app:cardUseCompatPadding="true"
-                app:cardCornerRadius="20dp"
-                app:cardElevation="2dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="6dp">
-
-                    <!-- Home shortcuts visibility -->
-                    <TextView
-                        style="@style/TextAppearance.MaterialComponents.Caption"
+                    <View
+                        android:id="@+id/dividerAfterWidgetQr"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:paddingStart="14dp"
-                        android:paddingTop="10dp"
-                        android:paddingEnd="14dp"
-                        android:paddingBottom="4dp"
-                        android:alpha="0.72"
-                        android:text="@string/toggle_subsection_home_shortcuts"
-                        android:visibility="gone" />
+                        android:layout_height="1dp"
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
 
-                    <!-- Show temporary mode on Home -->
                     <LinearLayout
-                        android:id="@+id/rowShowTemporaryMode"
+                        android:id="@+id/rowWidgetNextSchedule"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="horizontal"
@@ -1721,11 +2439,13 @@
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
+                            android:contentDescription="@null"
                             android:src="@drawable/schedule_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
+                            app:tint="?attr/colorPrimary" />
 
-                        <Space android:layout_width="14dp" android:layout_height="1dp"/>
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -1734,37 +2454,38 @@
                             android:orientation="vertical">
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
+                                android:textAppearance="?attr/textAppearanceBody1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="@string/pref_show_temporary_mode_title" />
+                                android:text="@string/pref_widget_next_schedule_title" />
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
+                                android:textAppearance="?attr/textAppearanceBody2"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="@string/pref_show_temporary_mode_summary" />
+                                android:text="@string/pref_widget_next_schedule_summary" />
                         </LinearLayout>
 
-                        <com.google.android.material.switchmaterial.SwitchMaterial
-                            android:id="@+id/switchShowTemporaryMode"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:textOn=""
-                            android:textOff=""
-                            app:showText="false"/>
+                        <ImageView
+                            android:id="@+id/ivWidgetNextScheduleChevron"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:alpha="0.55"
+                            android:contentDescription="@null"
+                            android:src="@drawable/keyboard_arrow_right_24"
+                            app:tint="?attr/colorOnSurface" />
                     </LinearLayout>
 
                     <View
+                        android:id="@+id/dividerAfterWidgetNextSchedule"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
 
-                    <!-- Show emergency unlock on Home -->
                     <LinearLayout
-                        android:id="@+id/rowShowEmergencyUnlock"
+                        android:id="@+id/rowWidgetActiveTimer"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="horizontal"
@@ -1775,11 +2496,13 @@
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
-                            android:src="@drawable/security_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
+                            android:contentDescription="@null"
+                            android:src="@drawable/schedule_24"
+                            app:tint="?attr/colorPrimary" />
 
-                        <Space android:layout_width="14dp" android:layout_height="1dp"/>
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -1788,50 +2511,38 @@
                             android:orientation="vertical">
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
+                                android:textAppearance="?attr/textAppearanceBody1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="@string/pref_show_emergency_unlock_title" />
+                                android:text="@string/pref_widget_active_timer_title" />
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
+                                android:textAppearance="?attr/textAppearanceBody2"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="@string/pref_show_emergency_unlock_summary" />
+                                android:text="@string/pref_widget_active_timer_summary" />
                         </LinearLayout>
 
-                        <com.google.android.material.switchmaterial.SwitchMaterial
-                            android:id="@+id/switchShowEmergencyUnlock"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:textOn=""
-                            android:textOff=""
-                            app:showText="false"/>
+                        <ImageView
+                            android:id="@+id/ivWidgetActiveTimerChevron"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:alpha="0.55"
+                            android:contentDescription="@null"
+                            android:src="@drawable/keyboard_arrow_right_24"
+                            app:tint="?attr/colorOnSurface" />
                     </LinearLayout>
 
                     <View
+                        android:id="@+id/dividerAfterWidgetActiveTimer"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
 
-                    <!-- Helper features -->
-                    <TextView
-                        style="@style/TextAppearance.MaterialComponents.Caption"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:paddingStart="14dp"
-                        android:paddingTop="10dp"
-                        android:paddingEnd="14dp"
-                        android:paddingBottom="4dp"
-                        android:alpha="0.72"
-                        android:text="@string/toggle_subsection_helper_features"
-                        android:visibility="gone" />
-
-                    <!-- Emergency feature -->
                     <LinearLayout
-                        android:id="@+id/rowEmergency"
+                        android:id="@+id/rowWidgetBlockedNotifications"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="horizontal"
@@ -1842,11 +2553,13 @@
                         <ImageView
                             android:layout_width="22dp"
                             android:layout_height="22dp"
-                            android:src="@drawable/security_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
+                            android:contentDescription="@null"
+                            android:src="@drawable/notifications_24"
+                            app:tint="?attr/colorPrimary" />
 
-                        <Space android:layout_width="14dp" android:layout_height="1dp"/>
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -1855,136 +2568,30 @@
                             android:orientation="vertical">
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
+                                android:textAppearance="?attr/textAppearanceBody1"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="@string/pref_emergency_title" />
+                                android:text="@string/pref_widget_blocked_notifications_title" />
 
                             <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
+                                android:textAppearance="?attr/textAppearanceBody2"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="@string/pref_emergency_summary" />
+                                android:text="@string/pref_widget_blocked_notifications_summary" />
                         </LinearLayout>
-
-                        <com.google.android.material.switchmaterial.SwitchMaterial
-                            android:id="@+id/switchEmergency"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:textOn=""
-                            android:textOff=""
-                            app:showText="false"/>
-                    </LinearLayout>
-
-                    <View
-                        android:id="@+id/dividerAfterEmergency"
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:alpha="0.12"
-                        android:background="?attr/colorOnSurface" />
-
-                    <!-- Show quick actions -->
-                    <LinearLayout
-                        android:id="@+id/rowShowQuickActions"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:padding="14dp"
-                        android:background="?attr/selectableItemBackground">
 
                         <ImageView
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
-                            android:src="@drawable/apps_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
-
-                        <Space android:layout_width="14dp" android:layout_height="1dp"/>
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-
-                            <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/pref_show_quick_actions_title" />
-
-                            <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:text="@string/pref_show_quick_actions_summary" />
-                        </LinearLayout>
-
-                        <com.google.android.material.switchmaterial.SwitchMaterial
-                            android:id="@+id/switchShowQuickActions"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:textOn=""
-                            android:textOff=""
-                            app:showText="false"/>
+                            android:id="@+id/ivWidgetBlockedNotificationsChevron"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:alpha="0.55"
+                            android:contentDescription="@null"
+                            android:src="@drawable/keyboard_arrow_right_24"
+                            app:tint="?attr/colorOnSurface" />
                     </LinearLayout>
-
-                    <!-- Show next schedule -->
-                    <LinearLayout
-                        android:id="@+id/rowShowNextSchedule"
-                        android:layout_width="match_parent"
-                        android:visibility="gone"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:padding="14dp"
-                        android:background="?attr/selectableItemBackground">
-
-                        <ImageView
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
-                            android:src="@drawable/dashboard_24"
-                            app:tint="?attr/colorOnSurface"
-                            android:contentDescription="@null" />
-
-                        <Space android:layout_width="14dp" android:layout_height="1dp"/>
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-
-                            <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body1"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/pref_show_next_schedule_title" />
-
-                            <TextView
-                                style="@style/TextAppearance.MaterialComponents.Body2"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:text="@string/pref_show_next_schedule_summary" />
-                        </LinearLayout>
-
-                        <com.google.android.material.switchmaterial.SwitchMaterial
-                            android:id="@+id/switchShowNextSchedule"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:textOn=""
-                            android:textOff=""
-                            app:showText="false"/>
-                    </LinearLayout>
-
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
-
         </LinearLayout>
     </ScrollView>
-
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

@@ -29,8 +29,9 @@ import at.saltyy.switchly.util.PermissionUtils
 
 /**
  * Blocking runtime selector.
- * Switchly is now Accessibility-only: we rely entirely on [SwitchlyAccessibilityService].
- * Accessibility is managed by the system, therefore there is no app-blocking foreground service that we need to start/stop.
+ * Full protection uses [SwitchlyAccessibilityService].
+ * On Android 16 devices enrolled in Advanced Protection, Accessibility can be unavailable; in that specific case Switchly may start a limited UsageEvents-based whole-app fallback.
+ * Website and in-app protection remain Accessibility-only.
  */
 object BlockingRuntime {
 
@@ -111,10 +112,13 @@ object BlockingRuntime {
             putBoolean(KEY_A11Y_CONNECTED, true)
             putLong(KEY_A11Y_LAST_HEARTBEAT_MS, now)
         }
+        runCatching { at.saltyy.switchly.util.ProtectionStatusNotifier.onAccessibilityHeartbeat(ctx) }
     }
 
     fun markAccessibilityEvent(ctx: Context, pkg: String, eventType: Int) {
-        if (pkg.isBlank()) return
+        if (pkg.isBlank()) {
+            return
+        }
         prefs(ctx).edit {
             putLong(KEY_A11Y_LAST_EVENT_WALL_MS, System.currentTimeMillis())
             putString(KEY_A11Y_LAST_EVENT_PKG, pkg)
@@ -123,7 +127,9 @@ object BlockingRuntime {
     }
 
     fun markForegroundPackage(ctx: Context, pkg: String, source: String) {
-        if (pkg.isBlank()) return
+        if (pkg.isBlank()) {
+            return
+        }
         prefs(ctx).edit {
             putLong(KEY_FOREGROUND_LAST_WALL_MS, System.currentTimeMillis())
             putString(KEY_FOREGROUND_LAST_PKG, pkg)
@@ -140,7 +146,9 @@ object BlockingRuntime {
     }
 
     fun markBlockingCheck(ctx: Context, pkg: String, reason: String, details: String = "") {
-        if (pkg.isBlank()) return
+        if (pkg.isBlank()) {
+            return
+        }
         prefs(ctx).edit {
             putLong(KEY_BLOCK_CHECK_LAST_WALL_MS, System.currentTimeMillis())
             putString(KEY_BLOCK_CHECK_LAST_PKG, pkg)
@@ -150,7 +158,9 @@ object BlockingRuntime {
     }
 
     fun markBlockShown(ctx: Context, pkg: String, details: String = "") {
-        if (pkg.isBlank()) return
+        if (pkg.isBlank()) {
+            return
+        }
         prefs(ctx).edit {
             putLong(KEY_BLOCK_SHOWN_LAST_WALL_MS, System.currentTimeMillis())
             putString(KEY_BLOCK_SHOWN_LAST_PKG, pkg)
@@ -159,7 +169,9 @@ object BlockingRuntime {
     }
 
     fun markBlockerLaunchRequested(ctx: Context, pkg: String, details: String = "") {
-        if (pkg.isBlank()) return
+        if (pkg.isBlank()) {
+            return
+        }
         prefs(ctx).edit {
             putLong(KEY_BLOCKER_LAUNCH_LAST_WALL_MS, System.currentTimeMillis())
             putString(KEY_BLOCKER_LAUNCH_LAST_PKG, pkg)
@@ -168,7 +180,9 @@ object BlockingRuntime {
     }
 
     fun markBlockerVerify(ctx: Context, pkg: String, details: String = "") {
-        if (pkg.isBlank()) return
+        if (pkg.isBlank()) {
+            return
+        }
         prefs(ctx).edit {
             putLong(KEY_BLOCKER_VERIFY_LAST_WALL_MS, System.currentTimeMillis())
             putString(KEY_BLOCKER_VERIFY_LAST_PKG, pkg)
@@ -185,7 +199,9 @@ object BlockingRuntime {
     }
 
     fun markMultiWindowBlock(ctx: Context, pkg: String, details: String = "") {
-        if (pkg.isBlank()) return
+        if (pkg.isBlank()) {
+            return
+        }
         prefs(ctx).edit {
             putLong(KEY_MULTIWINDOW_BLOCK_LAST_WALL_MS, System.currentTimeMillis())
             putString(KEY_MULTIWINDOW_BLOCK_LAST_PKG, pkg)
@@ -209,12 +225,16 @@ object BlockingRuntime {
     fun isAccessibilityActive(ctx: Context): Boolean {
         // Accessibility must be enabled in Settings AND service heartbeat must be fresh.
         // This catches force-stop/OEM kill cases where the toggle may still look enabled, but blocking is currently not enforced.
-        if (!isAccessibilityEnabledInSettings(ctx)) return false
+        if (!isAccessibilityEnabledInSettings(ctx)) {
+            return false
+        }
 
         val p = prefs(ctx)
         val connected = p.getBoolean(KEY_A11Y_CONNECTED, false)
         val last = p.getLong(KEY_A11Y_LAST_HEARTBEAT_MS, 0L)
-        if (!connected || last <= 0L) return false
+        if (!connected || last <= 0L) {
+            return false
+        }
 
         val age = SystemClock.elapsedRealtime() - last
         return age in 0..A11Y_HEARTBEAT_STALE_MS
@@ -266,10 +286,10 @@ object BlockingRuntime {
         )
     }
 
-    // No-op in the Accessibility-only runtime.
     fun ensureRunning(ctx: Context) {
-        // Accessibility-only runtime: nothing to start here.
-        // But we do refresh the "protection inactive" notification state and reconcile auto-blocked new apps.
+        // Full enforcement is system-managed through Accessibility.
+        // Advanced Protection may make that runtime unavailable, so reconcile the limited UsageEvents fallback as well.
+        // We also refresh protection health and reconcile auto-blocked new apps.
         runCatching {
             val changed = ProfileStore.reconcileAutoBlockNewApps(ctx)
             if (changed > 0) {
@@ -277,16 +297,21 @@ object BlockingRuntime {
             }
         }
         runCatching { at.saltyy.switchly.util.ProtectionStatusNotifier.refresh(ctx) }
+        runCatching { OemAccessibilityKeepAlive.sync(ctx) }
+        runCatching { UsageAccessFallbackBlocking.sync(ctx) }
     }
 
     /**
-     * No-op in the Accessibility-only runtime.
-     * Callers may still call this when the user disables Switchly.
+     * Stops app-managed fallback runtime pieces when Switchly is disabled.
+     * Accessibility itself remains system-managed and is never toggled by Switchly.
      */
     fun stop(ctx: Context) {
         // When Switchly is turned off or temporarily disabled, clear stale blocker UI/state.
         runCatching { BlockerActivity.clearVisibilityState("runtime_stop") }
         runCatching { AppLogStore.append(ctx, "Blocking", "Runtime stopped and blocker state cleared") }
         runCatching { at.saltyy.switchly.util.ProtectionStatusNotifier.refresh(ctx) }
+        // sync() reads the real persisted Switchly state, so transient UI flows cannot accidentally tear down a runtime that should still be active.
+        runCatching { OemAccessibilityKeepAlive.sync(ctx) }
+        runCatching { UsageAccessFallbackBlocking.sync(ctx) }
     }
 }

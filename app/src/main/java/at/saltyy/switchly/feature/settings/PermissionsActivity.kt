@@ -20,46 +20,60 @@
 package at.saltyy.switchly.feature.settings
 
 import android.Manifest
-import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
-import android.os.PowerManager
 import android.provider.Settings
-import android.text.SpannableStringBuilder
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
-import android.widget.ImageView
+import android.view.ViewGroup
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.NotificationManagerCompat
+import androidx.appcompat.widget.AppCompatTextView
+import androidx.appcompat.widget.Toolbar
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
-import androidx.core.text.bold
+import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import at.saltyy.switchly.R
 import at.saltyy.switchly.blocking.BlockingRuntime
+import at.saltyy.switchly.blocking.OemAccessibilityKeepAlive
+import at.saltyy.switchly.blocking.UsageAccessFallbackBlocking
 import at.saltyy.switchly.data.prefs.AppPreferences
+import at.saltyy.switchly.data.prefs.AutomationModeStore
 import at.saltyy.switchly.data.prefs.ExactAlarmPermissionSync
+import at.saltyy.switchly.data.prefs.NfcUidPairingStore
 import at.saltyy.switchly.data.prefs.NotificationBlockStore
 import at.saltyy.switchly.data.prefs.ScheduleStore
 import at.saltyy.switchly.data.prefs.SwitchModeStore
+import at.saltyy.switchly.feature.faq.FaqActivity
 import at.saltyy.switchly.feature.usage.UsageStatsRepo
 import at.saltyy.switchly.theme.AccentColor
 import at.saltyy.switchly.theme.CustomAccentApplier
 import at.saltyy.switchly.ui.EdgeToEdgeUtils
 import at.saltyy.switchly.ui.ThemeUtils
 import at.saltyy.switchly.ui.dialog.showAccented
+import at.saltyy.switchly.ui.dialog.SwitchlyInfoRow
+import at.saltyy.switchly.ui.dialog.showSwitchlyInfoDialog
+import at.saltyy.switchly.util.BatteryOptimizationRequest
+import at.saltyy.switchly.util.AdvancedProtectionCompat
 import at.saltyy.switchly.util.BatteryOptimizationCompat
 import at.saltyy.switchly.util.LocaleHelper
+import at.saltyy.switchly.util.NfcLaunchAccessCompat
+import at.saltyy.switchly.util.PermissionSetupChecks
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import java.text.DateFormat
-import java.util.Date
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -76,22 +90,12 @@ class PermissionsActivity : AppCompatActivity() {
         OK,
         APPROX_ONLY,
         BACKGROUND_MISSING,
+        NEARBY_WIFI_MISSING,
         MISSING
     }
 
-    private lateinit var cardPermissionHeartbeat: View
-    private lateinit var rowStatusTop: View
-    private lateinit var dividerStatus: View
-    private lateinit var ivStatusIcon: ImageView
-    private lateinit var tvStatusTitle: TextView
-    private lateinit var tvPermissionHeartbeatStatus: TextView
-    private lateinit var tvPermissionLastChecked: TextView
-    private lateinit var rowStatusAction: View
-    private lateinit var tvStatusActionTitle: TextView
-    private lateinit var btnPermissionRecheck: MaterialButton
+    private lateinit var permissionStatusButton: AppCompatTextView
 
-    private var lastPermissionHealthCheckMs: Long = 0L
-    private var hideHealthCheckCard: Boolean = false
     private var lastMissingPermissionCount: Int = 0
     private var lastHasAccessibilityMismatch: Boolean = false
 
@@ -103,6 +107,7 @@ class PermissionsActivity : AppCompatActivity() {
     private lateinit var tvBluetoothStatus: TextView
     private lateinit var tvBatteryStatus: TextView
     private lateinit var tvExactAlarmsStatus: TextView
+    private lateinit var tvNfcStatus: TextView
 
     private lateinit var btnWhyNotifications: View
     private lateinit var btnWhyNotificationAccess: View
@@ -113,6 +118,7 @@ class PermissionsActivity : AppCompatActivity() {
     private lateinit var btnWhyBattery: View
     private lateinit var btnWhyAutostart: View
     private lateinit var btnWhyExactAlarms: View
+    private lateinit var btnWhyNfc: View
 
     private lateinit var btnOpenNotifications: MaterialButton
     private lateinit var btnOpenNotificationAccess: MaterialButton
@@ -126,6 +132,7 @@ class PermissionsActivity : AppCompatActivity() {
     private lateinit var btnOpenBattery: MaterialButton
     private lateinit var btnOpenAutostart: MaterialButton
     private lateinit var btnOpenExactAlarms: MaterialButton
+    private lateinit var btnOpenNfc: MaterialButton
 
     private lateinit var groupAutostart: View
     private lateinit var tvAutostartHint: TextView
@@ -145,27 +152,11 @@ class PermissionsActivity : AppCompatActivity() {
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         toolbar.setNavigationOnClickListener { finish() }
         toolbar.setBackgroundColor(AccentColor.getToolbarColor(this))
+        val toolbarIconColor = toolbarForegroundColor()
+        toolbar.navigationIcon?.mutate()?.setTint(toolbarIconColor)
+        toolbar.setTitleTextColor(toolbarIconColor)
 
-        cardPermissionHeartbeat = findViewById(R.id.cardPermissionHeartbeat)
-        rowStatusTop = cardPermissionHeartbeat.findViewById(R.id.rowStatusTop)
-        dividerStatus = cardPermissionHeartbeat.findViewById(R.id.dividerStatus)
-        ivStatusIcon = cardPermissionHeartbeat.findViewById(R.id.ivStatusIcon)
-        tvStatusTitle = cardPermissionHeartbeat.findViewById(R.id.tvStatusTitle)
-        tvPermissionHeartbeatStatus = cardPermissionHeartbeat.findViewById(R.id.tvStatusBody)
-        tvPermissionLastChecked = cardPermissionHeartbeat.findViewById(R.id.tvStatusFooter)
-        rowStatusAction = cardPermissionHeartbeat.findViewById(R.id.rowStatusAction)
-        tvStatusActionTitle = cardPermissionHeartbeat.findViewById(R.id.tvStatusActionTitle)
-        btnPermissionRecheck = cardPermissionHeartbeat.findViewById(R.id.btnStatusAction)
-
-        ivStatusIcon.setImageResource(R.drawable.security_24)
-        tvStatusActionTitle.visibility = View.GONE
-        btnPermissionRecheck.setText(R.string.permissions_health_recheck)
-        rowStatusAction.visibility = View.VISIBLE
-        tvPermissionHeartbeatStatus.visibility = View.VISIBLE
-        tvPermissionLastChecked.visibility = View.VISIBLE
-
-        hideHealthCheckCard = intent.getBooleanExtra(EXTRA_FROM_ONBOARDING, false) || intent.getBooleanExtra(EXTRA_FROM_TUTORIAL, false)
-        cardPermissionHeartbeat.visibility = if (hideHealthCheckCard) View.GONE else View.VISIBLE
+        setupPermissionStatusAction(toolbar)
 
         tvNotificationsStatus = findViewById(R.id.tvNotificationsStatus)
         tvNotificationAccessStatus = findViewById(R.id.tvNotificationAccessStatus)
@@ -175,6 +166,7 @@ class PermissionsActivity : AppCompatActivity() {
         tvBluetoothStatus = findViewById(R.id.tvBluetoothStatus)
         tvBatteryStatus = findViewById(R.id.tvBatteryStatus)
         tvExactAlarmsStatus = findViewById(R.id.tvExactAlarmsStatus)
+        tvNfcStatus = findViewById(R.id.tvNfcStatus)
 
         btnWhyNotifications = findViewById(R.id.btnWhyNotifications)
         btnWhyNotificationAccess = findViewById(R.id.btnWhyNotificationAccess)
@@ -185,6 +177,7 @@ class PermissionsActivity : AppCompatActivity() {
         btnWhyBattery = findViewById(R.id.btnWhyBattery)
         btnWhyAutostart = findViewById(R.id.btnWhyAutostart)
         btnWhyExactAlarms = findViewById(R.id.btnWhyExactAlarms)
+        btnWhyNfc = findViewById(R.id.btnWhyNfc)
 
         btnOpenNotifications = findViewById(R.id.btnOpenNotifications)
         btnOpenNotificationAccess = findViewById(R.id.btnOpenNotificationAccess)
@@ -198,24 +191,10 @@ class PermissionsActivity : AppCompatActivity() {
         btnOpenBattery = findViewById(R.id.btnOpenBattery)
         btnOpenAutostart = findViewById(R.id.btnOpenAutostart)
         btnOpenExactAlarms = findViewById(R.id.btnOpenExactAlarms)
+        btnOpenNfc = findViewById(R.id.btnOpenNfc)
 
         groupAutostart = findViewById(R.id.groupAutostart)
         tvAutostartHint = findViewById(R.id.tvAutostartHint)
-
-        btnPermissionRecheck.setOnClickListener {
-            updateUi(forceHeartbeat = true)
-
-            val msg = when {
-                lastHasAccessibilityMismatch -> getString(R.string.permissions_health_rechecked_with_mismatch)
-                lastMissingPermissionCount > 0 -> resources.getQuantityString(
-                    R.plurals.permissions_health_rechecked_missing,
-                    lastMissingPermissionCount,
-                    lastMissingPermissionCount
-                )
-                else -> getString(R.string.permissions_health_rechecked_all_good)
-            }
-            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-        }
 
         // OPEN buttons
         btnOpenNotifications.setOnClickListener {
@@ -253,11 +232,25 @@ class PermissionsActivity : AppCompatActivity() {
         }
 
         btnOpenAutostart.setOnClickListener {
-            openAppDetails()
+            startActivity(
+                FaqActivity.intent(
+                    context = this,
+                    category = FaqActivity.CATEGORY_BACKGROUND_ACCESS,
+                    questionResId = if (isVivoOrIqooDevice()) {
+                        R.string.faq_q_vivo_iqoo_background
+                    } else {
+                        R.string.faq_q_device_background_steps
+                    }
+                )
+            )
         }
 
         btnOpenExactAlarms.setOnClickListener {
             openExactAlarmSettings()
+        }
+
+        btnOpenNfc.setOnClickListener {
+            openNfcSettings()
         }
 
         btnReqLocation.setOnClickListener {
@@ -289,7 +282,13 @@ class PermissionsActivity : AppCompatActivity() {
         btnWhyAccessibility.setOnClickListener {
             showWhyDialog(
                 getString(R.string.permissions_accessibility_title),
-                getString(R.string.permissions_accessibility_desc)
+                getString(
+                    if (AdvancedProtectionCompat.isEnabled(this)) {
+                        R.string.permissions_accessibility_desc_advanced_protection
+                    } else {
+                        R.string.permissions_accessibility_desc
+                    }
+                )
             )
         }
 
@@ -317,7 +316,7 @@ class PermissionsActivity : AppCompatActivity() {
         btnWhyBattery.setOnClickListener {
             showWhyDialog(
                 getString(R.string.permissions_battery_title),
-                getString(R.string.permissions_battery_desc) + "\n\n" + getString(R.string.troubleshooting_battery_oem_note)
+                getString(R.string.permissions_battery_desc) + "\n\n" + getString(R.string.permissions_battery_oem_note)
             )
         }
 
@@ -331,11 +330,19 @@ class PermissionsActivity : AppCompatActivity() {
         btnWhyExactAlarms.setOnClickListener {
             showWhyDialog(
                 getString(R.string.permissions_exact_alarms_title),
-                getString(R.string.permissions_exact_alarms_summary) + "\n\n" + getString(R.string.troubleshooting_exact_alarms_note)
+                getString(R.string.permissions_exact_alarms_summary) + "\n\n" + getString(R.string.permissions_exact_alarms_note)
+            )
+        }
+
+        btnWhyNfc.setOnClickListener {
+            showWhyDialog(
+                getString(R.string.permissions_nfc_title),
+                getString(R.string.permissions_nfc_desc)
             )
         }
 
         updateUi()
+        focusRequestedSection()
 
         if (intent.getBooleanExtra(EXTRA_SHOW_ACCESSIBILITY_DISCLOSURE, false)) {
             findViewById<View>(R.id.root).post {
@@ -349,12 +356,20 @@ class PermissionsActivity : AppCompatActivity() {
         CustomAccentApplier.applyIfNeeded(this)
         ExactAlarmPermissionSync.syncAndReschedule(this, reason = "permissions_resume")
         updateUi()
+        lifecycleScope.launch {
+            delay(350)
+            updateUi()
+            delay(900)
+            updateUi()
+        }
     }
 
     private fun updateUi(forceHeartbeat: Boolean = false) {
-        val notificationsEnabled = NotificationManagerCompat.from(this).areNotificationsEnabled()
         val postNotifGranted = hasPostNotificationsPermission()
-        val notificationsOk = notificationsEnabled && postNotifGranted
+        val notificationsOk = PermissionSetupChecks.notificationsReady(
+            this,
+            requireListenerAccess = false
+        )
         val notificationAccessGranted = NotificationBlockStore.hasListenerAccess(this)
         val notificationBlockingEnabled = NotificationBlockStore.isEnabled(this)
 
@@ -365,6 +380,11 @@ class PermissionsActivity : AppCompatActivity() {
         val accessibilityEnabled = accessibilityRuntime
 
         val usageAccessOk = UsageStatsRepo.hasUsageAccess(this)
+        val advancedProtectionEnabled = AdvancedProtectionCompat.isEnabled(this)
+        if (advancedProtectionEnabled && SwitchModeStore.isEnabled(this)) {
+            runCatching { UsageAccessFallbackBlocking.sync(this) }
+        }
+        val fallbackRunning = UsageAccessFallbackBlocking.isRunning(this)
         val locationState = getLocationStateForWifi()
         val locationOk = locationState == LocationState.OK
 
@@ -381,10 +401,24 @@ class PermissionsActivity : AppCompatActivity() {
         val exactAlarmsRelevant = hasEnabledSchedules && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
         val permissionsLocked = SwitchModeStore.isEnabled(this) && SwitchModeStore.isNfcRequiredForDisable(this)
+        val nfcState = NfcLaunchAccessCompat.state(this)
+        val nfcRelevant = AutomationModeStore.isNfcAllowed(this) ||
+            runCatching { NfcUidPairingStore.getPairedUidsHex(this).isNotEmpty() }.getOrDefault(false)
+        val nfcMissing = nfcRelevant && nfcState in setOf(
+            NfcLaunchAccessCompat.State.NOT_ALLOWED,
+            NfcLaunchAccessCompat.State.NFC_DISABLED
+        )
 
         applyStatus(tvNotificationsStatus, notificationsOk)
         applyStatus(tvNotificationAccessStatus, notificationAccessGranted)
-        applyStatus(tvAccessibilityStatus, accessibilityEnabled)
+        applyAccessibilityStatus(
+            view = tvAccessibilityStatus,
+            runtimeActive = accessibilityRuntime,
+            enabledInSettings = accessibilityDirect,
+            advancedProtectionEnabled = advancedProtectionEnabled,
+            usageAccessEnabled = usageAccessOk,
+            fallbackRunning = fallbackRunning,
+        )
         applyStatus(tvUsageAccessStatus, usageAccessOk)
 
         btnOpenNotifications.text =
@@ -399,6 +433,7 @@ class PermissionsActivity : AppCompatActivity() {
 
         applyBatteryStatus(tvBatteryStatus, batteryOk)
         applyExactAlarmsStatus(tvExactAlarmsStatus, exactAlarmsOk)
+        applyNfcStatus(tvNfcStatus)
 
         // Location request button
         btnReqLocation.visibility = if (locationOk) View.GONE else View.VISIBLE
@@ -406,6 +441,7 @@ class PermissionsActivity : AppCompatActivity() {
             LocationState.MISSING -> getString(R.string.permissions_btn_set_permission)
             LocationState.APPROX_ONLY -> getString(R.string.permissions_btn_enable_precise)
             LocationState.BACKGROUND_MISSING -> getString(R.string.permissions_btn_enable_all_the_time)
+            LocationState.NEARBY_WIFI_MISSING -> getString(R.string.permissions_btn_set_permission)
             LocationState.OK -> getString(R.string.permissions_status_enabled)
         }
 
@@ -417,7 +453,7 @@ class PermissionsActivity : AppCompatActivity() {
         btnOpenBluetooth.visibility = View.VISIBLE
 
         // Battery request button
-        btnReqBattery.visibility = if (batteryRelevant && !batteryOk) View.VISIBLE else View.GONE
+        btnReqBattery.visibility = if (!batteryOk) View.VISIBLE else View.GONE
         btnOpenBattery.visibility = View.VISIBLE
 
         // Exact alarms button
@@ -425,11 +461,23 @@ class PermissionsActivity : AppCompatActivity() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) View.VISIBLE else View.GONE
         btnOpenExactAlarms.isEnabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
         btnOpenExactAlarms.alpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 1f else 0.55f
+        val nfcSupported = AutomationModeStore.isNfcSupported(this)
+        btnOpenNfc.visibility = View.VISIBLE
+        btnOpenNfc.isEnabled = nfcSupported
+        btnOpenNfc.alpha = if (nfcSupported) 1f else 0.55f
 
         // OEM autostart
         val showOem = isLikelyAggressiveOem()
         groupAutostart.visibility = if (showOem) View.VISIBLE else View.GONE
         tvAutostartHint.visibility = if (showOem) View.VISIBLE else View.GONE
+        tvAutostartHint.setText(
+            when {
+                OemAccessibilityKeepAlive.isLikelyAccessibilityDisabledByOem(this) ->
+                    R.string.permissions_autostart_desc_vivo_accessibility_disabled
+                isVivoOrIqooDevice() -> R.string.permissions_autostart_desc_vivo
+                else -> R.string.permissions_autostart_desc
+            }
+        )
         btnOpenAutostart.visibility = if (showOem) View.VISIBLE else View.GONE
 
         applyProtectedButtonState(btnOpenAccessibility, permissionsLocked && accessibilityEnabled)
@@ -452,7 +500,6 @@ class PermissionsActivity : AppCompatActivity() {
                 getString(R.string.permissions_btn_open)
             }
 
-        lastPermissionHealthCheckMs = System.currentTimeMillis()
         val missingCount = listOf(
             (!accessibilityEnabled),
             (!usageAccessOk),
@@ -461,29 +508,22 @@ class PermissionsActivity : AppCompatActivity() {
             (locationNeeded && !locationOk),
             (bluetoothNeeded && !btGranted),
             (batteryRelevant && !batteryOk),
-            (exactAlarmsRelevant && !exactAlarmsOk)
+            (exactAlarmsRelevant && !exactAlarmsOk),
+            nfcMissing
         ).count { it }
 
         lastMissingPermissionCount = missingCount
         lastHasAccessibilityMismatch = stickyAccessibilityMismatch || accessibilityMismatchNow
 
-        if (!hideHealthCheckCard) {
-            updatePermissionHealthRow(
-                accessibilityEnabled = accessibilityEnabled,
-                mismatch = accessibilityMismatchNow || stickyAccessibilityMismatch,
-                batteryRelevant = batteryRelevant,
-                batteryOk = batteryOk,
-                exactAlarmsRelevant = exactAlarmsRelevant,
-                exactAlarmsOk = exactAlarmsOk,
-                missingCount = missingCount,
-                forceHeartbeat = forceHeartbeat
-            )
-        }
-
         updateBanner(
             missingCount = missingCount,
             stickyAccessibilityMismatch = stickyAccessibilityMismatch || accessibilityMismatchNow
         )
+        if (forceHeartbeat) {
+            permissionStatusButton.animate().alpha(0.55f).setDuration(80L).withEndAction {
+                permissionStatusButton.animate().alpha(1f).setDuration(140L).start()
+            }.start()
+        }
     }
 
     private fun refreshStickyAccessibilityMismatch(mismatchNow: Boolean): Boolean {
@@ -498,73 +538,6 @@ class PermissionsActivity : AppCompatActivity() {
         }
     }
 
-    private fun updatePermissionHealthRow(
-        accessibilityEnabled: Boolean,
-        mismatch: Boolean,
-        batteryRelevant: Boolean,
-        batteryOk: Boolean,
-        exactAlarmsRelevant: Boolean,
-        exactAlarmsOk: Boolean,
-        missingCount: Int,
-        forceHeartbeat: Boolean
-    ) {
-        val green = ContextCompat.getColor(this, R.color.status_ok)
-        val red = ContextCompat.getColor(this, R.color.status_error)
-
-        when {
-            mismatch -> {
-                tvPermissionHeartbeatStatus.text = getString(R.string.permissions_health_live_mismatch)
-                tvPermissionHeartbeatStatus.setTextColor(red)
-            }
-
-            missingCount > 0 -> {
-                tvPermissionHeartbeatStatus.text = resources.getQuantityString(
-                    R.plurals.permissions_health_live_missing_count,
-                    missingCount,
-                    missingCount
-                )
-                tvPermissionHeartbeatStatus.setTextColor(red)
-            }
-
-            !accessibilityEnabled -> {
-                tvPermissionHeartbeatStatus.text = getString(R.string.permissions_health_live_disabled)
-                tvPermissionHeartbeatStatus.setTextColor(red)
-            }
-
-            batteryRelevant && !batteryOk -> {
-                tvPermissionHeartbeatStatus.text = getString(R.string.permissions_health_live_sched_battery_bad)
-                tvPermissionHeartbeatStatus.setTextColor(red)
-            }
-
-            exactAlarmsRelevant && !exactAlarmsOk -> {
-                tvPermissionHeartbeatStatus.text = getString(R.string.permissions_exact_alarms_not_allowed)
-                tvPermissionHeartbeatStatus.setTextColor(red)
-            }
-
-            accessibilityEnabled -> {
-                tvPermissionHeartbeatStatus.text = if (batteryRelevant || exactAlarmsRelevant) {
-                    getString(R.string.permissions_health_live_ok_with_schedules)
-                } else {
-                    getString(R.string.permissions_health_live_ok)
-                }
-                tvPermissionHeartbeatStatus.setTextColor(green)
-            }
-
-            else -> {
-                tvPermissionHeartbeatStatus.text = getString(R.string.permissions_health_live_unknown)
-                tvPermissionHeartbeatStatus.setTextColor(red)
-            }
-        }
-
-        val checkedAt = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(lastPermissionHealthCheckMs))
-            tvPermissionLastChecked.text = getString(R.string.permissions_health_last_checked_fmt, checkedAt)
-
-        if (forceHeartbeat) {
-            tvPermissionHeartbeatStatus.alpha = 0.6f
-            tvPermissionHeartbeatStatus.animate().alpha(1f).setDuration(180L).start()
-        }
-    }
-
     private fun applyProtectedButtonState(button: MaterialButton, locked: Boolean) {
         button.isEnabled = !locked
         button.isClickable = !locked
@@ -572,24 +545,71 @@ class PermissionsActivity : AppCompatActivity() {
     }
 
     private fun updateBanner(missingCount: Int, stickyAccessibilityMismatch: Boolean) {
-        if (missingCount == 0 && !stickyAccessibilityMismatch) {
-            rowStatusTop.visibility = View.GONE
-            dividerStatus.visibility = View.GONE
-            return
-        }
-        rowStatusTop.visibility = View.VISIBLE
-        dividerStatus.visibility = View.VISIBLE
+        val hasIssues = missingCount > 0 || stickyAccessibilityMismatch
+        permissionStatusButton.setText(
+            if (hasIssues) R.string.permissions_toolbar_issues
+            else R.string.ok
+        )
 
-        tvStatusTitle.text = if (stickyAccessibilityMismatch) {
-            getString(R.string.permissions_banner_mismatch_title)
-        } else {
-            resources.getQuantityString(
-                R.plurals.permissions_banner_missing_count_short,
-                missingCount,
-                missingCount
-            )
+        // Keep the toolbar action flat and consistently visible on every accent color.
+        val contentColor = ContextCompat.getColor(this, android.R.color.white)
+        val shield = ContextCompat.getDrawable(this, R.drawable.security_24)?.mutate()?.apply {
+            setTint(contentColor)
         }
-        tvStatusTitle.setLineSpacing(0f, 1.0f)
+        permissionStatusButton.setCompoundDrawablesRelativeWithIntrinsicBounds(
+            shield,
+            null,
+            null,
+            null
+        )
+        permissionStatusButton.setTextColor(contentColor)
+        permissionStatusButton.background = null
+        permissionStatusButton.alpha = 1f
+    }
+
+    private fun setupPermissionStatusAction(toolbar: MaterialToolbar) {
+        val horizontalPadding = (8 * resources.displayMetrics.density + 0.5f).toInt()
+        val actionHeight = (48 * resources.displayMetrics.density + 0.5f).toInt()
+        permissionStatusButton = AppCompatTextView(this).apply {
+            minWidth = 0
+            minHeight = actionHeight
+            gravity = Gravity.CENTER
+            isSingleLine = true
+            includeFontPadding = false
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(ContextCompat.getColor(this@PermissionsActivity, android.R.color.white))
+            background = null
+            compoundDrawablePadding =
+                resources.getDimensionPixelSize(R.dimen.permission_toolbar_status_icon_padding)
+            setPadding(horizontalPadding, 0, horizontalPadding, 0)
+            contentDescription = getString(R.string.permissions_health_recheck)
+            setOnClickListener {
+                updateUi(forceHeartbeat = true)
+                val message = when {
+                    lastHasAccessibilityMismatch -> getString(R.string.permissions_health_rechecked_with_mismatch)
+                    lastMissingPermissionCount > 0 -> resources.getQuantityString(
+                        R.plurals.permissions_health_rechecked_missing,
+                        lastMissingPermissionCount,
+                        lastMissingPermissionCount
+                    )
+                    else -> getString(R.string.permissions_health_rechecked_all_good)
+                }
+                Toast.makeText(this@PermissionsActivity, message, Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        val toolbarSpacing = (2 * resources.displayMetrics.density + 0.5f).toInt()
+        toolbar.addView(
+            permissionStatusButton,
+            Toolbar.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                actionHeight
+            ).apply {
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                marginEnd = toolbarSpacing
+            }
+        )
     }
 
     private fun applyStatus(view: TextView, enabled: Boolean) {
@@ -601,6 +621,42 @@ class PermissionsActivity : AppCompatActivity() {
             else R.string.permissions_status_disabled
         )
         view.setTextColor(if (enabled) green else red)
+    }
+
+    private fun applyAccessibilityStatus(
+        view: TextView,
+        runtimeActive: Boolean,
+        enabledInSettings: Boolean,
+        advancedProtectionEnabled: Boolean,
+        usageAccessEnabled: Boolean,
+        fallbackRunning: Boolean,
+    ) {
+        when {
+            runtimeActive -> applyStatus(view, true)
+            advancedProtectionEnabled && usageAccessEnabled && SwitchModeStore.isEnabled(this) -> {
+                view.text = getString(
+                    if (fallbackRunning) {
+                        R.string.permissions_status_advanced_protection_fallback_active
+                    } else {
+                        R.string.permissions_status_advanced_protection_fallback_starting
+                    }
+                )
+                view.setTextColor(AccentColor.getAccentColorInt(this))
+            }
+            advancedProtectionEnabled -> {
+                view.text = getString(R.string.permissions_status_advanced_protection)
+                view.setTextColor(ContextCompat.getColor(this, R.color.status_error))
+            }
+            enabledInSettings -> {
+                view.text = getString(R.string.permissions_status_not_connected)
+                view.setTextColor(ContextCompat.getColor(this, R.color.status_error))
+            }
+            OemAccessibilityKeepAlive.isLikelyAccessibilityDisabledByOem(this) -> {
+                view.text = getString(R.string.permissions_status_oem_accessibility_disabled)
+                view.setTextColor(ContextCompat.getColor(this, R.color.status_error))
+            }
+            else -> applyStatus(view, false)
+        }
     }
 
     private fun applyBatteryStatus(view: TextView, enabled: Boolean) {
@@ -627,6 +683,29 @@ class PermissionsActivity : AppCompatActivity() {
         view.setTextColor(if (enabled) green else red)
     }
 
+    private fun applyNfcStatus(view: TextView) {
+        if (!AutomationModeStore.isNfcSupported(this)) {
+            view.text = getString(R.string.mode_not_supported_on_device)
+            view.setTextColor(ContextCompat.getColor(this, R.color.status_neutral))
+            return
+        }
+        when (NfcLaunchAccessCompat.state(this)) {
+            NfcLaunchAccessCompat.State.ALLOWED -> applyStatus(view, true)
+            NfcLaunchAccessCompat.State.NOT_ALLOWED -> {
+                view.text = getString(R.string.permissions_nfc_status_not_allowed)
+                view.setTextColor(ContextCompat.getColor(this, R.color.status_error))
+            }
+            NfcLaunchAccessCompat.State.NFC_DISABLED -> {
+                view.text = getString(R.string.permissions_nfc_status_system_disabled)
+                view.setTextColor(ContextCompat.getColor(this, R.color.status_error))
+            }
+            NfcLaunchAccessCompat.State.UNKNOWN -> {
+                view.text = getString(R.string.permissions_nfc_status_manual)
+                view.setTextColor(AccentColor.getAccentColorInt(this))
+            }
+        }
+    }
+
     private fun applyLocationStatus(state: LocationState) {
         when (state) {
             LocationState.OK -> applyStatus(tvLocationStatus, true)
@@ -642,32 +721,26 @@ class PermissionsActivity : AppCompatActivity() {
                 tvLocationStatus.text = getString(R.string.permissions_status_location_background_missing)
                 tvLocationStatus.setTextColor(red)
             }
+
+            LocationState.NEARBY_WIFI_MISSING -> {
+                val red = ContextCompat.getColor(this, R.color.status_error)
+                tvLocationStatus.text = getString(R.string.permissions_status_nearby_wifi_missing)
+                tvLocationStatus.setTextColor(red)
+            }
         }
     }
 
     // LOCATION
     private fun hasCoarseLocationPermission(): Boolean {
-        return ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
+        return PermissionSetupChecks.hasCoarseLocation(this)
     }
 
     private fun hasFineLocationPermission(): Boolean {
-        return ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
+        return PermissionSetupChecks.hasFineLocation(this)
     }
 
     private fun hasBackgroundLocationPermission(): Boolean {
-        // On Android 9 and below there is no separate background location permission.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return true
-
-        return ContextCompat.checkSelfPermission(
-            this,
-            ACCESS_BACKGROUND_LOCATION_PERMISSION
-        ) == PackageManager.PERMISSION_GRANTED
+        return PermissionSetupChecks.hasBackgroundLocation(this)
     }
 
     /**
@@ -680,13 +753,19 @@ class PermissionsActivity : AppCompatActivity() {
         val coarse = hasCoarseLocationPermission()
 
         if (!fine) {
-            return if (coarse) LocationState.APPROX_ONLY else LocationState.MISSING
+            return if (coarse) {
+                LocationState.APPROX_ONLY
+            } else {
+                LocationState.MISSING
+            }
         }
 
-        // For best reliability, especially when Wi‑Fi triggers run in the background,
-        // guide users to "Allow all the time" (ACCESS_BACKGROUND_LOCATION).
+        // For best reliability, especially when Wi‑Fi triggers run in the background, guide users to "Allow all the time" (ACCESS_BACKGROUND_LOCATION).
         if (!hasBackgroundLocationPermission()) {
             return LocationState.BACKGROUND_MISSING
+        }
+        if (!PermissionSetupChecks.hasNearbyWifiDevices(this)) {
+            return LocationState.NEARBY_WIFI_MISSING
         }
         return LocationState.OK
     }
@@ -715,12 +794,7 @@ class PermissionsActivity : AppCompatActivity() {
 
         // Optional Android 13+ permission for some Wi‑Fi access paths
         if (Build.VERSION.SDK_INT >= 33) {
-            val nearbyGranted = ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.NEARBY_WIFI_DEVICES
-            ) == PackageManager.PERMISSION_GRANTED
-
-            if (!nearbyGranted) {
+            if (!PermissionSetupChecks.hasNearbyWifiDevices(this)) {
                 requestPermissions(
                     arrayOf(Manifest.permission.NEARBY_WIFI_DEVICES),
                     REQ_NEARBY_WIFI
@@ -784,17 +858,16 @@ class PermissionsActivity : AppCompatActivity() {
 
     // BLUETOOTH
     private fun hasBluetoothPermission(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.BLUETOOTH_CONNECT
-            ) == PackageManager.PERMISSION_GRANTED
-        } else true
+        return PermissionSetupChecks.bluetoothTriggersReady(this)
     }
 
     private fun requestBluetoothPermissionIfMissing() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-        if (hasBluetoothPermission()) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return
+        }
+        if (hasBluetoothPermission()) {
+            return
+        }
         requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), REQ_BT)
     }
 
@@ -803,12 +876,15 @@ class PermissionsActivity : AppCompatActivity() {
     }
 
     private fun isBatteryOptimizationEffectivelyOk(): Boolean {
-        return BatteryOptimizationCompat.isEffectivelyOk(this)
+        return PermissionSetupChecks.batteryOptimizationReady(this)
     }
 
     private fun requestIgnoreBatteryOptimizationsSystemPopup() {
-        // Play-policy safe: do not trigger the direct battery-optimization exemption popup. 
-        // Open normal settings screens and let the user choose Unrestricted/Not optimized manually.
+        if (!BatteryOptimizationRequest.isAlreadyAllowed(this) &&
+            safeStart(BatteryOptimizationRequest.intent(this))
+        ) {
+            return
+        }
         openBatteryOptimizationSettingsPages()
     }
 
@@ -818,11 +894,21 @@ class PermissionsActivity : AppCompatActivity() {
     }
 
     private fun openExactAlarmSettings() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return
+        }
         runCatching {
             startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
                 data = "package:$packageName".toUri()
             })
+        }
+    }
+
+    private fun openNfcSettings() {
+        for (intent in NfcLaunchAccessCompat.settingsIntents(this)) {
+            if (safeStart(intent)) {
+                return
+            }
         }
     }
 
@@ -878,7 +964,9 @@ class PermissionsActivity : AppCompatActivity() {
             }
         )
         for (i in intents) {
-            if (safeStart(i)) return
+            if (safeStart(i)) {
+                return
+            }
         }
     }
 
@@ -921,7 +1009,9 @@ class PermissionsActivity : AppCompatActivity() {
         )
 
         for (i in intents) {
-            if (safeStart(i)) return
+            if (safeStart(i)) {
+                return
+            }
         }
     }
 
@@ -937,6 +1027,13 @@ class PermissionsActivity : AppCompatActivity() {
         if (!safeStart(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))) {
             openAppDetails()
         }
+    }
+
+    private fun isVivoOrIqooDevice(): Boolean {
+        val manufacturer = (Build.MANUFACTURER ?: "").lowercase()
+        val brand = (Build.BRAND ?: "").lowercase()
+        val combined = "$manufacturer $brand"
+        return combined.contains("vivo") || combined.contains("iqoo")
     }
 
     private fun isLikelyAggressiveOem(): Boolean {
@@ -955,22 +1052,26 @@ class PermissionsActivity : AppCompatActivity() {
             "vivo",
             "samsung",
             "motorola",
-            "lenovo"
+            "lenovo",
+            "asus",
+            "sony",
+            "nokia",
+            "zte",
+            "tecno",
+            "infinix"
         ).any { all.contains(it) }
     }
 
     private fun showWhyDialog(title: String, message: String) {
-        val prettyMessage = SpannableStringBuilder().apply {
-            bold { append(getString(R.string.permissions_why_dialog_header)) }
-            append("\n")
-            append(message)
-        }
-
-        MaterialAlertDialogBuilder(this)
-            .setTitle(title)
-            .setMessage(prettyMessage)
-            .setPositiveButton(R.string.ok, null)
-            .showAccented()
+        showSwitchlyInfoDialog(
+            title = title,
+            rows = listOf(
+                SwitchlyInfoRow(
+                    label = getString(R.string.permissions_why_dialog_header),
+                    value = message,
+                ),
+            ),
+        )
     }
 
     private fun safeStart(intent: Intent): Boolean {
@@ -982,9 +1083,48 @@ class PermissionsActivity : AppCompatActivity() {
         }
     }
 
+    private fun focusRequestedSection() {
+        val sectionId = when (intent.getStringExtra(EXTRA_FOCUS_SECTION)) {
+            SECTION_CORE -> R.id.sectionCore
+            SECTION_NOTIFICATIONS -> R.id.sectionNotifications
+            SECTION_TRIGGERS -> R.id.sectionTriggers
+            SECTION_BATTERY -> R.id.sectionBattery
+            else -> return
+        }
+        val requestedTargetId = when (intent.getStringExtra(EXTRA_FOCUS_TARGET)) {
+            TARGET_AUTOSTART -> R.id.groupAutostart
+            else -> sectionId
+        }
+        val scroll = findViewById<ScrollView>(R.id.permissionsScroll)
+        scroll.post {
+            val requested = findViewById<View>(requestedTargetId)
+            val fallback = findViewById<View>(sectionId)
+            val target = requested.takeIf { it.isVisible } ?: fallback
+            scroll.smoothScrollTo(
+                0,
+                (target.top - resources.displayMetrics.density * 8f).toInt().coerceAtLeast(0),
+            )
+            if (requestedTargetId != sectionId && requested.isVisible) {
+                requested.animate().alpha(0.72f).setDuration(120L).withEndAction {
+                    requested.animate().alpha(1f).setDuration(220L).start()
+                }.start()
+            }
+        }
+    }
+
     override fun onSupportNavigateUp(): Boolean {
         onBackPressedDispatcher.onBackPressed()
         return true
+    }
+
+    private fun toolbarForegroundColor(): Int {
+        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        return if (night) {
+            Color.WHITE
+        } else {
+            Color.BLACK
+        }
     }
 
     companion object {
@@ -1003,7 +1143,14 @@ class PermissionsActivity : AppCompatActivity() {
         private const val KEY_BATTERY_OPTIMIZATION_CONFIRMED_MAX_AVAILABLE = "battery_optimization_confirmed_max_available"
 
         const val EXTRA_FROM_ONBOARDING = "extra_from_onboarding"
-        const val EXTRA_FROM_TUTORIAL = "extra_from_tutorial"
         const val EXTRA_SHOW_ACCESSIBILITY_DISCLOSURE = "extra_show_accessibility_disclosure"
+        const val EXTRA_FOCUS_SECTION = "extra_focus_section"
+        const val EXTRA_FOCUS_TARGET = "extra_focus_target"
+
+        const val SECTION_CORE = "core"
+        const val SECTION_NOTIFICATIONS = "notifications"
+        const val SECTION_TRIGGERS = "triggers"
+        const val SECTION_BATTERY = "battery"
+        const val TARGET_AUTOSTART = "autostart"
     }
 }

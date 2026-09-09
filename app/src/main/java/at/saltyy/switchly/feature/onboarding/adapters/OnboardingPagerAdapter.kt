@@ -19,76 +19,85 @@
 
 package at.saltyy.switchly.feature.onboarding.adapters
 
+import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.core.graphics.ColorUtils
 import androidx.core.text.HtmlCompat
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.core.view.updateLayoutParams
 import androidx.recyclerview.widget.RecyclerView
 import at.saltyy.switchly.R
+import at.saltyy.switchly.blocking.SwitchlyAccessibilityService
 import at.saltyy.switchly.data.onboarding.OnboardingPage
-import at.saltyy.switchly.feature.stats.StatsFormat
-import at.saltyy.switchly.feature.usage.AppUsageAdapter
+import at.saltyy.switchly.data.prefs.AutomationModeStore
+import at.saltyy.switchly.data.prefs.ExactAlarmPermissionSync
+import at.saltyy.switchly.data.prefs.IgnoredUsageAppsStore
+import at.saltyy.switchly.data.prefs.NotificationBlockStore
+import at.saltyy.switchly.data.prefs.ProfileStore
+import at.saltyy.switchly.feature.onboarding.OnboardingUsagePreviewRenderer
+import at.saltyy.switchly.feature.faq.FaqActivity
+import at.saltyy.switchly.feature.settings.AccessibilityDisclosure
+import at.saltyy.switchly.feature.settings.PermissionsActivity
+import at.saltyy.switchly.feature.settings.HomeModeDialogHelper
+import at.saltyy.switchly.feature.settings.ToggleOptionsActivity
+import at.saltyy.switchly.feature.usage.IgnoredUsageAppsActivity
 import at.saltyy.switchly.feature.usage.UsageStatsRepo
+import at.saltyy.switchly.security.AppLockStore
 import at.saltyy.switchly.theme.AccentColor
-import at.saltyy.switchly.ui.widgets.DonutChartView
-import at.saltyy.switchly.ui.widgets.WeeklyBarChartView
+import at.saltyy.switchly.util.BatteryOptimizationRequest
+import at.saltyy.switchly.util.PackageManagerApiCompat
+import at.saltyy.switchly.util.PermissionSetupChecks
+import at.saltyy.switchly.util.PermissionUtils
+import at.saltyy.switchly.util.NfcLaunchAccessCompat
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.color.MaterialColors
 import com.google.android.material.card.MaterialCardView
-import kotlin.math.cos
-import kotlin.math.min
-import kotlin.math.sin
+import com.google.android.material.checkbox.MaterialCheckBox
+import com.google.android.material.switchmaterial.SwitchMaterial
 
 class OnboardingPagerAdapter(
     private val activity: Activity,
     private val pages: List<OnboardingPage>
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
-    override fun getItemViewType(position: Int): Int {
-        return when (pages[position].type) {
-            OnboardingPage.Type.USAGE_SUMMARY -> 1
-            else -> 0
-        }
-    }
-
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-        return if (viewType == 1) {
-            val v = LayoutInflater.from(parent.context).inflate(R.layout.item_onboarding_usage_summary, parent, false)
-            UsageSummaryVH(v)
-        } else {
-            val v = LayoutInflater.from(parent.context).inflate(R.layout.item_onboarding_page, parent, false)
-            StandardVH(v)
-        }
+        val v = LayoutInflater.from(parent.context).inflate(R.layout.item_onboarding_page, parent, false)
+        return StandardVH(v)
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-        val page = pages[position]
-        when (holder) {
-            is UsageSummaryVH -> holder.bind(activity)
-            is StandardVH -> holder.bind(activity, page)
-        }
+        (holder as StandardVH).bind(activity, pages[position])
     }
 
     override fun getItemCount(): Int = pages.size
 
     class StandardVH(itemView: View) : RecyclerView.ViewHolder(itemView) {
+        private val pageContent = itemView.findViewById<LinearLayout>(R.id.pageContent)
         private val iconCard = itemView.findViewById<MaterialCardView>(R.id.iconCard)
         private val icon = itemView.findViewById<ImageView>(R.id.icon)
         private val title = itemView.findViewById<TextView>(R.id.title)
         private val desc = itemView.findViewById<TextView>(R.id.desc)
         private val badge = itemView.findViewById<TextView>(R.id.badge)
+        private val detailsContainer = itemView.findViewById<LinearLayout>(R.id.detailsContainer)
         private val btn = itemView.findViewById<MaterialButton>(R.id.btn_action)
 
         fun bind(activity: Activity, page: OnboardingPage) {
@@ -97,25 +106,17 @@ class OnboardingPagerAdapter(
             // Allow lightweight formatting (bold, line breaks, bullet points) in onboarding copy.
             desc.text = HtmlCompat.fromHtml(page.desc, HtmlCompat.FROM_HTML_MODE_COMPACT)
 
-            val isQuickSetupPage = page.title == activity.getString(R.string.onb_quick_setup_title)
-            // Keep onboarding copy centered and avoid ultra-wide lines on larger screens.
+            // Keep onboarding copy centered and consistent across all steps.
             desc.gravity = android.view.Gravity.CENTER
             desc.textAlignment = View.TEXT_ALIGNMENT_CENTER
-            if (isQuickSetupPage) {
-                val density = itemView.resources.displayMetrics.density
-                desc.maxWidth = (340f * density).toInt()
-                val sidePad = (10f * density).toInt()
-                desc.setPaddingRelative(sidePad, 0, sidePad, 0)
-                desc.setLineSpacing(0f, 1.2f)
-                desc.includeFontPadding = false
-            } else {
-                desc.maxWidth = Int.MAX_VALUE
-                desc.setPaddingRelative(0, 0, 0, 0)
-                desc.setLineSpacing(0f, 1.0f)
-                desc.includeFontPadding = true
-            }
+            desc.maxWidth = Int.MAX_VALUE
+            desc.setPaddingRelative(0, 0, 0, 0)
+            desc.setLineSpacing(0f, 1.0f)
+            desc.includeFontPadding = true
 
-            if (page.iconRes != null) {
+            val showHero = page.type != OnboardingPage.Type.USAGE_PREVIEW
+            iconCard.isVisible = showHero
+            if (showHero && page.iconRes != null) {
                 icon.isVisible = true
                 icon.setImageResource(page.iconRes)
             } else {
@@ -123,6 +124,7 @@ class OnboardingPagerAdapter(
             }
 
             badge.text = when (page.level) {
+                OnboardingPage.Level.START -> activity.getString(R.string.onb_badge_start)
                 OnboardingPage.Level.REQUIRED -> activity.getString(R.string.onb_badge_required)
                 OnboardingPage.Level.RECOMMENDED -> activity.getString(R.string.onb_badge_recommended)
                 OnboardingPage.Level.OPTIONAL -> activity.getString(R.string.onb_badge_optional)
@@ -133,16 +135,54 @@ class OnboardingPagerAdapter(
             val completed = page.completionCheck?.invoke(activity) == true
             val accent = AccentColor.getAccentColorInt(activity)
             val onAccent = readableOnColor(accent)
+            val heroIconTint = onboardingHeroIconTint(activity)
 
             // Keep onboarding hero icon card in sync with selected accent (including custom color).
             iconCard.setCardBackgroundColor(accent)
-            icon.imageTintList = ColorStateList.valueOf(onAccent)
-            icon.setColorFilter(onAccent)
+            icon.imageTintList = ColorStateList.valueOf(heroIconTint)
+            icon.setColorFilter(heroIconTint)
+
+            placeActionButton(page)
+            renderDetails(activity, page, accent)
+            applyPageSpacing(page)
+
+            if (
+                page.type == OnboardingPage.Type.PERMISSION_OVERVIEW ||
+                page.type == OnboardingPage.Type.USAGE_PERMISSION ||
+                page.type == OnboardingPage.Type.USAGE_PREVIEW
+            ) {
+                btn.isVisible = false
+                btn.isEnabled = false
+                btn.setOnClickListener(null)
+                return
+            }
 
             val hasAction = page.action != null && !page.actionLabel.isNullOrBlank()
+            btn.updateLayoutParams<LinearLayout.LayoutParams> {
+                width = if (page.type == OnboardingPage.Type.REVIEW) {
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                } else {
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                }
+            }
+            if (page.type == OnboardingPage.Type.REVIEW && hasAction) {
+                btn.setIconResource(R.drawable.keyboard_arrow_right_24)
+                btn.iconGravity = MaterialButton.ICON_GRAVITY_TEXT_END
+                btn.iconPadding = (8 * itemView.resources.displayMetrics.density).toInt()
+            } else {
+                btn.icon = null
+            }
+            val completedButStillEditable = completed && hasAction && page.keepActionEnabledWhenCompleted
             btn.isVisible = hasAction || completed
 
-            if (completed) {
+            if (completedButStillEditable) {
+                btn.text = page.completedLabel ?: page.actionLabel
+                btn.isEnabled = true
+                btn.alpha = 1f
+                btn.backgroundTintList = ColorStateList.valueOf(accent)
+                btn.setTextColor(onAccent)
+                btn.setOnClickListener { runPageAction(activity, page, accent) }
+            } else if (completed) {
                 btn.text = page.completedLabel ?: activity.getString(R.string.onb_granted)
                 btn.isEnabled = false
                 btn.alpha = 0.85f
@@ -155,219 +195,1342 @@ class OnboardingPagerAdapter(
                 btn.alpha = 1f
                 btn.backgroundTintList = ColorStateList.valueOf(accent)
                 btn.setTextColor(onAccent)
-                btn.setOnClickListener { page.action?.invoke(activity) }
+                btn.setOnClickListener { runPageAction(activity, page, accent) }
             } else {
                 btn.setOnClickListener(null)
                 btn.isEnabled = false
             }
         }
-    }
 
-    class UsageSummaryVH(itemView: View) : RecyclerView.ViewHolder(itemView) {
-        private val title = itemView.findViewById<TextView>(R.id.title)
-        private val subtitle = itemView.findViewById<TextView>(R.id.subtitle)
-        private val summaryHeaderCard = itemView.findViewById<MaterialCardView>(R.id.summaryHeaderCard)
-        private val topAppsCard = itemView.findViewById<MaterialCardView>(R.id.topAppsCard)
-        private val trendCard = itemView.findViewById<MaterialCardView>(R.id.trendCard)
-        private val totalTime = itemView.findViewById<TextView>(R.id.totalTime)
-        private val donut = itemView.findViewById<DonutChartView>(R.id.donut)
-        private val top3Total = itemView.findViewById<TextView>(R.id.top3Total)
-        private val iconCard1 = itemView.findViewById<MaterialCardView>(R.id.iconCard1)
-        private val iconCard2 = itemView.findViewById<MaterialCardView>(R.id.iconCard2)
-        private val iconCard3 = itemView.findViewById<MaterialCardView>(R.id.iconCard3)
-        private val icon1 = itemView.findViewById<ImageView>(R.id.icon1)
-        private val icon2 = itemView.findViewById<ImageView>(R.id.icon2)
-        private val icon3 = itemView.findViewById<ImageView>(R.id.icon3)
-        private val listTop = itemView.findViewById<RecyclerView>(R.id.listTop)
-        private val tvTrendTitle = itemView.findViewById<TextView>(R.id.tvTrendTitle)
-        private val tvTrendApp = itemView.findViewById<TextView>(R.id.tvTrendApp)
-        private val weeklyChart = itemView.findViewById<WeeklyBarChartView>(R.id.weeklyChart)
-        private val btnGrant = itemView.findViewById<MaterialButton>(R.id.btnGrant)
-        private val permHint = itemView.findViewById<TextView>(R.id.permHint)
-        private val donutContainer = itemView.findViewById<ConstraintLayout>(R.id.donutContainer)
-
-        private val adapter = AppUsageAdapter(onClick = null)
-
-        init {
-            listTop.layoutManager = LinearLayoutManager(itemView.context)
-            listTop.adapter = adapter
+        private fun runPageAction(activity: Activity, page: OnboardingPage, accent: Int) {
+            if (page.optionalPreview == OnboardingPage.OptionalPreview.HOME_MODES) {
+                HomeModeDialogHelper.showHomeLayoutModeDialog(activity) {
+                    detailsContainer.removeAllViews()
+                    addCompactHomeModeGrid(activity, accent)
+                }
+            } else {
+                page.action?.invoke(activity)
+            }
         }
 
-        fun bind(activity: Activity) {
-            title.text = activity.getString(R.string.onb_quick_summary_title)
-            subtitle.text = activity.getString(R.string.onb_quick_summary_desc)
+        private fun placeActionButton(page: OnboardingPage) {
+            val detailsIndex = pageContent.indexOfChild(detailsContainer)
+            val buttonIndex = pageContent.indexOfChild(btn)
+            if (detailsIndex < 0 || buttonIndex < 0) return
 
-            val accent = AccentColor.getAccentColorInt(activity)
-            val onAccent = readableOnColor(accent)
-            btnGrant.backgroundTintList = ColorStateList.valueOf(accent)
-            btnGrant.setTextColor(onAccent)
+            val shouldBeBeforeDetails =
+                page.type == OnboardingPage.Type.HOME_CUSTOMIZATION
+            if (shouldBeBeforeDetails && buttonIndex > detailsIndex) {
+                pageContent.removeView(btn)
+                pageContent.addView(btn, pageContent.indexOfChild(detailsContainer))
+            } else if (!shouldBeBeforeDetails && buttonIndex < detailsIndex) {
+                pageContent.removeView(btn)
+                pageContent.addView(btn, pageContent.indexOfChild(detailsContainer) + 1)
+            }
+        }
 
-            val hasAccess = UsageStatsRepo.hasUsageAccess(activity)
+        private fun applyPageSpacing(page: OnboardingPage) {
+            val density = itemView.resources.displayMetrics.density
+            fun dp(value: Float): Int = (value * density).toInt()
 
-            btnGrant.isVisible = !hasAccess
-            permHint.isVisible = !hasAccess
+            val isPermissionOverview = page.type == OnboardingPage.Type.PERMISSION_OVERVIEW
+            val isUsagePreview = page.type == OnboardingPage.Type.USAGE_PREVIEW
+            val isHomeModes = page.optionalPreview == OnboardingPage.OptionalPreview.HOME_MODES
 
-            if (!hasAccess) {
-                subtitle.text = activity.getString(R.string.usage_access_needed_desc)
-                summaryHeaderCard.isVisible = true
-                topAppsCard.isVisible = false
-                trendCard.isVisible = false
+            fun applyCenteredScrollSpacing() {
+                val viewportHeight = itemView.height.takeIf { it > 0 }
+                    ?: itemView.resources.displayMetrics.heightPixels
+                val sharedHeroTop = (viewportHeight * 0.075f).toInt()
+                    .coerceIn(dp(40f), dp(68f))
+                val dynamicTop = if (isUsagePreview) dp(18f) else sharedHeroTop
+                val dynamicBottom = if (isPermissionOverview) dp(32f) else dp(24f)
+                pageContent.setPadding(dp(24f), dynamicTop, dp(24f), dynamicBottom)
+                pageContent.gravity = android.view.Gravity.CENTER_HORIZONTAL
 
-                totalTime.text = "—"
-                top3Total.text = "—"
-                donut.setData(emptyList())
-                iconCard1.isVisible = false
-                iconCard2.isVisible = false
-                iconCard3.isVisible = false
-                adapter.submit(emptyList())
-                tvTrendTitle.isVisible = false
-                tvTrendApp.isVisible = false
-                weeklyChart.isVisible = false
-                btnGrant.setOnClickListener {
-                    activity.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                // Every standard onboarding page uses the same hero and icon dimensions so the visual anchor does not jump vertically while swiping between steps.
+                iconCard.updateLayoutParams<ViewGroup.LayoutParams> {
+                    width = dp(144f)
+                    height = dp(144f)
                 }
+                icon.updateLayoutParams<ViewGroup.LayoutParams> {
+                    width = dp(84f)
+                    height = dp(84f)
+                }
+            }
+
+            applyCenteredScrollSpacing()
+            itemView.doOnLayout { applyCenteredScrollSpacing() }
+
+            val lp = detailsContainer.layoutParams as? ViewGroup.MarginLayoutParams
+            if (lp != null) {
+                lp.topMargin = when {
+                    isUsagePreview -> dp(8f)
+                    isPermissionOverview -> dp(18f)
+                    isHomeModes -> dp(10f)
+                    else -> dp(16f)
+                }
+                detailsContainer.layoutParams = lp
+            }
+            detailsContainer.setPadding(0, if (isPermissionOverview) dp(2f) else 0, 0, 0)
+        }
+
+        private fun renderDetails(activity: Activity, page: OnboardingPage, accent: Int) {
+            detailsContainer.removeAllViews()
+            detailsContainer.isVisible = false
+
+            if (page.type == OnboardingPage.Type.USAGE_PERMISSION) {
+                detailsContainer.isVisible = true
+                val usageAccessReady = UsageStatsRepo.hasUsageAccess(activity)
+                addUnifiedOnboardingRow(
+                    activity = activity,
+                    title = activity.getString(R.string.onb_usage_report_private_title),
+                    iconRes = R.drawable.lock_24,
+                    info = activity.getString(R.string.onb_usage_report_private_desc),
+                    status = activity.getString(R.string.onb_usage_report_private_status),
+                    highlighted = false,
+                    accent = accent,
+                    clickable = false,
+                    onClick = null,
+                    fixedHeightDp = 100f
+                )
+                addPermissionOptionRow(
+                    activity = activity,
+                    title = activity.getString(R.string.onb_perm_usage_title),
+                    iconRes = R.drawable.bar_chart_24,
+                    info = activity.getString(R.string.onb_perm_usage_desc),
+                    status = activity.getString(
+                        if (usageAccessReady) {
+                            R.string.onb_usage_permission_status_ready
+                        } else {
+                            R.string.onb_usage_permission_status_optional
+                        }
+                    ),
+                    checked = usageAccessReady,
+                    accent = accent,
+                    onClick = { activity.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                )
                 return
             }
 
-            subtitle.text = activity.getString(R.string.onb_quick_summary_desc)
-
-            summaryHeaderCard.isVisible = true
-            topAppsCard.isVisible = true
-            trendCard.isVisible = true
-
-            val summary = UsageStatsRepo.getLast7DaysSummary(activity, topN = 20)
-            totalTime.text = StatsFormat.prettyMsWithSeconds(summary.totalTimeMs)
-
-            val top3 = summary.topApps.take(3)
-            val top3Sum = top3.sumOf { it.timeMs }.coerceAtLeast(1L)
-            top3Total.text = StatsFormat.prettyMsWithSeconds(top3Sum)
-
-            val fractions = top3.map { it.timeMs.toFloat()/top3Sum.toFloat() }
-            donut.setData(fractions)
-
-            val rawIconAngles = mutableListOf<Float>()
-            var start = -90f
-            for (f in fractions) {
-                val sweep = 360f * f.coerceAtLeast(0f)
-                rawIconAngles.add(start + sweep/2f)
-                start += sweep
+            if (page.type == OnboardingPage.Type.USAGE_PREVIEW) {
+                detailsContainer.isVisible = true
+                OnboardingUsagePreviewRenderer.render(
+                    activity = activity,
+                    container = detailsContainer,
+                    accent = accent
+                )
+                return
             }
-            val iconAngles = spreadAnglesForIcons(rawIconAngles)
 
-            
-            // Top-3 icons around donut.
-            // We place them manually after layout to avoid occasional wrong positions on some devices when relying only on circle constraints.
-            fun bindIcon(card: MaterialCardView, img: ImageView, idx: Int) {
-                val item = top3.getOrNull(idx)
-                if (item?.icon != null) {
-                    card.isVisible = true
-                    img.setImageDrawable(item.icon)
-                } else {
-                    card.isVisible = false
+            if (page.type == OnboardingPage.Type.APP_SELECTION) {
+                renderAppSelectionDetails(activity, page, accent)
+                return
+            }
+
+            if (page.type == OnboardingPage.Type.HOME_CUSTOMIZATION) {
+                renderHomeCustomizationDetails(activity, accent)
+                return
+            }
+
+            if (page.type == OnboardingPage.Type.REVIEW) {
+                renderReviewDetails(activity, page, accent)
+                return
+            }
+
+            if (page.type == OnboardingPage.Type.OPTIONAL_SETUP && page.optionalPreview != null) {
+                renderOptionalSetupDetails(activity, page, accent)
+                return
+            }
+
+            if (page.type == OnboardingPage.Type.PERMISSION_OVERVIEW) {
+                detailsContainer.isVisible = true
+
+                val scheduleSelected = AutomationModeStore.isScheduleAllowed(activity)
+                val nfcSelected = AutomationModeStore.isNfcAllowed(activity)
+                val scanSelected = AutomationModeStore.isQrChannelAllowed(activity) ||
+                    AutomationModeStore.isBarcodeChannelAllowed(activity)
+                val notificationBlockingSelected = NotificationBlockStore.isEnabled(activity)
+
+                // Core permissions are always visible and required, regardless of selected modes.
+                addPermissionRow(
+                    activity,
+                    title = activity.getString(R.string.onb_perm_accessibility_title),
+                    iconRes = R.drawable.security_24,
+                    subtitle = activity.getString(R.string.onb_perm_accessibility_desc),
+                    checked = PermissionUtils.isAccessibilityServiceEnabled(activity, SwitchlyAccessibilityService::class.java),
+                    required = true,
+                    accent = accent,
+                    onClick = { AccessibilityDisclosure.openSettingsWithDisclosure(activity, forceShow = true) }
+                )
+
+                addPermissionRow(
+                    activity,
+                    title = activity.getString(R.string.onb_perm_usage_title),
+                    iconRes = R.drawable.bar_chart_24,
+                    subtitle = activity.getString(R.string.onb_perm_usage_desc),
+                    checked = UsageStatsRepo.hasUsageAccess(activity),
+                    required = true,
+                    accent = accent,
+                    onClick = { activity.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                )
+
+                if (notificationBlockingSelected) {
+                    addPermissionRow(
+                        activity,
+                        title = activity.getString(R.string.onb_perm_notifications_title),
+                        iconRes = R.drawable.notifications_24,
+                        subtitle = activity.getString(R.string.onb_perm_notifications_desc),
+                        checked = PermissionSetupChecks.notificationsReady(
+                            activity,
+                            requireListenerAccess = true
+                        ),
+                        required = false,
+                        accent = accent,
+                        onClick = { openNotificationsSetup(activity) }
+                    )
+                }
+
+                if (scheduleSelected) {
+                    addPermissionRow(
+                        activity,
+                        title = activity.getString(R.string.onb_perm_battery_title),
+                        iconRes = R.drawable.battery_24,
+                        subtitle = activity.getString(R.string.onb_perm_battery_desc),
+                        checked = PermissionSetupChecks.batteryOptimizationReady(activity),
+                        required = false,
+                        accent = accent,
+                        onClick = { openBatterySetup(activity) }
+                    )
+                    addPermissionRow(
+                        activity,
+                        title = activity.getString(R.string.onb_perm_exact_alarm_title),
+                        iconRes = R.drawable.alarm_24,
+                        subtitle = activity.getString(R.string.onb_perm_exact_alarm_desc),
+                        checked = exactAlarmsReady(activity),
+                        required = false,
+                        accent = accent,
+                        onClick = { openExactAlarmSetup(activity) }
+                    )
+                    addPermissionRow(
+                        activity,
+                        title = activity.getString(R.string.onb_perm_triggers_title),
+                        iconRes = R.drawable.location_on_24,
+                        subtitle = activity.getString(R.string.onb_perm_triggers_desc),
+                        checked = PermissionSetupChecks.scheduleTriggerPermissionsReady(activity),
+                        required = false,
+                        accent = accent,
+                        onClick = { openTriggerPermissionSetup(activity) }
+                    )
+                }
+
+                if (nfcSelected) {
+                    val nfcLaunchReady = NfcLaunchAccessCompat.isLikelyAllowed(activity)
+                    addPermissionOptionRow(
+                        activity = activity,
+                        title = activity.getString(R.string.onb_perm_nfc_title),
+                        iconRes = R.drawable.nfc_24,
+                        info = activity.getString(R.string.onb_perm_nfc_desc),
+                        status = if (nfcLaunchReady) {
+                            activity.getString(R.string.onb_permission_status_ready)
+                        } else {
+                            activity.getString(R.string.onb_permission_status_manual)
+                        },
+                        checked = nfcLaunchReady,
+                        accent = accent,
+                        onClick = { openNfcLaunchSetup(activity) }
+                    )
+                }
+
+                if (scanSelected) {
+                    addPermissionRow(
+                        activity,
+                        title = activity.getString(R.string.onb_perm_camera_title),
+                        iconRes = R.drawable.qr_code_24,
+                        subtitle = activity.getString(R.string.onb_perm_camera_desc),
+                        checked = PermissionSetupChecks.cameraReady(activity),
+                        required = false,
+                        accent = accent,
+                        onClick = { openCameraSetup(activity) }
+                    )
+                }
+
+                return
+            }
+
+            if (page.detailRows.isNotEmpty()) {
+                detailsContainer.isVisible = true
+                page.detailRows.forEachIndexed { index, row -> addDetailRow(activity, row, accent, iconForDetailRow(page, index)) }
+            }
+        }
+
+        private fun renderOptionalSetupDetails(
+            activity: Activity,
+            page: OnboardingPage,
+            accent: Int
+        ) {
+            detailsContainer.removeAllViews()
+            detailsContainer.isVisible = true
+
+            when (page.optionalPreview) {
+                OnboardingPage.OptionalPreview.HIDDEN_APPS -> {
+                    val usageHidden = IgnoredUsageAppsStore.getIgnoredPackages(activity).size
+                    val pickerHidden = IgnoredUsageAppsStore.getAppPickerHiddenPackages(activity).size
+                    val openUsageHiddenApps: () -> Unit = {
+                        activity.startActivity(IgnoredUsageAppsActivity.intent(activity, showAppPickers = false))
+                    }
+                    val openAppPickerHiddenApps: () -> Unit = {
+                        activity.startActivity(IgnoredUsageAppsActivity.intent(activity, showAppPickers = true))
+                    }
+
+                    addUnifiedOnboardingRow(
+                        activity = activity,
+                        title = activity.getString(R.string.onb_optional_hidden_usage_row_title),
+                        iconRes = R.drawable.bar_chart_24,
+                        info = activity.getString(R.string.onb_optional_hidden_usage_row_desc),
+                        status = activity.getString(R.string.onb_optional_hidden_count, usageHidden),
+                        highlighted = usageHidden > 0,
+                        accent = accent,
+                        clickable = true,
+                        onClick = openUsageHiddenApps,
+                        fixedHeightDp = 96f
+                    )
+                    addUnifiedOnboardingRow(
+                        activity = activity,
+                        title = activity.getString(R.string.onb_optional_hidden_picker_row_title),
+                        iconRes = R.drawable.visibility_off_24,
+                        info = activity.getString(R.string.onb_optional_hidden_picker_row_desc),
+                        status = activity.getString(R.string.onb_optional_hidden_count, pickerHidden),
+                        highlighted = pickerHidden > 0,
+                        accent = accent,
+                        clickable = true,
+                        onClick = openAppPickerHiddenApps,
+                        fixedHeightDp = 96f
+                    )
+                }
+
+                OnboardingPage.OptionalPreview.HOME_MODES -> {
+                    addCompactHomeModeGrid(activity, accent)
+                }
+
+                OnboardingPage.OptionalPreview.DISPLAY -> {
+                    val openTiles: () -> Unit = {
+                        activity.startActivity(
+                            Intent(activity, ToggleOptionsActivity::class.java)
+                                .putExtra(
+                                    ToggleOptionsActivity.EXTRA_VIEW_SECTION,
+                                    ToggleOptionsActivity.SECTION_DISPLAY
+                                )
+                                .putExtra(
+                                    ToggleOptionsActivity.EXTRA_DISPLAY_TARGET,
+                                    ToggleOptionsActivity.DISPLAY_TARGET_TILES
+                                )
+                        )
+                    }
+                    val openWidgets: () -> Unit = {
+                        activity.startActivity(
+                            Intent(activity, ToggleOptionsActivity::class.java)
+                                .putExtra(
+                                    ToggleOptionsActivity.EXTRA_VIEW_SECTION,
+                                    ToggleOptionsActivity.SECTION_DISPLAY
+                                )
+                                .putExtra(
+                                    ToggleOptionsActivity.EXTRA_DISPLAY_TARGET,
+                                    ToggleOptionsActivity.DISPLAY_TARGET_WIDGETS
+                                )
+                        )
+                    }
+
+                    addOptionRow(
+                        activity = activity,
+                        iconRes = R.drawable.tune_24,
+                        title = activity.getString(R.string.onb_optional_display_tiles_title),
+                        subtitle = activity.getString(R.string.onb_optional_display_tiles_desc),
+                        leadingColored = false,
+                        accent = accent,
+                        clickable = true,
+                        onClick = openTiles,
+                        fixedHeightDp = 92f
+                    )
+                    addOptionRow(
+                        activity = activity,
+                        iconRes = R.drawable.widget_apps_24,
+                        title = activity.getString(R.string.onb_optional_display_widgets_title),
+                        subtitle = activity.getString(R.string.onb_optional_display_widgets_desc),
+                        leadingColored = false,
+                        accent = accent,
+                        clickable = true,
+                        onClick = openWidgets,
+                        fixedHeightDp = 92f
+                    )
+                }
+
+                OnboardingPage.OptionalPreview.APP_LOCK -> {
+                    val appLockEnabled = AppLockStore.isEnabled(activity)
+                    val uninstallProtectionEnabled = AppLockStore.isStrictProtectionEnabled(activity)
+                    val openAppLock: () -> Unit = {
+                        page.action?.invoke(activity)
+                        Unit
+                    }
+
+                    addUnifiedOnboardingRow(
+                        activity = activity,
+                        title = activity.getString(R.string.onb_optional_app_lock_row_title),
+                        iconRes = R.drawable.lock_24,
+                        info = activity.getString(R.string.onb_optional_app_lock_row_desc),
+                        status = activity.getString(if (appLockEnabled) R.string.state_enabled else R.string.state_disabled),
+                        highlighted = appLockEnabled,
+                        accent = accent,
+                        clickable = true,
+                        onClick = openAppLock,
+                        fixedHeightDp = 96f
+                    )
+                    addUnifiedOnboardingRow(
+                        activity = activity,
+                        title = activity.getString(R.string.onb_optional_uninstall_row_title),
+                        iconRes = R.drawable.security_24,
+                        info = activity.getString(R.string.onb_optional_uninstall_row_desc),
+                        status = activity.getString(if (uninstallProtectionEnabled) R.string.state_enabled else R.string.state_disabled),
+                        highlighted = uninstallProtectionEnabled,
+                        accent = accent,
+                        clickable = true,
+                        onClick = openAppLock,
+                        fixedHeightDp = 96f
+                    )
+                }
+
+                OnboardingPage.OptionalPreview.FEATURE_ACCESS -> {
+                    addToggleOptionRow(
+                        activity = activity,
+                        title = activity.getString(R.string.pref_mixed_allow_app_picking_title),
+                        subtitle = activity.getString(R.string.pref_mixed_allow_app_picking_summary),
+                        iconRes = R.drawable.apps_24,
+                        checked = AutomationModeStore.isAppPickerAllowedWhileEnabled(activity),
+                        accent = accent,
+                        onCheckedChanged = { enabled ->
+                            AutomationModeStore.setMixedAllowAppPicking(activity, enabled)
+                        }
+                    )
+                    addToggleOptionRow(
+                        activity = activity,
+                        title = activity.getString(R.string.pref_mixed_allow_profile_switching_title),
+                        subtitle = activity.getString(R.string.pref_mixed_allow_profile_switching_summary),
+                        iconRes = R.drawable.account_box_24,
+                        checked = AutomationModeStore.isProfileSwitchingAllowedWhileEnabled(activity),
+                        accent = accent,
+                        onCheckedChanged = { enabled ->
+                            AutomationModeStore.setMixedAllowProfileSwitching(activity, enabled)
+                        }
+                    )
+                }
+
+                OnboardingPage.OptionalPreview.FAQ -> {
+                    val openBackgroundChecklist: () -> Unit = {
+                        activity.startActivity(
+                            FaqActivity.intent(
+                                context = activity,
+                                category = FaqActivity.CATEGORY_BACKGROUND_ACCESS,
+                                questionResId = R.string.faq_q_background_access_checklist
+                            )
+                        )
+                    }
+                    val openDeviceSpecificSteps: () -> Unit = {
+                        activity.startActivity(
+                            FaqActivity.intent(
+                                context = activity,
+                                category = FaqActivity.CATEGORY_BACKGROUND_ACCESS,
+                                questionResId = R.string.faq_q_device_background_steps
+                            )
+                        )
+                    }
+                    addOptionRow(
+                        activity = activity,
+                        iconRes = R.drawable.battery_24,
+                        title = activity.getString(R.string.onb_optional_faq_background_title),
+                        subtitle = activity.getString(R.string.onb_optional_faq_background_desc),
+                        leadingColored = false,
+                        accent = accent,
+                        clickable = true,
+                        onClick = openBackgroundChecklist,
+                        fixedHeightDp = 92f
+                    )
+                    addOptionRow(
+                        activity = activity,
+                        iconRes = R.drawable.battery_24,
+                        title = activity.getString(R.string.onb_optional_faq_device_steps_title),
+                        subtitle = activity.getString(R.string.onb_optional_faq_device_steps_desc),
+                        leadingColored = false,
+                        accent = accent,
+                        clickable = true,
+                        onClick = openDeviceSpecificSteps,
+                        fixedHeightDp = 92f
+                    )
+                }
+
+                OnboardingPage.OptionalPreview.SUPPORT -> {
+                    val openSupport: () -> Unit = {
+                        page.action?.invoke(activity)
+                        Unit
+                    }
+                    addOptionRow(
+                        activity = activity,
+                        iconRes = R.drawable.info_24,
+                        title = activity.getString(R.string.onb_optional_support_report_title),
+                        subtitle = activity.getString(R.string.onb_optional_support_report_desc),
+                        leadingColored = false,
+                        accent = accent,
+                        clickable = true,
+                        onClick = openSupport,
+                        fixedHeightDp = 92f
+                    )
+                    addOptionRow(
+                        activity = activity,
+                        iconRes = R.drawable.mail_24,
+                        title = activity.getString(R.string.onb_optional_support_feedback_title),
+                        subtitle = activity.getString(R.string.onb_optional_support_feedback_desc),
+                        leadingColored = false,
+                        accent = accent,
+                        clickable = true,
+                        onClick = openSupport,
+                        fixedHeightDp = 92f
+                    )
+                }
+
+                null -> detailsContainer.isVisible = false
+            }
+        }
+
+        private fun addCompactHomeModeGrid(activity: Activity, accent: Int) {
+            val density = itemView.resources.displayMetrics.density
+            fun dp(value: Float): Int = (value * density).toInt()
+
+            val surface = ContextCompat.getColor(activity, R.color.switchly_card_bg)
+            val outline = ContextCompat.getColor(activity, R.color.switchly_card_stroke)
+            val onSurface = MaterialColors.getColor(itemView, com.google.android.material.R.attr.colorOnSurface)
+            val choices = HomeModeDialogHelper.homeLayoutModeChoices(activity)
+
+            choices.chunked(2).forEachIndexed { rowIndex, pair ->
+                val row = LinearLayout(activity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                }
+
+                pair.forEachIndexed { index, choice ->
+                    val selected = choice.selected
+                    val card = MaterialCardView(activity).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, dp(110f), 1f).apply {
+                            topMargin = if (rowIndex == 0) dp(8f) else dp(10f)
+                            if (index == 0) marginEnd = dp(5f) else marginStart = dp(5f)
+                        }
+                        radius = dp(17f).toFloat()
+                        cardElevation = 0f
+                        strokeWidth = dp(if (selected) 2f else 1f)
+                        strokeColor = if (selected) accent else outline
+                        setCardBackgroundColor(
+                            if (selected) ColorUtils.setAlphaComponent(accent, 22) else surface
+                        )
+                        isClickable = true
+                        isFocusable = true
+                    }
+
+                    val content = LinearLayout(activity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = android.view.Gravity.CENTER
+                        setPadding(dp(10f), dp(10f), dp(10f), dp(8f))
+                    }
+                    content.addView(ImageView(activity).apply {
+                        setImageResource(choice.iconRes)
+                        imageTintList = ColorStateList.valueOf(accent)
+                        contentDescription = null
+                    }, LinearLayout.LayoutParams(dp(30f), dp(30f)))
+                    content.addView(TextView(activity).apply {
+                        text = choice.title
+                        textSize = 13.5f
+                        typeface = android.graphics.Typeface.DEFAULT_BOLD
+                        setTextColor(onSurface)
+                        gravity = android.view.Gravity.CENTER
+                        maxLines = 1
+                        setPadding(0, dp(7f), 0, 0)
+                    })
+                    content.addView(TextView(activity).apply {
+                        text = activity.getString(
+                            if (selected) R.string.onb_home_mode_selected else R.string.onb_optional_home_mode_tap
+                        )
+                        textSize = 11.5f
+                        setTextColor(if (selected) accent else ColorUtils.setAlphaComponent(onSurface, 150))
+                        gravity = android.view.Gravity.CENTER
+                        maxLines = 1
+                        setPadding(0, dp(4f), 0, 0)
+                    })
+
+                    card.addView(content)
+                    card.setOnClickListener {
+                        HomeModeDialogHelper.setHomeLayoutMode(activity, choice.mode) {
+                            detailsContainer.removeAllViews()
+                            addCompactHomeModeGrid(activity, accent)
+                        }
+                    }
+                    row.addView(card)
+                }
+
+                if (pair.size == 1) {
+                    row.addView(View(activity), LinearLayout.LayoutParams(0, dp(104f), 1f).apply {
+                        topMargin = if (rowIndex == 0) dp(8f) else dp(10f)
+                        marginStart = dp(5f)
+                    })
+                }
+                detailsContainer.addView(row)
+            }
+        }
+
+        private fun addToggleOptionRow(
+            activity: Activity,
+            title: String,
+            subtitle: String,
+            iconRes: Int,
+            checked: Boolean,
+            accent: Int,
+            onCheckedChanged: (Boolean) -> Unit
+        ) {
+            val density = itemView.resources.displayMetrics.density
+            fun dp(value: Float): Int = (value * density).toInt()
+
+            val surface = ContextCompat.getColor(activity, R.color.switchly_card_bg)
+            val outline = ContextCompat.getColor(activity, R.color.switchly_card_stroke)
+            val onSurface = MaterialColors.getColor(itemView, com.google.android.material.R.attr.colorOnSurface)
+
+            val card = MaterialCardView(activity).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8f) }
+                minimumHeight = dp(92f)
+                radius = dp(16f).toFloat()
+                cardElevation = 0f
+                isClickable = true
+                isFocusable = true
+            }
+
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                minimumHeight = dp(92f)
+                setPadding(dp(16f), dp(10f), dp(10f), dp(10f))
+            }
+
+            row.addView(ImageView(activity).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(14f).toFloat()
+                    setColor(ColorUtils.setAlphaComponent(accent, 18))
+                }
+                setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
+                setImageResource(iconRes)
+                imageTintList = ColorStateList.valueOf(accent)
+                contentDescription = null
+            }, LinearLayout.LayoutParams(dp(38f), dp(38f)).apply { marginEnd = dp(13f) })
+
+            val texts = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+            }
+            texts.addView(TextView(activity).apply {
+                text = title
+                textSize = 14.8f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(onSurface)
+                maxLines = 2
+                includeFontPadding = false
+            })
+            texts.addView(TextView(activity).apply {
+                text = subtitle
+                textSize = 12.3f
+                setTextColor(ColorUtils.setAlphaComponent(onSurface, 175))
+                setPadding(0, dp(4f), 0, 0)
+                maxLines = 2
+                includeFontPadding = false
+            })
+            row.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+            val toggle = SwitchMaterial(activity).apply {
+                isChecked = checked
+                contentDescription = title
+                thumbTintList = ColorStateList(
+                    arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                    intArrayOf(accent, ColorUtils.setAlphaComponent(onSurface, 150))
+                )
+                trackTintList = ColorStateList(
+                    arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                    intArrayOf(ColorUtils.setAlphaComponent(accent, 105), ColorUtils.setAlphaComponent(onSurface, 45))
+                )
+            }
+            row.addView(toggle, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = dp(10f) })
+
+            fun refreshCard(enabled: Boolean) {
+                card.strokeWidth = dp(if (enabled) 2f else 1f)
+                card.strokeColor = if (enabled) accent else outline
+                card.setCardBackgroundColor(
+                    if (enabled) ColorUtils.setAlphaComponent(accent, 18) else surface
+                )
+            }
+            refreshCard(checked)
+
+            toggle.setOnCheckedChangeListener { _, enabled ->
+                onCheckedChanged(enabled)
+                refreshCard(enabled)
+            }
+            card.setOnClickListener { toggle.toggle() }
+            card.addView(row)
+            detailsContainer.addView(card)
+        }
+
+        private data class SelectedAppEntry(
+            val packageName: String,
+            val label: String,
+            val icon: Drawable
+        )
+
+        private fun renderAppSelectionDetails(
+            activity: Activity,
+            page: OnboardingPage,
+            accent: Int
+        ) {
+            detailsContainer.removeAllViews()
+            detailsContainer.isVisible = page.detailRows.isNotEmpty()
+            page.detailRows.forEachIndexed { index, row ->
+                addDetailRow(activity, row, accent, iconForDetailRow(page, index))
+            }
+        }
+
+        private fun renderHomeCustomizationDetails(activity: Activity, accent: Int) {
+            detailsContainer.removeAllViews()
+            detailsContainer.isVisible = true
+            HomeModeDialogHelper.homeLayoutModeChoices(activity).forEach { choice ->
+                addHomeModeRow(activity, choice, accent)
+            }
+        }
+
+        private fun addHomeModeRow(
+            activity: Activity,
+            choice: HomeModeDialogHelper.HomeLayoutModeChoice,
+            accent: Int,
+        ) {
+            val density = itemView.resources.displayMetrics.density
+            fun dp(value: Float): Int = (value * density).toInt()
+
+            val surface = ContextCompat.getColor(activity, R.color.switchly_card_bg)
+            val onSurface = MaterialColors.getColor(
+                itemView,
+                com.google.android.material.R.attr.colorOnSurface
+            )
+            val outline = ContextCompat.getColor(activity, R.color.switchly_card_stroke)
+            val card = MaterialCardView(activity).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8f) }
+                radius = dp(16f).toFloat()
+                cardElevation = 0f
+                strokeWidth = dp(if (choice.selected) 2f else 1f)
+                strokeColor = if (choice.selected) accent else outline
+                setCardBackgroundColor(
+                    if (choice.selected) ColorUtils.setAlphaComponent(accent, 0x12) else surface
+                )
+                isClickable = true
+                isFocusable = true
+            }
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                minimumHeight = dp(82f)
+                setPadding(dp(14f), dp(10f), dp(14f), dp(10f))
+            }
+            row.addView(ImageView(activity).apply {
+                setImageResource(choice.iconRes)
+                imageTintList = ColorStateList.valueOf(accent)
+                contentDescription = null
+            }, LinearLayout.LayoutParams(dp(28f), dp(28f)))
+
+            val textColumn = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14f), 0, dp(8f), 0)
+            }
+            textColumn.addView(TextView(activity).apply {
+                text = choice.title
+                setTextColor(onSurface)
+                textSize = 15f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+            })
+            textColumn.addView(TextView(activity).apply {
+                text = choice.summary
+                setTextColor(ColorUtils.setAlphaComponent(onSurface, 0xA8))
+                textSize = 12.5f
+                maxLines = 2
+                setPadding(0, dp(2f), 0, 0)
+            })
+            if (choice.selected) {
+                textColumn.addView(TextView(activity).apply {
+                    text = activity.getString(
+                        if (choice.mode == ToggleOptionsActivity.HOME_MODE_CUSTOM) {
+                            R.string.onb_home_custom_selected_hint
+                        } else {
+                            R.string.onb_home_mode_selected
+                        }
+                    )
+                    setTextColor(accent)
+                    textSize = 12f
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    setPadding(0, dp(4f), 0, 0)
+                })
+            }
+            row.addView(
+                textColumn,
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            )
+
+            if (choice.selected) {
+                row.addView(ImageView(activity).apply {
+                    setImageResource(R.drawable.keyboard_arrow_right_24)
+                    imageTintList = ColorStateList.valueOf(accent)
+                    contentDescription = null
+                    isVisible = choice.mode == ToggleOptionsActivity.HOME_MODE_CUSTOM
+                }, LinearLayout.LayoutParams(dp(28f), dp(28f)))
+            }
+
+            card.addView(row)
+            card.setOnClickListener {
+                HomeModeDialogHelper.setHomeLayoutMode(activity, choice.mode) {
+                    renderHomeCustomizationDetails(activity, accent)
+                }
+                if (choice.mode == ToggleOptionsActivity.HOME_MODE_CUSTOM) {
+                    HomeModeDialogHelper.showCustomizeHomeDialog(activity) {
+                        renderHomeCustomizationDetails(activity, accent)
+                    }
                 }
             }
-            bindIcon(iconCard1, icon1, 0)
-            bindIcon(iconCard2, icon2, 1)
-            bindIcon(iconCard3, icon3, 2)
+            detailsContainer.addView(card)
+        }
 
-            // Force deterministic icon placement on the donut arc.
-            positionIconsAroundDonut(iconAngles)
+        private fun renderReviewDetails(activity: Activity, page: OnboardingPage, accent: Int) {
+            detailsContainer.removeAllViews()
+            detailsContainer.isVisible = true
 
-            // List: show top 5 (donut stays top 3)
-            val topList = summary.topApps.take(5)
-            adapter.submit(topList)
+            val profile = activeProfile(activity)
+            val selectedApps = selectedAppEntries(activity, profile)
 
-            // Trend: show last 7 days for the #1 app
-            val top1 = summary.topApps.firstOrNull()
-            if (top1 != null) {
-                tvTrendTitle.isVisible = true
-                tvTrendApp.isVisible = true
-                weeklyChart.isVisible = true
-                tvTrendApp.text = top1.label
-                val perDay = UsageStatsRepo.getLast7DaysPerDay(activity, top1.packageName)
-                weeklyChart.setShowWeekdayLabels(true)
-                weeklyChart.setLabelColorOverride(ContextCompat.getColor(activity, R.color.onb_summary_text_on_dark))
-                weeklyChart.setValues(perDay)
+            addOptionRow(
+                activity = activity,
+                iconRes = R.drawable.account_box_24,
+                title = activity.getString(R.string.onb_review_profile_title),
+                subtitle = profile,
+                leadingColored = true,
+                accent = accent,
+                clickable = false,
+                onClick = null,
+                fixedHeightDp = 76f
+            )
+
+            addOptionRow(
+                activity = activity,
+                iconRes = R.drawable.tune_24,
+                title = activity.getString(R.string.onb_review_mode_title),
+                subtitle = selectedControlModeLabel(activity),
+                leadingColored = true,
+                accent = accent,
+                clickable = false,
+                onClick = null,
+                fixedHeightDp = 76f
+            )
+
+            if (selectedApps.isEmpty()) {
+                addEmptyAppsState(activity, accent)
             } else {
-                tvTrendTitle.isVisible = false
-                tvTrendApp.isVisible = false
-                weeklyChart.isVisible = false
+                addReviewAppsSummaryCard(
+                    activity = activity,
+                    page = page,
+                    apps = selectedApps,
+                    accent = accent
+                )
             }
+
         }
 
-        private fun spreadAnglesForIcons(raw: List<Float>): List<Float> {
-            if (raw.size <= 1) return raw
+        private fun addReviewAppsSummaryCard(
+            activity: Activity,
+            page: OnboardingPage,
+            apps: List<SelectedAppEntry>,
+            accent: Int
+        ) {
+            val density = itemView.resources.displayMetrics.density
+            fun dp(value: Float): Int = (value * density).toInt()
+            val surface = ContextCompat.getColor(activity, R.color.switchly_card_bg)
+            val outline = ContextCompat.getColor(activity, R.color.switchly_card_stroke)
+            val onSurface = MaterialColors.getColor(itemView, com.google.android.material.R.attr.colorOnSurface)
 
-            val minSep = 34f
-            val a = raw.toMutableList()
-
-            // Unwrap to monotonic sequence first.
-            for (i in 1 until a.size) {
-                while (a[i] <= a[i - 1]) a[i] += 360f
-            }
-
-            // Enforce minimum spacing to avoid overlap.
-            for (i in 1 until a.size) {
-                val need = a[i - 1] + minSep
-                if (a[i] < need) a[i] = need
-            }
-
-            // Keep set inside one circle.
-            val first = a.first()
-            val maxLast = first + 360f - minSep
-            if (a.last() > maxLast) {
-                val step = ((maxLast - first)/(a.size - 1)).coerceAtLeast(24f)
-                for (i in 1 until a.size) {
-                    a[i] = a[i - 1] + step
+            val card = MaterialCardView(activity).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(14f) }
+                minimumHeight = dp(118f)
+                radius = dp(18f).toFloat()
+                cardElevation = 0f
+                strokeWidth = dp(1.5f)
+                strokeColor = ColorUtils.blendARGB(outline, accent, 0.68f)
+                setCardBackgroundColor(ColorUtils.blendARGB(surface, accent, 0.07f))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    (activity as? at.saltyy.switchly.feature.onboarding.OnboardingActivity)
+                        ?.showReviewAppsDialog()
                 }
             }
 
-            return a.map { angle ->
-                var n = angle
-                while (n < 0f) n += 360f
-                while (n >= 360f) n -= 360f
-                n
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                minimumHeight = dp(118f)
+                setPadding(dp(14f), dp(14f), dp(12f), dp(14f))
+            }
+
+            val iconCluster = FrameLayout(activity).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(106f), dp(72f)).apply {
+                    marginEnd = dp(14f)
+                }
+            }
+            apps.take(4).forEachIndexed { index, app ->
+                val size = dp(46f)
+                val iconCard = MaterialCardView(activity).apply {
+                    layoutParams = FrameLayout.LayoutParams(size, size).apply {
+                        leftMargin = dp(index * 20f)
+                        topMargin = if (index % 2 == 0) 0 else dp(20f)
+                    }
+                    radius = dp(13f).toFloat()
+                    strokeWidth = dp(2f)
+                    strokeColor = surface
+                    cardElevation = dp(2f).toFloat()
+                    setCardBackgroundColor(surface)
+                }
+                iconCard.addView(ImageView(activity).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                    setPadding(dp(5f), dp(5f), dp(5f), dp(5f))
+                    setImageDrawable(app.icon)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    contentDescription = null
+                })
+                iconCluster.addView(iconCard)
+            }
+            row.addView(iconCluster)
+
+            val labels = LinearLayout(activity).apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                orientation = LinearLayout.VERTICAL
+            }
+            labels.addView(TextView(activity).apply {
+                text = activity.getString(R.string.onb_review_apps_card_title)
+                textSize = 15.5f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(onSurface)
+                includeFontPadding = false
+            })
+            labels.addView(TextView(activity).apply {
+                text = activity.resources.getQuantityString(
+                    R.plurals.onb_review_apps_card_subtitle,
+                    apps.size,
+                    apps.size
+                )
+                textSize = 12.5f
+                setTextColor(ColorUtils.setAlphaComponent(onSurface, 170))
+                setPadding(0, dp(5f), 0, 0)
+                maxLines = 2
+                includeFontPadding = false
+            })
+            row.addView(labels)
+
+            row.addView(MaterialCheckBox(activity).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(48f), dp(48f)).apply { marginStart = dp(8f) }
+                isChecked = true
+                isClickable = false
+                isFocusable = false
+                buttonTintList = ColorStateList(
+                    arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                    intArrayOf(accent, ColorUtils.setAlphaComponent(onSurface, 110))
+                )
+                contentDescription = null
+            })
+
+            card.addView(row)
+            detailsContainer.addView(card)
+        }
+
+        private fun activeProfile(activity: Activity): String =
+            ProfileStore.getCurrent(activity)?.takeIf { it.isNotBlank() } ?: "Default"
+
+        private fun selectedAppEntries(activity: Activity, profile: String): List<SelectedAppEntry> {
+            val pm = activity.packageManager
+            return ProfileStore.getSelectedForProfileMode(activity, profile)
+                .map { packageName ->
+                    runCatching {
+                        val appInfo = PackageManagerApiCompat.getApplicationInfo(
+                            packageManager = pm,
+                            packageName = packageName,
+                        )
+                        SelectedAppEntry(
+                            packageName = packageName,
+                            label = pm.getApplicationLabel(appInfo).toString().ifBlank { packageName },
+                            icon = pm.getApplicationIcon(appInfo)
+                        )
+                    }.getOrElse {
+                        SelectedAppEntry(
+                            packageName = packageName,
+                            label = packageName.substringAfterLast('.').replaceFirstChar { ch -> ch.uppercase() },
+                            icon = pm.defaultActivityIcon
+                        )
+                    }
+                }
+                .sortedBy { it.label.lowercase() }
+        }
+
+        private fun addEmptyAppsState(activity: Activity, accent: Int) {
+            addUnifiedOnboardingRow(
+                activity = activity,
+                title = activity.getString(R.string.onb_pick_empty_title),
+                iconRes = R.drawable.apps_24,
+                info = activity.getString(R.string.onb_pick_empty_desc),
+                status = activity.getString(R.string.onb_pick_empty_status),
+                highlighted = false,
+                accent = accent,
+                clickable = false,
+                onClick = null,
+                fixedHeightDp = 96f
+            )
+        }
+
+        private fun selectedControlModeLabel(ctx: Context): String {
+            return when (AutomationModeStore.getMode(ctx)) {
+                AutomationModeStore.Mode.SCHEDULE -> ctx.getString(R.string.pref_mode_schedule_title)
+                AutomationModeStore.Mode.NFC -> ctx.getString(R.string.pref_mode_nfc_title)
+                AutomationModeStore.Mode.QR -> ctx.getString(R.string.pref_mode_qr_title)
+                AutomationModeStore.Mode.BARCODE -> ctx.getString(R.string.pref_mode_barcode_title)
+                AutomationModeStore.Mode.MIXED -> ctx.getString(R.string.pref_mode_mixed_title)
             }
         }
 
-        private fun positionIconsAroundDonut(iconAngles: List<Float>) {
-            val cards = listOf(iconCard1, iconCard2, iconCard3)
-            donutContainer.doOnLayout {
-                val donutSize = min(donut.width, donut.height).toFloat()
-                if (donutSize <= 0f) return@doOnLayout
-
-                // Cards are constrained to the donut center in XML.
-                // We only apply translations, so ConstraintLayout wont re-layout them into unexpected places.
-                val preferred = (donutSize/2f) + dp(6f)
-
-                val pad = dp(4f)
-                val maxR = run {
-                    val sample = cards.firstOrNull { it.isVisible } ?: cards.first()
-                    val half = ((sample.width.takeIf { it > 0 } ?: (dp(48f)).toInt()).toFloat())/2f
-                    val maxX = (donutContainer.width/2f) - half - pad
-                    val maxY = (donutContainer.height/2f) - half - pad
-                    min(maxX, maxY).coerceAtLeast(donutSize * 0.28f)
+        private fun iconForDetailRow(page: OnboardingPage, index: Int): Int {
+            return when (page.iconRes) {
+                R.drawable.play_arrow_24 -> when (index) {
+                    0 -> R.drawable.apps_24
+                    1 -> R.drawable.toggle_on_24
+                    else -> R.drawable.tune_24
                 }
-                val radius = min(preferred, maxR)
+                R.drawable.apps_24 -> when (index) {
+                    0 -> R.drawable.apps_24
+                    1 -> R.drawable.security_24
+                    else -> R.drawable.tune_24
+                }
+                R.drawable.tune_24 -> if (index == 0) R.drawable.toggle_on_24 else R.drawable.lock_24
+                R.drawable.schedule_24 -> if (index == 0) R.drawable.schedule_24 else R.drawable.toggle_on_24
+                R.drawable.qr_code_24 -> if (index == 0) R.drawable.qr_code_24 else R.drawable.folder_24
+                R.drawable.help_24 -> if (index == 0) R.drawable.help_24 else R.drawable.mail_24
+                else -> page.iconRes ?: R.drawable.info_24
+            }
+        }
 
-                cards.forEachIndexed { idx, card ->
-                    if (!card.isVisible) return@forEachIndexed
+        private fun addPermissionRow(
+            activity: Activity,
+            title: String,
+            iconRes: Int,
+            subtitle: String,
+            checked: Boolean,
+            required: Boolean,
+            accent: Int,
+            onClick: (() -> Unit)
+        ) {
+            val status = if (checked) {
+                activity.getString(R.string.onb_permission_status_ready)
+            } else if (required) {
+                "${activity.getString(R.string.onb_permission_status_missing)} · ${activity.getString(R.string.onb_badge_required)}"
+            } else {
+                activity.getString(R.string.onb_permission_status_missing)
+            }
+            addPermissionOptionRow(
+                activity = activity,
+                title = title,
+                iconRes = iconRes,
+                info = subtitle,
+                status = status,
+                checked = checked,
+                accent = accent,
+                onClick = onClick
+            )
+        }
 
-                    val angle = iconAngles.getOrNull(idx) ?: return@forEachIndexed
-                    val rad = Math.toRadians(angle.toDouble())
+        private fun addPermissionOptionRow(
+            activity: Activity,
+            title: String,
+            iconRes: Int,
+            info: String,
+            status: String,
+            checked: Boolean,
+            accent: Int,
+            onClick: (() -> Unit)
+        ) {
+            addUnifiedOnboardingRow(
+                activity = activity,
+                title = title,
+                iconRes = iconRes,
+                info = info,
+                status = status,
+                highlighted = checked,
+                accent = accent,
+                clickable = true,
+                onClick = onClick,
+                fixedHeightDp = 100f
+            )
+        }
 
-                    val dx = cos(rad).toFloat() * radius
-                    val dy = sin(rad).toFloat() * radius
+        private fun addDetailRow(activity: Activity, text: String, accent: Int, iconRes: Int?) {
+            addUnifiedOnboardingRow(
+                activity = activity,
+                title = text,
+                iconRes = iconRes,
+                info = null,
+                status = null,
+                highlighted = false,
+                accent = accent,
+                clickable = false,
+                onClick = null,
+                fixedHeightDp = 76f
+            )
+        }
 
-                    card.translationX = dx
-                    card.translationY = dy
-                    card.bringToFront()
+        private fun addOptionRow(
+            activity: Activity,
+            iconRes: Int?,
+            title: String,
+            subtitle: String?,
+            leadingColored: Boolean,
+            accent: Int,
+            clickable: Boolean,
+            onClick: (() -> Unit)?,
+            fixedHeightDp: Float? = null
+        ) {
+            addUnifiedOnboardingRow(
+                activity = activity,
+                title = title,
+                iconRes = iconRes,
+                info = subtitle,
+                status = null,
+                highlighted = leadingColored,
+                accent = accent,
+                clickable = clickable,
+                onClick = onClick,
+                fixedHeightDp = fixedHeightDp ?: if (subtitle.isNullOrBlank()) 76f else 88f
+            )
+        }
+
+        private fun addUnifiedOnboardingRow(
+            activity: Activity,
+            title: String,
+            iconRes: Int?,
+            info: String?,
+            status: String?,
+            highlighted: Boolean,
+            accent: Int,
+            clickable: Boolean,
+            onClick: (() -> Unit)?,
+            fixedHeightDp: Float? = null
+        ) {
+            val density = itemView.resources.displayMetrics.density
+            fun dp(value: Float): Int = (value * density).toInt()
+
+            val surface = ContextCompat.getColor(activity, R.color.switchly_card_bg)
+            val onSurface = MaterialColors.getColor(itemView, com.google.android.material.R.attr.colorOnSurface)
+            val outline = ContextCompat.getColor(activity, R.color.switchly_card_stroke)
+            val softAccent = ColorUtils.setAlphaComponent(accent, 18)
+
+            val hasInfo = !info.isNullOrBlank()
+            val hasStatus = !status.isNullOrBlank()
+            val rowMinHeight = fixedHeightDp?.let { dp(it) } ?: when {
+                hasInfo && hasStatus -> dp(100f)
+                hasInfo -> dp(88f)
+                else -> dp(76f)
+            }
+
+            val card = MaterialCardView(activity).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8f) }
+                minimumHeight = rowMinHeight
+                radius = dp(16f).toFloat()
+                cardElevation = 0f
+                strokeWidth = dp(1f)
+                strokeColor = if (highlighted) ColorUtils.setAlphaComponent(accent, 150) else outline
+                setCardBackgroundColor(if (highlighted) softAccent else surface)
+                isClickable = clickable
+                isFocusable = clickable
+                if (clickable) setOnClickListener { onClick?.invoke() }
+            }
+
+            val row = LinearLayout(activity).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+                minimumHeight = rowMinHeight
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(16f), dp(10f), dp(12f), dp(10f))
+            }
+
+            if (iconRes != null) {
+                val iconBg = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(14f).toFloat()
+                    setColor(if (highlighted) ColorUtils.setAlphaComponent(accent, 38) else softAccent)
+                }
+                val leadingIcon = ImageView(activity).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(38f), dp(38f)).apply { marginEnd = dp(13f) }
+                    background = iconBg
+                    setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
+                    setImageResource(iconRes)
+                    imageTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(accent, if (highlighted) 255 else 225))
+                    contentDescription = null
+                }
+                row.addView(leadingIcon)
+            }
+
+            val texts = LinearLayout(activity).apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+            }
+
+            val titleView = TextView(activity).apply {
+                text = title
+                textSize = 14.8f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(onSurface)
+                // Onboarding copy must remain fully readable on narrow screens and with larger font scaling.
+                // The row/card uses wrap_content and the page itself scrolls, so truncating here only hides guidance.
+                maxLines = Int.MAX_VALUE
+                ellipsize = null
+                includeFontPadding = false
+            }
+            texts.addView(titleView)
+
+            if (hasInfo) {
+                val infoView = TextView(activity).apply {
+                    text = info
+                    textSize = 12.4f
+                    alpha = 0.78f
+                    setTextColor(onSurface)
+                    setPadding(0, dp(5f), 0, 0)
+                    maxLines = Int.MAX_VALUE
+                    ellipsize = null
+                    includeFontPadding = false
+                }
+                texts.addView(infoView)
+            }
+
+            if (hasStatus) {
+                val statusView = TextView(activity).apply {
+                    text = status
+                    textSize = 12.2f
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    setTextColor(if (highlighted) accent else ColorUtils.setAlphaComponent(onSurface, 185))
+                    setPadding(0, dp(7f), 0, 0)
+                    maxLines = Int.MAX_VALUE
+                    ellipsize = null
+                    includeFontPadding = false
+                }
+                texts.addView(statusView)
+            }
+
+            row.addView(texts)
+
+            if (clickable) {
+                val arrow = ImageView(activity).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(22f), dp(22f)).apply { marginStart = dp(12f) }
+                    setImageResource(R.drawable.keyboard_arrow_right_24)
+                    imageTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(if (highlighted) accent else onSurface, if (highlighted) 210 else 130))
+                    contentDescription = null
+                }
+                row.addView(arrow)
+            }
+
+            card.addView(row)
+            detailsContainer.addView(card)
+        }
+
+        private fun openNotificationsSetup(activity: Activity) {
+            openPermissionsScreen(activity, PermissionsActivity.SECTION_NOTIFICATIONS)
+        }
+
+        private fun openBatterySetup(activity: Activity) {
+            if (!BatteryOptimizationRequest.isAlreadyAllowed(activity) &&
+                safeStart(activity, BatteryOptimizationRequest.intent(activity))
+            ) {
+                return
+            }
+            if (safeStart(activity, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) {
+                return
+            }
+            openPermissionsScreen(activity, PermissionsActivity.SECTION_BATTERY)
+        }
+
+        private fun openCameraSetup(activity: Activity) {
+            if (ContextCompat.checkSelfPermission(activity, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                activity.requestPermissions(arrayOf(Manifest.permission.CAMERA), 9214)
+                return
+            }
+            openAppDetails(activity)
+        }
+
+        private fun exactAlarmsReady(ctx: Context): Boolean {
+            return ExactAlarmPermissionSync.canScheduleExactAlarms(ctx)
+        }
+
+        private fun openExactAlarmSetup(activity: Activity) {
+            openPermissionsScreen(activity, PermissionsActivity.SECTION_TRIGGERS)
+        }
+
+        private fun openNfcLaunchSetup(activity: Activity) {
+            for (intent in NfcLaunchAccessCompat.settingsIntents(activity)) {
+                if (safeStart(activity, intent)) {
+                    return
                 }
             }
         }
 
-        private fun dp(v: Float): Float {
-            return v * itemView.resources.displayMetrics.density
+        private fun openTriggerPermissionSetup(activity: Activity) {
+            openPermissionsScreen(activity, PermissionsActivity.SECTION_TRIGGERS)
+        }
+
+        private fun openPermissionsScreen(activity: Activity, section: String) {
+            safeStart(activity, Intent(activity, PermissionsActivity::class.java).apply {
+                putExtra(PermissionsActivity.EXTRA_FROM_ONBOARDING, true)
+                putExtra(PermissionsActivity.EXTRA_FOCUS_SECTION, section)
+            })
+        }
+
+        private fun openAppDetails(activity: Activity) {
+            safeStart(activity, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = "package:${activity.packageName}".toUri()
+            })
+        }
+
+        private fun safeStart(activity: Activity, intent: Intent): Boolean {
+            return runCatching {
+                activity.startActivity(intent)
+                true
+            }.getOrDefault(false)
         }
 
     }
@@ -376,5 +1539,19 @@ class OnboardingPagerAdapter(
 private fun readableOnColor(color: Int): Int {
     val black = ColorUtils.calculateContrast(Color.BLACK, color)
     val white = ColorUtils.calculateContrast(Color.WHITE, color)
-    return if (black >= white) Color.BLACK else Color.WHITE
+    return if (black >= white) {
+        Color.BLACK
+    } else {
+        Color.WHITE
+    }
+}
+
+private fun onboardingHeroIconTint(context: Context): Int {
+    val isNight = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+        Configuration.UI_MODE_NIGHT_YES
+    return if (isNight) {
+        Color.WHITE
+    } else {
+        Color.rgb(24, 32, 28)
+    }
 }

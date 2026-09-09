@@ -38,6 +38,7 @@ import androidx.credentials.exceptions.NoCredentialException
 import at.saltyy.switchly.BuildConfig
 import at.saltyy.switchly.R
 import at.saltyy.switchly.data.prefs.AppLogStore
+import at.saltyy.switchly.util.AppSigningInfo
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
@@ -74,10 +75,6 @@ object AuthRuntime {
         return runCatching {
             FirebaseApp.initializeApp(context.applicationContext)
         }.getOrNull()
-    }
-
-    fun isFirebaseAuthAvailable(context: Context): Boolean {
-        return BuildConfig.SWITCHLY_FIREBASE_ENABLED && firebaseAuthOrNull(context) != null
     }
 
     private fun firebaseAuthOrNull(context: Context): FirebaseAuth? {
@@ -141,21 +138,89 @@ object AuthRuntime {
             return
         }
 
-        launchGoogleButtonFlow(
+        launchGoogleIdTokenFlow(
             activity = activity,
-            auth = auth,
             serverClientId = serverClientId,
-            onResult = onResult
+            onToken = { idToken -> firebaseAuthWithGoogle(activity, auth, idToken, onResult) },
+            onResult = onResult,
         )
+    }
+
+    fun reauthenticateWithGoogle(
+        activity: Activity,
+        onResult: (Boolean, Throwable?) -> Unit,
+    ) {
+        val auth = firebaseAuthOrNull(activity)
+        val user = auth?.currentUser
+        if (user == null) {
+            onResult(false, IllegalStateException(activity.getString(R.string.settings_google_logged_out)))
+            return
+        }
+
+        val serverClientId = serverClientIdOrNull(activity)
+        if (serverClientId == null) {
+            onResult(false, IllegalStateException(activity.getString(R.string.auth_missing_google_server_client_id)))
+            return
+        }
+
+        val expectedUid = user.uid
+        launchGoogleIdTokenFlow(
+            activity = activity,
+            serverClientId = serverClientId,
+            onToken = { idToken ->
+                val credential = GoogleAuthProvider.getCredential(idToken, null)
+                user.reauthenticate(credential)
+                    .addOnCompleteListener(activity) { task ->
+                        val currentUid = auth.currentUser?.uid
+                        if (task.isSuccessful && currentUid == expectedUid) {
+                            AppLogStore.append(activity, TAG, "Firebase Google reauthentication success")
+                            onResult(true, null)
+                        } else {
+                            val error = task.exception ?: IllegalStateException(
+                                activity.getString(R.string.account_delete_reauth_wrong_account)
+                            )
+                            AppLogStore.append(activity, TAG, "Firebase Google reauthentication failed", error)
+                            onResult(false, error)
+                        }
+                    }
+            },
+            onResult = onResult,
+        )
+    }
+
+    fun reauthenticateWithEmail(
+        context: Context,
+        password: String,
+        onResult: (Boolean, Throwable?) -> Unit,
+    ) {
+        val user = firebaseAuthOrNull(context)?.currentUser
+        val email = user?.email?.trim().orEmpty()
+        if (user == null || email.isBlank()) {
+            onResult(false, IllegalStateException(context.getString(R.string.settings_google_logged_out)))
+            return
+        }
+
+        val credential = com.google.firebase.auth.EmailAuthProvider.getCredential(email, password)
+        user.reauthenticate(credential)
+            .addOnCompleteListener { task ->
+                if (task.isSuccessful) {
+                    AppLogStore.append(context, TAG, "Firebase email reauthentication success")
+                    onResult(true, null)
+                } else {
+                    val error = task.exception
+                    AppLogStore.append(context, TAG, "Firebase email reauthentication failed", error)
+                    onResult(false, error)
+                }
+            }
     }
 
     private val googleIdTokenCredentialClassName = GoogleIdTokenCredential::class.java.name
 
-    private fun launchGoogleButtonFlow(
+    private fun launchGoogleIdTokenFlow(
         activity: Activity,
-        auth: FirebaseAuth,
         serverClientId: String,
-        onResult: (Boolean, Throwable?) -> Unit
+        onToken: (String) -> Unit,
+        onResult: (Boolean, Throwable?) -> Unit,
     ) {
         val credentialManager = CredentialManager.create(activity)
 
@@ -185,7 +250,7 @@ object AuthRuntime {
                     ) {
                         try {
                             val googleCred = parseGoogleIdCredential(credential.data)
-                            firebaseAuthWithGoogle(activity, auth, googleCred.idToken, onResult)
+                            onToken(googleCred.idToken)
                             return
                         } catch (e: GoogleIdTokenParsingException) {
                             Log.e(TAG, "Google ID token parsing failed", e)
@@ -238,19 +303,44 @@ object AuthRuntime {
         e: GetCredentialException,
         onResult: (Boolean, Throwable?) -> Unit
     ) {
-        when (e) {
-            is NoCredentialException -> {
+        val signingSha1 = AppSigningInfo.sha1(activity) ?: "unknown"
+        val diagnostic = buildString {
+            append("Credential Manager getCredential failed")
+            append(" variant=")
+            append(BuildConfig.SWITCHLY_APK_VARIANT)
+            append(" buildType=")
+            append(BuildConfig.BUILD_TYPE)
+            append(" package=")
+            append(activity.packageName)
+            append(" signingSha1=")
+            append(signingSha1)
+        }
+
+        when {
+            isAccountReauthFailure(e) -> {
+                Log.e(TAG, diagnostic, e)
+                AppLogStore.append(activity, TAG, "$diagnostic accountReauth=true", e)
+                val msg = activity.getString(R.string.auth_google_app_verification_failed)
+                onResult(false, IllegalStateException(msg, e))
+            }
+            e is NoCredentialException -> {
                 Log.w(TAG, "No credentials available", e)
                 AppLogStore.append(activity, TAG, "No Google credentials available", e)
                 val msg = activity.getString(R.string.auth_no_matching_google_accounts_found)
                 onResult(false, IllegalStateException(msg))
             }
             else -> {
-                Log.e(TAG, "getCredential failed", e)
-                AppLogStore.append(activity, TAG, "Credential Manager getCredential failed", e)
+                Log.e(TAG, diagnostic, e)
+                AppLogStore.append(activity, TAG, diagnostic, e)
                 onResult(false, e)
             }
         }
+    }
+
+    private fun isAccountReauthFailure(error: Throwable): Boolean {
+        val message = error.message.orEmpty()
+        return message.contains("Account reauth failed", ignoreCase = true) ||
+            message.contains("[16]", ignoreCase = true)
     }
 
     private fun firebaseAuthWithGoogle(
@@ -352,10 +442,14 @@ object AuthRuntime {
             AuthAction.RESET_PASSWORD -> R.string.auth_error_reset_password_generic
         }
 
-        if (error == null) return context.getString(fallback)
+        if (error == null) {
+            return context.getString(fallback)
+        }
 
         val direct = error.message?.trim().orEmpty()
-        if (error is IllegalStateException && direct.isNotEmpty()) return direct
+        if (error is IllegalStateException && direct.isNotEmpty()) {
+            return direct
+        }
 
         return when (error) {
             is NoCredentialException -> context.getString(R.string.auth_sign_in_cancelled)
@@ -419,19 +513,19 @@ object AuthRuntime {
         )
     }
 
-    /**
-     * Returns current Firebase UID (or null if not signed in not configured).
-     */
+    // Returns current Firebase UID (or null if not signed in not configured).
     fun uid(): String? {
-        if (!BuildConfig.SWITCHLY_FIREBASE_ENABLED) return null
+        if (!BuildConfig.SWITCHLY_FIREBASE_ENABLED) {
+            return null
+        }
         return runCatching { FirebaseAuth.getInstance().currentUser?.uid }.getOrNull()
     }
 
-    /**
-     * Returns current Firebase email address (or null if not signed in/not configured).
-     */
+    // Returns current Firebase email address (or null if not signed in/not configured).
     fun email(): String? {
-        if (!BuildConfig.SWITCHLY_FIREBASE_ENABLED) return null
+        if (!BuildConfig.SWITCHLY_FIREBASE_ENABLED) {
+            return null
+        }
         return runCatching { FirebaseAuth.getInstance().currentUser?.email }.getOrNull()
     }
 }

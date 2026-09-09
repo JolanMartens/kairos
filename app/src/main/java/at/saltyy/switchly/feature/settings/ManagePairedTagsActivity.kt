@@ -21,8 +21,6 @@ package at.saltyy.switchly.feature.settings
 
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.graphics.drawable.GradientDrawable
-import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.Menu
@@ -30,13 +28,13 @@ import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
-import android.widget.ArrayAdapter
+import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
+import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.edit
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.isVisible
@@ -44,31 +42,38 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import at.saltyy.switchly.R
 import at.saltyy.switchly.data.prefs.AppLogStore
-import at.saltyy.switchly.data.prefs.BlockingToggleKeys
 import at.saltyy.switchly.data.prefs.NfcTempDisableLimiterStore
 import at.saltyy.switchly.data.prefs.NfcUidPairingStore
+import at.saltyy.switchly.data.prefs.ProfileStore
 import at.saltyy.switchly.nfc.NfcWriteWaitingActivity
 import at.saltyy.switchly.nfc.NfcWriterActivity
 import at.saltyy.switchly.theme.AccentColor
 import at.saltyy.switchly.theme.CustomAccentApplier
 import at.saltyy.switchly.ui.EdgeToEdgeUtils
+import at.saltyy.switchly.ui.SwitchlyDropdownAdapter
+import at.saltyy.switchly.ui.attachEditDeleteSwipe
 import at.saltyy.switchly.ui.ThemeUtils
+import at.saltyy.switchly.ui.updateSelectionSubtitle
+import at.saltyy.switchly.ui.dialog.Dialogs
 import at.saltyy.switchly.ui.dialog.showAccented
-import at.saltyy.switchly.ui.dialog.styleSwitchlyDialogButtons
+import at.saltyy.switchly.ui.dialog.showDestructiveAccented
+import at.saltyy.switchly.ui.dialog.SwitchlyDialogOption
+import at.saltyy.switchly.ui.dialog.showSwitchlyOptionDialog
+import at.saltyy.switchly.ui.dialog.showSwitchlyFormDialog
 import at.saltyy.switchly.util.EditingLockGuard
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.checkbox.MaterialCheckBox
+import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.FloatingActionButton
-import com.google.android.material.radiobutton.MaterialRadioButton
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
-import com.google.android.material.textfield.TextInputLayout
-import java.text.NumberFormat
+import java.util.Locale
 
 class ManagePairedTagsActivity : AppCompatActivity() {
 
     private lateinit var recycler: RecyclerView
-    private lateinit var empty: TextView
+    private lateinit var empty: View
+    private lateinit var toolbar: MaterialToolbar
     private val selectedUids: MutableSet<String> = linkedSetOf()
     private var selectionMode: Boolean = false
     private var lastTags: List<NfcUidPairingStore.TagMeta> = emptyList()
@@ -94,11 +99,6 @@ class ManagePairedTagsActivity : AppCompatActivity() {
             else -> SortMode.NAME_AZ.id
         }
         return SortMode.fromId(id)
-    }
-
-    private fun setSortMode(mode: SortMode) {
-        val sp = getSharedPreferences("switchly_prefs", MODE_PRIVATE)
-        sp.edit { putInt("paired_tags_sort_mode", mode.id) }
     }
 
     private lateinit var adapter: TagAdapter
@@ -170,15 +170,7 @@ class ManagePairedTagsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         val locked = EditingLockGuard.isLocked(this)
-        val pairedTagsEnabled = getSharedPreferences("switchly_prefs", MODE_PRIVATE)
-            .getBoolean(BlockingToggleKeys.KEY_ENABLE_PAIRED_UIDS, false)
-        AppLogStore.append(this, "NFC", "ManagePairedTagsActivity opened locked=$locked pairedTagsEnabled=$pairedTagsEnabled")
-        if (!pairedTagsEnabled) {
-            AppLogStore.append(this, "NFC", "ManagePairedTagsActivity blocked because paired tags are disabled")
-            Toast.makeText(this, R.string.toast_manage_paired_tags_requires_enabled, Toast.LENGTH_LONG).show()
-            finish()
-            return
-        }
+        AppLogStore.append(this, "NFC", "ManagePairedTagsActivity opened locked=$locked")
         if (EditingLockGuard.blockWithDialog(this, R.string.edit_locked_manage_paired_tags)) {
             AppLogStore.append(this, "NFC", "ManagePairedTagsActivity blocked by editing lock")
             return
@@ -190,7 +182,7 @@ class ManagePairedTagsActivity : AppCompatActivity() {
         // Ensure CUSTOM accent mode recolors checkboxes/cursor in this screen + dialogs.
         CustomAccentApplier.applyIfNeeded(this)
 
-        val toolbar = findViewById<MaterialToolbar>(R.id.toolbar)
+        toolbar = findViewById(R.id.toolbar)
         EdgeToEdgeUtils.setupClassic(activity = this, toolbar = toolbar)
         setSupportActionBar(toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
@@ -204,6 +196,10 @@ class ManagePairedTagsActivity : AppCompatActivity() {
         adapter = TagAdapter(
             isSelectionMode = { selectionMode },
             isSelected = { selectedUids.contains(it.uid) },
+            onEnabledChanged = { tag, enabled ->
+                NfcUidPairingStore.setTagEnabled(this, tag.uid, enabled)
+                refresh()
+            },
             onRowClick = { tag ->
                 if (selectionMode) toggleSelection(tag.uid) else showEditDialog(tag)
             },
@@ -221,17 +217,30 @@ class ManagePairedTagsActivity : AppCompatActivity() {
             }
         )
         recycler.adapter = adapter
+        recycler.attachEditDeleteSwipe(
+            canSwipe = { !selectionMode },
+            onEdit = { position ->
+                adapter.itemAt(position)?.let(::showEditDialog)
+            },
+            onDelete = { position ->
+                adapter.itemAt(position)?.let { confirmRemove(it.uid) }
+            }
+        )
 
         fabAdd = findViewById(R.id.fabAdd)
         fabAdd?.setOnClickListener {
             if (!selectionMode) showAddDialog()
         }
+        findViewById<View>(R.id.btnEmptyAddTag)?.setOnClickListener { showAddDialog() }
     }
 
     private fun notifySelectionUiChanged() {
         // Selection mode toggles checkboxes in row layout.
         // A full refresh keeps it simple and avoids edge cases with moves.
         if (::adapter.isInitialized) adapter.notifyItemRangeChanged(0, adapter.itemCount)
+        if (::toolbar.isInitialized) {
+            toolbar.updateSelectionSubtitle(selectionMode, selectedUids.size)
+        }
     }
 
     override fun onResume() {
@@ -240,12 +249,19 @@ class ManagePairedTagsActivity : AppCompatActivity() {
     }
 
     private fun refresh() {
-        if (!::adapter.isInitialized || !::empty.isInitialized) return
+        if (!::adapter.isInitialized || !::empty.isInitialized) {
+            return
+        }
         val tags = NfcUidPairingStore.getPairedTags(this)
         val sorted = applySort(tags, getSortMode())
         lastTags = sorted
+        selectedUids.retainAll(sorted.map { it.uid }.toSet())
+        if (selectionMode && selectedUids.isEmpty()) {
+            selectionMode = false
+        }
         adapter.submit(sorted)
         empty.visibility = if (sorted.isEmpty()) View.VISIBLE else View.GONE
+        notifySelectionUiChanged()
     }
 
     private fun applySort(
@@ -273,35 +289,12 @@ class ManagePairedTagsActivity : AppCompatActivity() {
         }
     }
 
-    private fun showSortDialog() {
-        val modes = listOf(
-            SortMode.NEW_OLD,
-            SortMode.OLD_NEW,
-            SortMode.NAME_AZ,
-            SortMode.NAME_ZA
-        )
-        val labels = arrayOf(
-            getString(R.string.paired_tags_sort_new_old),
-            getString(R.string.paired_tags_sort_old_new),
-            getString(R.string.paired_tags_sort_name_az),
-            getString(R.string.paired_tags_sort_name_za)
-        )
-
-        val current = getSortMode()
-        val checked = modes.indexOf(current).coerceAtLeast(0)
-
-        // Use the same custom single-select list component as in Settings.
-        // This avoids OEM/framework tinted list indicators that can stay green in CUSTOM accent mode.
-        showSingleSelectRadioDialog(
-            title = getString(R.string.paired_tags_sort_title),
-            entries = labels.toList(),
-            checkedIndex = checked,
-        ) { which, dialog ->
-            val picked = modes.getOrNull(which) ?: SortMode.NAME_AZ
-            setSortMode(picked)
-            refresh()
-            dialog.dismiss()
-        }
+    private fun showPairedTagsInfoDialog() {
+        Dialogs.builder(this)
+            .setTitle(R.string.paired_tags_info_title)
+            .setMessage(R.string.paired_tags_info_body)
+            .setPositiveButton(R.string.ok, null)
+            .showAccented()
     }
 
     private fun showAddDialog() {
@@ -313,6 +306,7 @@ class ManagePairedTagsActivity : AppCompatActivity() {
         showSimpleChoiceDialog(
             title = getString(R.string.paired_tags_add_title),
             entries = entries,
+            icons = listOf(R.drawable.nfc_24, R.drawable.lock_open_24),
         ) { which, dialog ->
             when (which) {
                 0 -> startPairWritableFlow()
@@ -339,53 +333,18 @@ class ManagePairedTagsActivity : AppCompatActivity() {
     private fun showSimpleChoiceDialog(
         title: String,
         entries: List<String>,
+        icons: List<Int?>? = null,
         onSelected: (index: Int, dialog: AlertDialog) -> Unit,
     ) {
-        val content = layoutInflater.inflate(R.layout.dialog_single_select_list, null)
-        val rv = content.findViewById<RecyclerView>(R.id.recycler)
-        rv.layoutManager = LinearLayoutManager(this)
-
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(title)
-            .setView(content)
-            .setNegativeButton(getString(R.string.cancel), null)
-            .create()
-
-        val adapter = SimpleChoiceAdapter(entries) { which ->
-            onSelected(which, dialog)
-        }
-        rv.adapter = adapter
-
-        dialog.setOnShowListener { dialog.styleSwitchlyDialogButtons() }
-        dialog.show()
-    }
-
-    private fun showSingleSelectRadioDialog(
-        title: String,
-        entries: List<String>,
-        checkedIndex: Int,
-        onSelected: (index: Int, dialog: AlertDialog) -> Unit,
-    ) {
-        val content = layoutInflater.inflate(R.layout.dialog_single_select_list, null)
-        val rv = content.findViewById<RecyclerView>(R.id.recycler)
-        rv.layoutManager = LinearLayoutManager(this)
-
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(title)
-            .setView(content)
-            .setNegativeButton(getString(R.string.cancel), null)
-            .create()
-
-        val adapter = SingleSelectRadioAdapter(
-            entries = entries,
-            initialSelected = checkedIndex,
+        lateinit var dialog: AlertDialog
+        dialog = showSwitchlyOptionDialog(
+            title = title,
+            options = entries.mapIndexed { index, label ->
+                SwitchlyDialogOption(title = label, iconRes = icons?.getOrNull(index))
+            }
         ) { which ->
             onSelected(which, dialog)
         }
-        rv.adapter = adapter
-
-        dialog.setOnShowListener { dialog.styleSwitchlyDialogButtons() }
-        dialog.show()
     }
 
     private fun toggleSelection(uid: String) {
@@ -394,122 +353,144 @@ class ManagePairedTagsActivity : AppCompatActivity() {
             selectionMode = false
         }
         invalidateOptionsMenu()
-        adapter.notifyItemRangeChanged(0, adapter.itemCount)
+        notifySelectionUiChanged()
     }
 
     private fun exitSelectionMode() {
         selectionMode = false
         selectedUids.clear()
         invalidateOptionsMenu()
-        adapter.notifyItemRangeChanged(0, adapter.itemCount)
+        notifySelectionUiChanged()
     }
 
     private fun showEditDialog(tag: NfcUidPairingStore.TagMeta) {
-        val content = LayoutInflater.from(this).inflate(R.layout.dialog_paired_tag_edit, null)
+        val content = LayoutInflater.from(this).inflate(
+            R.layout.dialog_paired_tag_edit,
+            FrameLayout(this),
+            false,
+        )
         val etName = content.findViewById<EditText>(R.id.etTagName)
         val etNote = content.findViewById<EditText>(R.id.etTagNote)
         val etDailyLimit = content.findViewById<EditText>(R.id.etTagDailyLimit)
         val etCooldown = content.findViewById<EditText>(R.id.etTagCooldownMinutes)
-        val acReadOnlyAction = content.findViewById<MaterialAutoCompleteTextView>(R.id.acReadOnlyAction)
-        val readOnlyActionGroup = content.findViewById<View>(R.id.readOnlyActionGroup)
-        val tvUid = content.findViewById<TextView>(R.id.tvUid)
-
+        val etUid = content.findViewById<EditText>(R.id.etTagUid)
+        val acProfile = content.findViewById<MaterialAutoCompleteTextView>(R.id.acTagProfile)
+        val acAction = content.findViewById<MaterialAutoCompleteTextView>(R.id.acTagAction)
+        val acMinutes = content.findViewById<MaterialAutoCompleteTextView>(R.id.acTagMinutes)
+        val tilProfile = content.findViewById<View>(R.id.tilTagProfile)
+        val tilMinutes = content.findViewById<View>(R.id.tilTagMinutes)
+        val writtenActionHelper = content.findViewById<View>(R.id.tvWrittenActionHelper)
+        val btnRewriteTag = content.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnRewriteTag)
         val btnSave = content.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnSave)
         val btnCancel = content.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnCancel)
-        val btnDelete = content.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnDelete)
-
-        val tilName = content.findViewById<TextInputLayout>(R.id.tilTagName)
-        val tilNote = content.findViewById<TextInputLayout>(R.id.tilTagNote)
 
         val uidBucket = NfcTempDisableLimiterStore.bucketForUid(tag.uid)
+        val universalProfile = getString(R.string.manage_barcodes_profile_universal)
+        val profiles = listOf(universalProfile) + ProfileStore.getProfiles(this).toList().sorted()
+        val actionEntries = buildList {
+            if (tag.tagKind == NfcUidPairingStore.TagKind.WRITABLE) {
+                add(
+                    NfcUidPairingStore.PairedTagAction.USE_WRITTEN to
+                        getString(R.string.paired_tag_action_use_written)
+                )
+            }
+            add(
+                NfcUidPairingStore.PairedTagAction.ENABLE to
+                    getString(R.string.paired_tag_action_enable)
+            )
+            add(
+                NfcUidPairingStore.PairedTagAction.DISABLE to
+                    getString(R.string.paired_tag_action_disable)
+            )
+            add(
+                NfcUidPairingStore.PairedTagAction.TOGGLE to
+                    getString(R.string.paired_tag_action_toggle)
+            )
+            add(
+                NfcUidPairingStore.PairedTagAction.TEMP_DISABLE to
+                    getString(R.string.paired_tag_action_temp_disable)
+            )
+            add(
+                NfcUidPairingStore.PairedTagAction.TEMP_ENABLE to
+                    getString(R.string.paired_tag_action_temp_enable)
+            )
+        }
 
-        tvUid.text = tag.uid
+        fun selectedAction(): NfcUidPairingStore.PairedTagAction {
+            return actionEntries
+                .firstOrNull { it.second == acAction.text?.toString().orEmpty() }
+                ?.first
+                ?: if (tag.tagKind == NfcUidPairingStore.TagKind.WRITABLE) {
+                    NfcUidPairingStore.PairedTagAction.USE_WRITTEN
+                } else {
+                    NfcUidPairingStore.PairedTagAction.TOGGLE
+                }
+        }
+
+        fun supportsMinutes(action: NfcUidPairingStore.PairedTagAction): Boolean {
+            return action == NfcUidPairingStore.PairedTagAction.TEMP_DISABLE ||
+                action == NfcUidPairingStore.PairedTagAction.TEMP_ENABLE
+        }
+
+        fun applyMinutePresets(action: NfcUidPairingStore.PairedTagAction) {
+            val presets = mutableListOf("5", "10", "30", "60", "120")
+            if (supportsMinutes(action)) {
+                presets += getString(R.string.qr_minutes_ask_when_scanned)
+            }
+            acMinutes.setAdapter(SwitchlyDropdownAdapter(this, presets))
+        }
+
+        fun updateActionVisibility() {
+            val action = selectedAction()
+            val usesWrittenAction = action == NfcUidPairingStore.PairedTagAction.USE_WRITTEN
+            tilProfile.isVisible = !usesWrittenAction
+            tilMinutes.isVisible = !usesWrittenAction && supportsMinutes(action)
+            writtenActionHelper.isVisible = usesWrittenAction
+            applyMinutePresets(action)
+        }
+
+        etUid.setText(tag.uid)
         etName.setText(tag.name.orEmpty())
         etNote.setText(tag.note.orEmpty())
 
-        val readOnlyActionEntries = listOf(
-            NfcUidPairingStore.ReadOnlyAction.TOGGLE to getString(R.string.paired_tag_readonly_action_toggle),
-            NfcUidPairingStore.ReadOnlyAction.UNLOCK_ONLY to getString(R.string.paired_tag_readonly_action_unlock_only),
-            NfcUidPairingStore.ReadOnlyAction.LOCK_ONLY to getString(R.string.paired_tag_readonly_action_lock_only),
+        acProfile.setAdapter(SwitchlyDropdownAdapter(this, profiles))
+        acProfile.setText(tag.actionProfile ?: universalProfile, false)
+        acProfile.setOnClickListener { acProfile.showDropDown() }
+
+        acAction.setAdapter(SwitchlyDropdownAdapter(this, actionEntries.map { it.second }))
+        val initialAction = actionEntries.firstOrNull { it.first == tag.action }
+            ?: actionEntries.first()
+        acAction.setText(initialAction.second, false)
+        acAction.setOnClickListener { acAction.showDropDown() }
+        acAction.setOnItemClickListener { _, _, _, _ -> updateActionVisibility() }
+
+        acMinutes.setText(
+            if (tag.askDurationWhenScanned) {
+                getString(R.string.qr_minutes_ask_when_scanned)
+            } else {
+                String.format(Locale.ROOT, "%d", tag.durationMinutes)
+            },
+            false,
         )
-        acReadOnlyAction.setAdapter(
-            ArrayAdapter(
-                this,
-                android.R.layout.simple_list_item_1,
-                readOnlyActionEntries.map { it.second }
-            )
-        )
-        acReadOnlyAction.setText(
-            readOnlyActionEntries.firstOrNull { it.first == tag.readOnlyAction }?.second
-                ?: getString(R.string.paired_tag_readonly_action_toggle),
-            false
-        )
-        readOnlyActionGroup.isVisible = tag.supportsUidOnlyAction
+        acMinutes.setOnClickListener { acMinutes.showDropDown() }
+        updateActionVisibility()
 
         NfcTempDisableLimiterStore.getDailyLimitOverride(uidBucket, this)
-            ?.let { etDailyLimit.setText(NumberFormat.getIntegerInstance().format(it)) }
+            ?.let { etDailyLimit.setText(String.format(Locale.ROOT, "%d", it)) }
         NfcTempDisableLimiterStore.getCooldownOverrideMinutes(uidBucket, this)
-            ?.let { etCooldown.setText(NumberFormat.getIntegerInstance().format(it)) }
+            ?.let { etCooldown.setText(String.format(Locale.ROOT, "%d", it)) }
 
-        // Make sure inputs (cursor blink/selection) are already hooked before the dialog is shown.
-        runCatching { CustomAccentApplier.applyToView(content, this) }
+        val dialog = showSwitchlyFormDialog(
+            title = getString(R.string.paired_tag_edit_title),
+            content = content,
+            cancelButton = btnCancel,
+            saveButton = btnSave,
+        )
 
-        // Extra-hardening for paired-tag inputs: some OEM/Material combos keep the focused stroke/cursor in the system accent colour even after our global pass.
-        val accent = AccentColor.getAccentColorInt(this)
-        fun forceInputs() {
-            runCatching { forceTextInputAccent(tilName, accent) }
-            runCatching { forceTextInputAccent(tilNote, accent) }
-            runCatching { forceCursor(etName, accent) }
-            runCatching { forceCursor(etNote, accent) }
-        }
-
-        // Use a custom button row inside the dialog view so spacing/tint is consistent.
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(getString(R.string.paired_tag_edit_title))
-            .setView(content)
-            .create()
-        dialog.setOnShowListener {
-            // Retint inputs + any default Material accents when CUSTOM accent is selected.
-            runCatching { CustomAccentApplier.applyToDialog(dialog) }
-
-            // Force stroke + cursor specifically for the paired-tag inputs.
-            forceInputs()
-
-            // Some Material/OEM combos recreate focused stroke + cursor tint after show/focus.
-            // Re-apply on the whole content view a few times so TextInputLayout focus state doesnt fall back to theme green
-            longArrayOf(0L, 80L, 220L, 520L, 1000L).forEach { d ->
-                content.postDelayed({ runCatching { CustomAccentApplier.applyToView(content, this) } }, d)
-            }
-
-            // And re-force the critical parts (cursor/stroke) after those passes.
-            longArrayOf(120L, 360L, 720L, 1200L).forEach { d ->
-                content.postDelayed({ runCatching { forceInputs() } }, d)
-            }
-        }
-        dialog.show()
-
-        // Keep cancel/delete as lightweight text buttons, but make save the primary filled action.
-        listOf(btnCancel, btnDelete).forEach { button ->
-            button.setTextColor(accent)
-            button.isAllCaps = false
-            button.strokeColor = null
-            button.backgroundTintList = null
-            runCatching { button.setBackgroundColor(android.graphics.Color.TRANSPARENT) }
-            button.iconTint = ColorStateList.valueOf(accent)
-            button.rippleColor = ColorStateList.valueOf(ColorUtils.setAlphaComponent(accent, 0x22))
-        }
-
-        btnSave.isAllCaps = false
-        btnSave.strokeColor = null
-        btnSave.backgroundTintList = ColorStateList.valueOf(accent)
-        btnSave.setTextColor(ContextCompat.getColor(this, R.color.font_white))
-        btnSave.iconTint = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.font_white))
-        btnSave.rippleColor = ColorStateList.valueOf(ColorUtils.setAlphaComponent(accent, 0x44))
-
-        btnCancel.setOnClickListener { dialog.dismiss() }
-        btnDelete.setOnClickListener {
+        btnRewriteTag.isVisible = tag.tagKind == NfcUidPairingStore.TagKind.WRITABLE
+        btnRewriteTag.setOnClickListener {
             dialog.dismiss()
-            confirmRemove(tag.uid)
+            startRewriteFlow(tag)
         }
 
         btnSave.setOnClickListener {
@@ -519,7 +500,11 @@ class ManagePairedTagsActivity : AppCompatActivity() {
                 max = 50,
             )
             if (dailyResult == INVALID_NUMBER) {
-                Toast.makeText(this, getString(R.string.paired_tag_daily_limit_invalid), Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    this,
+                    getString(R.string.paired_tag_daily_limit_invalid),
+                    Toast.LENGTH_SHORT,
+                ).show()
                 return@setOnClickListener
             }
 
@@ -529,30 +514,65 @@ class ManagePairedTagsActivity : AppCompatActivity() {
                 max = 24 * 60,
             )
             if (cooldownResult == INVALID_NUMBER) {
-                Toast.makeText(this, getString(R.string.paired_tag_cooldown_invalid), Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    this,
+                    getString(R.string.paired_tag_cooldown_invalid),
+                    Toast.LENGTH_SHORT,
+                ).show()
                 return@setOnClickListener
             }
 
-            val daily = dailyResult.takeIf { it != EMPTY_NUMBER }
-            val cooldown = cooldownResult.takeIf { it != EMPTY_NUMBER }
+            val action = selectedAction()
+            val usesWrittenAction = action == NfcUidPairingStore.PairedTagAction.USE_WRITTEN
+            val temporaryAction = supportsMinutes(action)
+            val minutesText = acMinutes.text?.toString()?.trim().orEmpty()
+            val askWhenScanned = temporaryAction &&
+                minutesText == getString(R.string.qr_minutes_ask_when_scanned)
+            val durationResult = if (temporaryAction && !askWhenScanned) {
+                parseOptionalBoundedInt(
+                    raw = minutesText,
+                    min = 1,
+                    max = 1440,
+                )
+            } else {
+                EMPTY_NUMBER
+            }
+            if (temporaryAction && !askWhenScanned && durationResult == INVALID_NUMBER) {
+                Toast.makeText(
+                    this,
+                    getString(R.string.paired_tag_duration_invalid),
+                    Toast.LENGTH_SHORT,
+                ).show()
+                return@setOnClickListener
+            }
 
-            val selectedReadOnlyAction = readOnlyActionEntries
-                .firstOrNull { it.second == acReadOnlyAction.text?.toString().orEmpty() }
-                ?.first
-                ?: NfcUidPairingStore.ReadOnlyAction.TOGGLE
+            val selectedProfile = acProfile.text
+                ?.toString()
+                ?.trim()
+                ?.takeIf { it.isNotBlank() && !it.equals(universalProfile, ignoreCase = true) }
+            val duration = durationResult
+                .takeIf { it != EMPTY_NUMBER && it != INVALID_NUMBER }
+                ?: tag.durationMinutes
 
             NfcUidPairingStore.setTagMeta(
-                this,
-                tag.uid,
-                etName.text?.toString(),
-                etNote.text?.toString(),
-                if (tag.supportsUidOnlyAction) selectedReadOnlyAction else null
+                ctx = this,
+                uidHex = tag.uid,
+                name = etName.text?.toString(),
+                note = etNote.text?.toString(),
+            )
+            NfcUidPairingStore.setTagAction(
+                ctx = this,
+                uidHex = tag.uid,
+                action = action,
+                durationMinutes = if (temporaryAction && !usesWrittenAction) duration else null,
+                askDurationWhenScanned = askWhenScanned && !usesWrittenAction,
+                profile = if (usesWrittenAction) null else selectedProfile,
             )
             NfcTempDisableLimiterStore.setTagConfig(
                 uidBucket = uidBucket,
                 ctx = this,
-                dailyLimit = daily,
-                cooldownMinutes = cooldown,
+                dailyLimit = dailyResult.takeIf { it != EMPTY_NUMBER },
+                cooldownMinutes = cooldownResult.takeIf { it != EMPTY_NUMBER },
             )
 
             refresh()
@@ -560,70 +580,29 @@ class ManagePairedTagsActivity : AppCompatActivity() {
         }
     }
 
-    private fun forceTextInputAccent(til: TextInputLayout?, accent: Int) {
-        til ?: return
-        val enabled = intArrayOf(android.R.attr.state_enabled)
-        val focused = intArrayOf(android.R.attr.state_enabled, android.R.attr.state_focused)
-        val hovered = intArrayOf(android.R.attr.state_enabled, android.R.attr.state_hovered)
-        val disabled = intArrayOf(-android.R.attr.state_enabled)
-
-        val normal = ColorUtils.setAlphaComponent(accent, 0xAA)
-        val hover = ColorUtils.setAlphaComponent(accent, 0xCC)
-        val dis = ColorUtils.setAlphaComponent(accent, 0x55)
-
-        runCatching {
-            til.setBoxStrokeColorStateList(
-                ColorStateList(
-                    arrayOf(focused, hovered, enabled, disabled),
-                    intArrayOf(accent, hover, normal, dis)
-                )
-            )
-        }
-        runCatching { til.boxStrokeColor = accent }
-
-        val tint = ColorStateList.valueOf(accent)
-        runCatching { til.hintTextColor = tint }
-        runCatching { til.defaultHintTextColor = tint }
-        runCatching { til.setStartIconTintList(tint) }
-        runCatching { til.setEndIconTintList(tint) }
-
-        (til.editText as? EditText)?.let { forceCursor(it, accent) }
-    }
-
-    private fun forceCursor(et: EditText, accent: Int) {
-        runCatching {
-            et.highlightColor = ColorUtils.setAlphaComponent(accent, 0x44)
+    private fun startRewriteFlow(tag: NfcUidPairingStore.TagMeta) {
+        val action = when (tag.action) {
+            NfcUidPairingStore.PairedTagAction.USE_WRITTEN -> null
+            NfcUidPairingStore.PairedTagAction.TOGGLE -> "toggle"
+            NfcUidPairingStore.PairedTagAction.DISABLE -> "disable"
+            NfcUidPairingStore.PairedTagAction.ENABLE -> "enable"
+            NfcUidPairingStore.PairedTagAction.TEMP_DISABLE -> "temp_disable"
+            NfcUidPairingStore.PairedTagAction.TEMP_ENABLE -> "temp_enable"
         }
 
-        val cursorDrawable = GradientDrawable().apply {
-            setColor(accent)
-            setSize(dpToPx(2), (et.lineHeight * 2).coerceAtLeast(dpToPx(24)))
-        }
-
-        // On API 29+ prefer the public setter only (more stable on multi-line TextInputEditText).
-        if (Build.VERSION.SDK_INT >= 29) {
-            runCatching { et.textCursorDrawable = cursorDrawable }
-            et.invalidate()
-            return
-        }
-
-        // Best-effort public/hidden setters (OEM/framework differences)
-        runCatching {
-            val m = TextView::class.java.getMethod(
-                "setTextCursorDrawable",
-                android.graphics.drawable.Drawable::class.java
-            )
-            m.invoke(et, cursorDrawable)
-        }
-        runCatching {
-            val m = TextView::class.java.getDeclaredMethod(
-                "setTextCursorDrawable",
-                android.graphics.drawable.Drawable::class.java
-            )
-            m.isAccessible = true
-            m.invoke(et, cursorDrawable)
-        }
-
+        startActivity(
+            Intent(this, NfcWriterActivity::class.java).apply {
+                putExtra(NfcWriterActivity.EXTRA_REWRITE_UID, tag.uid)
+                action?.let { putExtra(NfcWriterActivity.EXTRA_PRESELECT_ACTION, it) }
+                tag.actionProfile?.takeIf { it.isNotBlank() }?.let {
+                    putExtra(NfcWriterActivity.EXTRA_PRESELECT_PROFILE, it)
+                }
+                if (action == "temp_disable" || action == "temp_enable") {
+                    putExtra(NfcWriterActivity.EXTRA_PRESELECT_DURATION_MINUTES, tag.durationMinutes)
+                    putExtra(NfcWriterActivity.EXTRA_PRESELECT_ASK_DURATION, tag.askDurationWhenScanned)
+                }
+            },
+        )
     }
 
     private fun dpToPx(dp: Int): Int =
@@ -631,21 +610,26 @@ class ManagePairedTagsActivity : AppCompatActivity() {
 
     private fun parseOptionalBoundedInt(raw: String?, min: Int, max: Int): Int {
         val text = raw?.trim().orEmpty()
-        if (text.isEmpty()) return EMPTY_NUMBER
+        if (text.isEmpty()) {
+            return EMPTY_NUMBER
+        }
         val parsed = text.toIntOrNull() ?: return INVALID_NUMBER
-        if (parsed !in min..max) return INVALID_NUMBER
+        if (parsed !in min..max) {
+            return INVALID_NUMBER
+        }
         return parsed
     }
 
     private fun confirmRemove(uid: String) {
         AlertDialog.Builder(this)
-            .setMessage(getString(R.string.paired_tags_remove_confirm))
+            .setTitle(R.string.delete)
+            .setMessage(getString(R.string.paired_tags_remove_confirm) + "\n\n" + getString(R.string.destructive_cannot_be_undone))
             .setPositiveButton(getString(R.string.delete)) { _, _ ->
                 NfcUidPairingStore.removePairedUidHex(this, uid)
                 refresh()
             }
             .setNegativeButton(getString(R.string.cancel), null)
-            .showAccented()
+            .showDestructiveAccented()
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -655,9 +639,9 @@ class ManagePairedTagsActivity : AppCompatActivity() {
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
         fabAdd?.isVisible = !selectionMode
+        menu.findItem(R.id.action_info)?.isVisible = true
         menu.findItem(R.id.action_cancel_select)?.isVisible = selectionMode
-        menu.findItem(R.id.action_sort)?.isVisible = !selectionMode
-        menu.findItem(R.id.action_select)?.isVisible = !selectionMode
+        menu.findItem(R.id.action_select)?.isVisible = !selectionMode && adapter.itemCount > 0
         menu.findItem(R.id.action_delete_selected)?.isVisible = selectionMode
         menu.findItem(R.id.action_delete_selected)?.isEnabled = selectedUids.isNotEmpty()
         return super.onPrepareOptionsMenu(menu)
@@ -677,15 +661,15 @@ class ManagePairedTagsActivity : AppCompatActivity() {
                 exitSelectionMode(); true
             }
 
-            R.id.action_sort -> {
-                showSortDialog(); true
+            R.id.action_info -> {
+                showPairedTagsInfoDialog(); true
             }
 
             R.id.action_select -> {
                 selectionMode = true
                 selectedUids.clear()
                 invalidateOptionsMenu()
-                adapter.notifyItemRangeChanged(0, adapter.itemCount)
+                notifySelectionUiChanged()
                 true
             }
 
@@ -705,7 +689,7 @@ class ManagePairedTagsActivity : AppCompatActivity() {
 
         MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.paired_tag_delete_selected_title))
-            .setMessage(resources.getQuantityString(R.plurals.paired_tag_delete_selected_confirm_fmt, selectedUids.size, selectedUids.size))
+            .setMessage(resources.getQuantityString(R.plurals.paired_tag_delete_selected_confirm_fmt, selectedUids.size, selectedUids.size) + "\n\n" + getString(R.string.destructive_cannot_be_undone))
             .setPositiveButton(getString(R.string.delete)) { _, _ ->
                 selectedUids.toList().forEach { uid ->
                     NfcUidPairingStore.removePairedUidHex(this, uid)
@@ -714,95 +698,13 @@ class ManagePairedTagsActivity : AppCompatActivity() {
                 refresh()
             }
             .setNegativeButton(getString(R.string.cancel), null)
-            .showAccented()
-    }
-
-    /**
-     * Custom single-select list adapter (radio rows) used in dialogs.
-     * Ensures the radio indicator always follows Switchly's accent/custom colour.
-     */
-    private class SingleSelectRadioAdapter(
-        private val entries: List<String>,
-        initialSelected: Int,
-        private val onSelected: (Int) -> Unit,
-    ) : RecyclerView.Adapter<SingleSelectRadioAdapter.VH>() {
-
-        private var selectedIndex: Int = initialSelected.coerceIn(0, (entries.size - 1).coerceAtLeast(0))
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-            val v = LayoutInflater.from(parent.context)
-                .inflate(R.layout.item_single_select_checkbox, parent, false)
-            return VH(v)
-        }
-
-        override fun onBindViewHolder(holder: VH, position: Int) {
-            holder.title.text = entries[position]
-
-            val accent = AccentColor.getAccentColorInt(holder.itemView.context)
-            val unchecked = (accent and 0x00FFFFFF) or (0x8C shl 24) // ~55% alpha
-            holder.radio.buttonTintList = ColorStateList(
-                arrayOf(
-                    intArrayOf(android.R.attr.state_checked),
-                    intArrayOf()
-                ),
-                intArrayOf(
-                    accent,
-                    unchecked
-                )
-            )
-
-            holder.radio.setOnCheckedChangeListener(null)
-            holder.radio.isChecked = position == selectedIndex
-            holder.radio.isClickable = false
-            holder.radio.isFocusable = false
-
-            fun select() {
-                val p = holder.bindingAdapterPosition
-                if (p == RecyclerView.NO_POSITION) return
-                selectedIndex = p
-                onSelected(p)
-            }
-
-            holder.itemView.setOnClickListener { select() }
-        }
-
-        override fun getItemCount(): Int = entries.size
-
-        class VH(itemView: View) : RecyclerView.ViewHolder(itemView) {
-            val title: TextView = itemView.findViewById(R.id.title)
-            val radio: MaterialRadioButton = itemView.findViewById(R.id.radio)
-        }
-    }
-
-    private class SimpleChoiceAdapter(
-        private val entries: List<String>,
-        private val onSelected: (Int) -> Unit,
-    ) : RecyclerView.Adapter<SimpleChoiceAdapter.VH>() {
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-            val v = LayoutInflater.from(parent.context)
-                .inflate(R.layout.item_single_select_plain, parent, false)
-            return VH(v)
-        }
-
-        override fun onBindViewHolder(holder: VH, position: Int) {
-            holder.title.text = entries[position]
-            holder.itemView.setOnClickListener {
-                val p = holder.bindingAdapterPosition
-                if (p != RecyclerView.NO_POSITION) onSelected(p)
-            }
-        }
-
-        override fun getItemCount(): Int = entries.size
-
-        class VH(itemView: View) : RecyclerView.ViewHolder(itemView) {
-            val title: TextView = itemView.findViewById(R.id.title)
-        }
+            .showDestructiveAccented()
     }
 
     private class TagAdapter(
         private val isSelectionMode: () -> Boolean,
         private val isSelected: (NfcUidPairingStore.TagMeta) -> Boolean,
+        private val onEnabledChanged: (NfcUidPairingStore.TagMeta, Boolean) -> Unit,
         private val onRowClick: (NfcUidPairingStore.TagMeta) -> Unit,
         private val onRowLongPress: (NfcUidPairingStore.TagMeta) -> Boolean,
     ) : RecyclerView.Adapter<TagAdapter.VH>() {
@@ -829,6 +731,8 @@ class ManagePairedTagsActivity : AppCompatActivity() {
             }
         }
 
+        fun itemAt(position: Int): NfcUidPairingStore.TagMeta? = items.getOrNull(position)
+
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
             val v = LayoutInflater.from(parent.context)
                 .inflate(R.layout.item_paired_tag, parent, false)
@@ -841,28 +745,36 @@ class ManagePairedTagsActivity : AppCompatActivity() {
             holder.name.text = item.name ?: holder.itemView.context.getString(R.string.paired_tag_default_name)
             holder.uid.text = item.uid
 
-            val typeLabel = when (item.tagKind) {
-                NfcUidPairingStore.TagKind.WRITABLE -> holder.itemView.context.getString(R.string.paired_tag_type_writable)
-                NfcUidPairingStore.TagKind.READ_ONLY -> holder.itemView.context.getString(R.string.paired_tag_type_readonly)
-                NfcUidPairingStore.TagKind.UNKNOWN -> holder.itemView.context.getString(R.string.paired_tag_type_legacy)
-            }
-            val noteParts = mutableListOf(typeLabel)
-            if (item.supportsUidOnlyAction) {
-                val readOnlyActionLabel = when (item.readOnlyAction) {
-                    NfcUidPairingStore.ReadOnlyAction.TOGGLE -> holder.itemView.context.getString(R.string.paired_tag_readonly_action_toggle)
-                    NfcUidPairingStore.ReadOnlyAction.UNLOCK_ONLY -> holder.itemView.context.getString(R.string.paired_tag_readonly_action_unlock_only)
-                    NfcUidPairingStore.ReadOnlyAction.LOCK_ONLY -> holder.itemView.context.getString(R.string.paired_tag_readonly_action_lock_only)
-                }
-                noteParts.add(holder.itemView.context.getString(R.string.paired_tag_readonly_action_summary_fmt, readOnlyActionLabel))
-            }
-            item.note?.takeIf { it.isNotBlank() }?.let { noteParts.add(it) }
-            holder.note.visibility = View.VISIBLE
-            holder.note.text = noteParts.joinToString(" · ")
+            // Keep the list compact: name + NFC ID only. Details stay available in the edit dialog.
+            holder.note.visibility = if (item.enabled) View.GONE else View.VISIBLE
+            holder.note.text = if (item.enabled) "" else holder.itemView.context.getString(R.string.paired_tag_disabled)
+            val contentAlpha = if (item.enabled) 1f else 0.56f
+            holder.name.alpha = contentAlpha
+            holder.uid.alpha = if (item.enabled) 0.80f else 0.56f
 
             val sel = isSelectionMode.invoke()
+            holder.swEnabled.visibility = if (sel) View.GONE else View.VISIBLE
+            holder.swEnabled.setOnCheckedChangeListener(null)
+            holder.swEnabled.isChecked = item.enabled
+            holder.swEnabled.contentDescription = holder.itemView.context.getString(R.string.paired_tag_enabled_toggle)
+            CustomAccentApplier.tintSwitch(holder.swEnabled)
+            holder.swEnabled.setOnCheckedChangeListener { _, checked ->
+                onEnabledChanged(item, checked)
+            }
+
             holder.cb.visibility = if (sel) View.VISIBLE else View.GONE
             holder.cb.setOnCheckedChangeListener(null)
-            holder.cb.isChecked = isSelected.invoke(item)
+            val selected = sel && isSelected.invoke(item)
+            holder.cb.isChecked = selected
+            (holder.itemView as? MaterialCardView)?.let { card ->
+                val accent = AccentColor.getAccentColorInt(holder.itemView.context)
+                card.strokeWidth = if (selected) (2 * holder.itemView.resources.displayMetrics.density).toInt().coerceAtLeast(1) else 0
+                card.strokeColor = if (selected) accent else android.graphics.Color.TRANSPARENT
+                card.setCardBackgroundColor(
+                    if (selected) ColorUtils.setAlphaComponent(accent, 0x14)
+                    else com.google.android.material.color.MaterialColors.getColor(holder.itemView, com.google.android.material.R.attr.colorSurface)
+                )
+            }
             // Prevent the checkbox from toggling only its visual state without updating selectedUids.
             // All selection changes should go through the row click handler.
             holder.cb.isClickable = false
@@ -907,6 +819,7 @@ class ManagePairedTagsActivity : AppCompatActivity() {
             val name: TextView = v.findViewById(R.id.tvName)
             val uid: TextView = v.findViewById(R.id.tvUid)
             val note: TextView = v.findViewById(R.id.tvNote)
+            val swEnabled: SwitchCompat = v.findViewById(R.id.swTagEnabled)
             val cb: MaterialCheckBox = v.findViewById(R.id.cbSelect)
         }
     }

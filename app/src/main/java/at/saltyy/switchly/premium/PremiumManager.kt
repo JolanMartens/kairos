@@ -29,7 +29,6 @@ import at.saltyy.switchly.R
 
 /**
  * Central place for Premium status and purchase routing.
- *
  * Play Store builds use Google Play Billing only.
  * Firebase email/password APKs can use an external checkout/portal URL and Switchly redeem codes.
  * Offline builds can unlock Premium with a local offline code allowlist, but cannot restore online purchases.
@@ -62,7 +61,9 @@ object PremiumManager {
             BuildConfig.SWITCHLY_REDEEM_CODES_ENABLED
 
     fun isPremium(ctx: Context): Boolean {
-        if (!isPremiumSupportedBuild()) return false
+        if (!isPremiumSupportedBuild()) {
+            return false
+        }
 
         val p = prefs(ctx)
         return when {
@@ -82,11 +83,15 @@ object PremiumManager {
     fun externalPaymentProviderName(): String = ExternalPaymentRuntime.providerName()
 
     fun premiumSource(ctx: Context): String {
-        if (!isPremium(ctx)) return SOURCE_NONE
+        if (!isPremium(ctx)) {
+            return SOURCE_NONE
+        }
 
         val p = prefs(ctx)
         val stored = p.getString(KEY_PREMIUM_SOURCE, null)
-        if (!stored.isNullOrBlank()) return stored
+        if (!stored.isNullOrBlank()) {
+            return stored
+        }
 
         return when {
             p.getBoolean(KEY_PREMIUM_FROM_PLAY, false) -> SOURCE_GOOGLE_PLAY_BILLING
@@ -200,20 +205,46 @@ object PremiumManager {
         }
     }
 
+    fun loadLocalizedPremiumPrice(
+        context: Context,
+        productId: String = "premium_upgrade",
+        onResult: (String?) -> Unit,
+    ) {
+        if (BuildConfig.SWITCHLY_PLAY_BILLING_ENABLED) {
+            PremiumRuntime.queryPremiumPrice(context, productId, onResult)
+        } else {
+            onResult(null)
+        }
+    }
+
     // Called from UI to initiate a purchase.
-    fun launchPurchase(activity: Activity, productId: String) {
+    fun launchPurchase(
+        activity: Activity,
+        productId: String,
+        onResult: ((started: Boolean, message: String?) -> Unit)? = null,
+    ) {
         when {
             BuildConfig.SWITCHLY_PLAY_BILLING_ENABLED -> {
-                PremiumRuntime.launchPurchase(activity, productId)
+                PremiumRuntime.launchPurchase(activity, productId, onResult)
             }
 
             BuildConfig.SWITCHLY_EXTERNAL_PAYMENTS_ENABLED -> {
-                ExternalPaymentRuntime.launchCheckout(activity)
+                val opened = ExternalPaymentRuntime.launchCheckout(activity)
+                val message = if (opened) null else activity.getString(R.string.premium_external_checkout_not_opened)
+                onResult?.invoke(opened, message)
             }
 
             else -> {
-                Toast.makeText(activity, R.string.premium_unavailable_offline_build, Toast.LENGTH_LONG).show()
+                val message = activity.getString(R.string.premium_unavailable_offline_build)
+                Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
+                onResult?.invoke(false, message)
             }
+        }
+    }
+
+    fun cancelPendingPurchaseLaunch() {
+        if (BuildConfig.SWITCHLY_PLAY_BILLING_ENABLED) {
+            PremiumRuntime.cancelPendingPurchaseLaunch()
         }
     }
 
@@ -221,7 +252,7 @@ object PremiumManager {
     fun restorePurchases(context: Context) {
         when {
             BuildConfig.SWITCHLY_PLAY_BILLING_ENABLED -> {
-                PremiumRuntime.refreshFromPlay(context)
+                PremiumRuntime.refreshFromPlay(context, force = true)
                 Toast.makeText(context, R.string.premium_checking_purchases, Toast.LENGTH_SHORT).show()
             }
 

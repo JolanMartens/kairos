@@ -30,6 +30,7 @@ import at.saltyy.switchly.BuildConfig
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import at.saltyy.switchly.R
+import at.saltyy.switchly.data.prefs.AppLogStore
 import at.saltyy.switchly.premium.PremiumManager
 import at.saltyy.switchly.premium.PremiumRedeemRuntime
 import at.saltyy.switchly.theme.AccentColor
@@ -48,6 +49,31 @@ class PremiumInfoActivity : AppCompatActivity() {
     private lateinit var restoreButton: MaterialButton
     private lateinit var redeemButton: MaterialButton
 
+    private var localizedPremiumPrice: String? = null
+    private var premiumPriceLoading: Boolean = false
+    private var premiumPriceLoaded: Boolean = false
+    private var purchaseFlowOpening: Boolean = false
+    private var purchaseFlowLeftActivity: Boolean = false
+    private var activityResumed: Boolean = false
+
+    private val purchaseLaunchWatchdog = Runnable {
+        if (!purchaseFlowOpening || !activityResumed || purchaseFlowLeftActivity) {
+            return@Runnable
+        }
+
+        PremiumManager.cancelPendingPurchaseLaunch()
+        purchaseFlowOpening = false
+        renderState()
+        val message = getString(R.string.premium_purchase_open_timeout)
+        AppLogStore.append(
+            applicationContext,
+            "Billing",
+            "Purchase screen timeout: activity stayed resumed and Google Play UI did not open"
+        )
+        statusTextView.text = message
+        statusTextView.visibility = View.VISIBLE
+    }
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LocaleHelper.wrapContext(newBase))
     }
@@ -61,11 +87,33 @@ class PremiumInfoActivity : AppCompatActivity() {
         setupViews()
         setupButtons()
         renderState()
+        loadPremiumPriceIfNeeded()
     }
 
     override fun onResume() {
         super.onResume()
+        activityResumed = true
+        if (purchaseFlowOpening && purchaseFlowLeftActivity) {
+            purchaseButton.removeCallbacks(purchaseLaunchWatchdog)
+            PremiumManager.cancelPendingPurchaseLaunch()
+            purchaseFlowOpening = false
+            purchaseFlowLeftActivity = false
+        }
         renderState()
+        loadPremiumPriceIfNeeded()
+    }
+
+    override fun onPause() {
+        if (purchaseFlowOpening) {
+            purchaseFlowLeftActivity = true
+        }
+        activityResumed = false
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        purchaseButton.removeCallbacks(purchaseLaunchWatchdog)
+        super.onDestroy()
     }
 
     private fun setupToolbar() {
@@ -105,7 +153,27 @@ class PremiumInfoActivity : AppCompatActivity() {
                     Toast.LENGTH_SHORT
                 ).show()
             } else {
-                PremiumManager.launchPurchase(this, "premium_upgrade")
+                purchaseFlowOpening = true
+                purchaseFlowLeftActivity = false
+                purchaseButton.isEnabled = false
+                purchaseButton.text = getString(R.string.premium_button_opening)
+                purchaseButton.removeCallbacks(purchaseLaunchWatchdog)
+                purchaseButton.postDelayed(purchaseLaunchWatchdog, PURCHASE_UI_OPEN_TIMEOUT_MS)
+                PremiumManager.launchPurchase(this, "premium_upgrade") { started, message ->
+                    runOnUiThread {
+                        if (!started) {
+                            purchaseButton.removeCallbacks(purchaseLaunchWatchdog)
+                            purchaseFlowOpening = false
+                            purchaseFlowLeftActivity = false
+                            purchaseButton.isEnabled = true
+                            renderState()
+                            val fallback = getString(R.string.premium_purchase_error_generic)
+                            val shownMessage = message?.takeIf { it.isNotBlank() } ?: fallback
+                            statusTextView.text = shownMessage
+                            statusTextView.visibility = View.VISIBLE
+                        }
+                    }
+                }
             }
         }
 
@@ -118,13 +186,36 @@ class PremiumInfoActivity : AppCompatActivity() {
         }
     }
 
+    private fun loadPremiumPriceIfNeeded() {
+        if (PremiumManager.isPremium(this)) {
+            return
+        }
+        if (!BuildConfig.SWITCHLY_PLAY_BILLING_ENABLED) {
+            return
+        }
+        if (premiumPriceLoaded || premiumPriceLoading) {
+            return
+        }
+
+        premiumPriceLoading = true
+
+        PremiumManager.loadLocalizedPremiumPrice(this) { price ->
+            runOnUiThread {
+                localizedPremiumPrice = price?.takeIf { it.isNotBlank() }
+                premiumPriceLoaded = true
+                premiumPriceLoading = false
+                renderState()
+            }
+        }
+    }
+
     private fun renderState() {
         val isPremium = PremiumManager.isPremium(this)
 
         if (isPremium) {
             statusTextView.text = getString(R.string.premium_status_active)
             thanksTextView.text = getString(R.string.premium_source_note, PremiumManager.premiumSourceLabel(this))
-            thanksTextView.visibility = View.VISIBLE
+            thanksTextView.isVisible = true
             purchaseButton.text = getString(R.string.premium_button_thanks)
             purchaseButton.isEnabled = false
             restoreButton.isVisible = !BuildConfig.SWITCHLY_OFFLINE_REDEEM_CODES_ENABLED
@@ -136,12 +227,14 @@ class PremiumInfoActivity : AppCompatActivity() {
             redeemButton.isVisible = false
         } else {
             statusTextView.text = getString(R.string.premium_status_inactive)
-            thanksTextView.visibility = View.GONE
+            thanksTextView.text = getString(R.string.premium_needed_note)
+            thanksTextView.isVisible = true
 
             val premiumSupportedBuild = PremiumManager.isPremiumSupportedBuild()
 
             if (!premiumSupportedBuild) {
                 statusTextView.text = getString(R.string.premium_unavailable_offline_build)
+                thanksTextView.isVisible = false
                 purchaseButton.text = getString(R.string.premium_button_unavailable_offline)
                 purchaseButton.isEnabled = false
                 restoreButton.isVisible = false
@@ -149,17 +242,24 @@ class PremiumInfoActivity : AppCompatActivity() {
                 return
             }
 
-            purchaseButton.text = when {
-                BuildConfig.SWITCHLY_EXTERNAL_PAYMENTS_ENABLED ->
-                    getString(R.string.premium_button_buy_external, PremiumManager.externalPaymentProviderName())
-                BuildConfig.SWITCHLY_PLAY_BILLING_ENABLED ->
-                    getString(R.string.premium_button_buy)
-                BuildConfig.SWITCHLY_OFFLINE_REDEEM_CODES_ENABLED ->
-                    getString(R.string.premium_button_redeem_offline)
-                else ->
-                    getString(R.string.premium_payments_unavailable)
+            if (purchaseFlowOpening) {
+                purchaseButton.text = getString(R.string.premium_button_opening)
+                purchaseButton.isEnabled = false
+            } else {
+                purchaseButton.text = when {
+                    BuildConfig.SWITCHLY_EXTERNAL_PAYMENTS_ENABLED ->
+                        getString(R.string.premium_button_buy_external, PremiumManager.externalPaymentProviderName())
+                    BuildConfig.SWITCHLY_PLAY_BILLING_ENABLED ->
+                        localizedPremiumPrice?.takeIf { it.isNotBlank() }?.let { price ->
+                            getString(R.string.premium_button_buy_with_price, price)
+                        } ?: getString(R.string.premium_button_buy)
+                    BuildConfig.SWITCHLY_OFFLINE_REDEEM_CODES_ENABLED ->
+                        getString(R.string.premium_button_redeem_offline)
+                    else ->
+                        getString(R.string.premium_payments_unavailable)
+                }
+                purchaseButton.isEnabled = !BuildConfig.SWITCHLY_OFFLINE_REDEEM_CODES_ENABLED
             }
-            purchaseButton.isEnabled = !BuildConfig.SWITCHLY_OFFLINE_REDEEM_CODES_ENABLED
 
             restoreButton.isVisible = !BuildConfig.SWITCHLY_OFFLINE_REDEEM_CODES_ENABLED
             redeemButton.isVisible = PremiumRedeemRuntime.isRedeemSupportedBuild()
@@ -169,5 +269,9 @@ class PremiumInfoActivity : AppCompatActivity() {
                 getString(R.string.premium_button_restore)
             }
         }
+    }
+
+    private companion object {
+        const val PURCHASE_UI_OPEN_TIMEOUT_MS = 15_000L
     }
 }

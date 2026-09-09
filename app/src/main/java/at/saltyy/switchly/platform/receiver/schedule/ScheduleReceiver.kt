@@ -28,7 +28,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
-import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
@@ -40,8 +39,11 @@ import at.saltyy.switchly.BuildConfig
 import at.saltyy.switchly.blocking.BlockingRuntime
 import at.saltyy.switchly.data.prefs.AppLogStore
 import at.saltyy.switchly.data.prefs.AutomationModeStore
+import at.saltyy.switchly.data.prefs.EmergencyBypassStore
 import at.saltyy.switchly.data.prefs.ProfileStore
+import at.saltyy.switchly.data.prefs.PauseUntilStore
 import at.saltyy.switchly.data.prefs.ScheduleExecutionCountStore
+import at.saltyy.switchly.data.prefs.ScheduleInsights
 import at.saltyy.switchly.data.prefs.SchedulePlanner
 import at.saltyy.switchly.data.prefs.ScheduleRuntimeStore
 import at.saltyy.switchly.data.prefs.ScheduleStore
@@ -53,14 +55,16 @@ import kotlin.math.abs
 class ScheduleReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != ACTION_TICK) return
+        if (intent.action != ACTION_TICK) {
+            return
+        }
         val ctx = context.applicationContext
 
         // Heartbeat for schedule health diagnostics in UI.
         ScheduleRuntimeStore.markTickNow(ctx)
 
         if (!AutomationModeStore.isScheduleAllowed(ctx)) {
-            // Schedule automation channel is currently disabled by control mode.
+            AppLogStore.append(ctx, "Schedule", "action_result action=schedule result=blocked reason=control_mode")
             return
         }
 
@@ -68,6 +72,12 @@ class ScheduleReceiver : BroadcastReceiver() {
         val locationTransition = intent.getIntExtra(EXTRA_LOCATION_TRANSITION, -1)
         if (locationScheduleId > 0 && locationTransition > 0) {
             handleLocationTransition(ctx, locationScheduleId, locationTransition)
+            return
+        }
+
+        if (EmergencyBypassStore.isActive(ctx)) {
+            AppLogStore.append(ctx, "Schedule", "schedule_skipped reason=emergency_active")
+            updateNextAlarmAndNotifyIfChanged(ctx)
             return
         }
 
@@ -126,11 +136,11 @@ class ScheduleReceiver : BroadcastReceiver() {
             }
         }
 
-        // On some devices ("use mobile data"/VPN/poor Wi-Fi), the active/default network can be CELLULAR even while Wi-Fi is still connected.
-        // We therefore treat Wi-Fi as connected when *any* network has TRANSPORT_WIFI.
+        // WifiTriggerService keeps the SSID cache current from a TRANSPORT_WIFI NetworkCallback, including cases where VPN/cellular is the default network.
+        // The active network is only a synchronous fallback for the short window before that cache is populated.
         val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val wifiCaps = currentWifiCaps(cm)
-        val wifiConnected = wifiCaps != null
+        val wifiCaps = currentDefaultWifiCaps(cm)
+        val wifiConnected = !ssid.isNullOrBlank() || wifiCaps != null
 
         // If Wi-Fi is connected but SSID hasn't been cached yet (or was unavailable during service start), attempt to read it directly here.
         // This prevents "Wi-Fi schedule does nothing" when enabling a schedule while already connected, and also makes time-boundary ticks independent from the Wi-Fi service timing.
@@ -298,6 +308,9 @@ class ScheduleReceiver : BroadcastReceiver() {
                 ScheduleRuntimeStore.setManualOverrideActive(ctx, false)
                 ScheduleRuntimeStore.clearManualOverrideScheduleId(ctx)
             }
+            val manualSchedulePauseWasActive = ScheduleRuntimeStore.isManualSchedulePauseActive(ctx)
+            val manualSchedulePauseScheduleId = ScheduleRuntimeStore.getManualSchedulePauseScheduleId(ctx)
+            val manualSchedulePauseAppliesToPrevious = manualSchedulePauseWasActive && manualSchedulePauseScheduleId == previousActiveRangeId
             ScheduleRuntimeStore.clearActiveRangeScheduleId(ctx)
 
             val effectiveLastSource = when {
@@ -333,13 +346,29 @@ class ScheduleReceiver : BroadcastReceiver() {
                 // DISABLE_AND_ENABLE => enable on exit if we owned disable
                 if (
                     hadDisableAndEnable &&
+                        !manualSchedulePauseAppliesToPrevious &&
                         (ScheduleRuntimeStore.wasDisabledBySchedule(ctx) || manualOverrideWasActive)
                 ) {
                     if (!SwitchModeStore.isBaseEnabled(ctx)) {
                         SwitchModeStore.setEnabledBySchedule(ctx, true)
                         ScheduleRuntimeStore.setDisabledBySchedule(ctx, false)
                     }
+                } else if (hadDisableAndEnable && manualSchedulePauseAppliesToPrevious) {
+                    AppLogStore.append(
+                        ctx,
+                        "Schedule",
+                        "schedule_skipped id=$manualSchedulePauseScheduleId action=exit_enable source=$effectiveLastSource reason=manual_disabled"
+                    )
                 }
+            }
+
+            if (manualSchedulePauseWasActive) {
+                ScheduleRuntimeStore.setManualSchedulePauseActive(ctx, false)
+                AppLogStore.append(
+                    ctx,
+                    "Schedule",
+                    "schedule_manual_pause_cleared id=$manualSchedulePauseScheduleId reason=no_active_match"
+                )
             }
 
             if (hadEnableAndDisable) ScheduleRuntimeStore.setHadEnableAndDisable(ctx, false)
@@ -358,13 +387,23 @@ class ScheduleReceiver : BroadcastReceiver() {
         }
 
         val target = pickWinningMatch(matches, nowMinutes)
-        AppLogStore.append(ctx, "Schedule", "Match success day=$todayBit time=$nowMinutes")
-        dbg("matches=${matches.size} -> winner id=${target.id} profile=${target.profile} start=${target.startMinutes} end=${target.endMinutes} action=${target.action}")
+        if (matches.size > 1) {
+            val overwritten = matches
+                .filter { it.id != target.id }
+                .joinToString(separator = ",") { "#${it.id}:${ScheduleInsights.scheduleDisplayName(it)}" }
+            AppLogStore.append(
+                ctx,
+                "Schedule",
+                "schedule_conflict active=#${target.id}:${ScheduleInsights.scheduleDisplayName(target)} overwritten=$overwritten"
+            )
+        }
         val source = when {
             !target.wifiSsid.isNullOrBlank() -> SOURCE_WIFI
             !target.btDeviceName.isNullOrBlank() || !target.btDeviceAddress.isNullOrBlank() -> SOURCE_BT
             else -> SOURCE_TIME
         }
+
+        dbg("matches=${matches.size} -> winner id=${target.id} profile=${target.profile} start=${target.startMinutes} end=${target.endMinutes} action=${target.action}")
 
         // If the user manually toggled Switchly while a RANGE schedule is active, don't let the schedule instantly override the user's choice.
         // The override clears automatically once the schedule condition is no longer active.
@@ -382,6 +421,9 @@ class ScheduleReceiver : BroadcastReceiver() {
             dbg("Manual override owner changed ($manualOverrideScheduleId -> ${target.id}) -> clear override and apply winner")
             ScheduleRuntimeStore.setManualOverrideActive(ctx, false)
             ScheduleRuntimeStore.clearManualOverrideScheduleId(ctx)
+            if (ScheduleRuntimeStore.getManualSchedulePauseScheduleId(ctx) == manualOverrideScheduleId) {
+                ScheduleRuntimeStore.setManualSchedulePauseActive(ctx, false)
+            }
         }
 
         // Stats: count schedule executions (not every tick)
@@ -411,17 +453,24 @@ class ScheduleReceiver : BroadcastReceiver() {
         }
 
         if (executedNow) {
-            ScheduleExecutionCountStore.incrementToday(ctx)
+            AppLogStore.append(
+                ctx,
+                "Schedule",
+                "schedule_match id=${target.id} name=${ScheduleInsights.scheduleDisplayName(target)} action=${target.action.name} profile=${target.profile.ifBlank { "-" }} day=$todayBit time=$nowMinutes"
+            )
         }
 
-        ScheduleRuntimeStore.markExecutedNow(ctx)
-        applySchedule(ctx, target, source)
+        val applied = applySchedule(ctx, target, source)
+        if (applied || executedNow) {
+            if (executedNow) {
+                ScheduleExecutionCountStore.incrementToday(ctx)
+            }
+            ScheduleRuntimeStore.markExecutedNow(ctx)
+        }
     }
 
     /**
      * Apply schedule action + profile.
-     *
-     * IMPORTANT FIX:
      * For range schedules we must set "ownership" even if the baseEnabled state did not change.
      * Otherwise exit-revert can't happen reliably.
      */
@@ -448,7 +497,9 @@ class ScheduleReceiver : BroadcastReceiver() {
 
         val isEnter = transition == Geofence.GEOFENCE_TRANSITION_ENTER
         val isExit = transition == Geofence.GEOFENCE_TRANSITION_EXIT
-        if ((isEnter && !wantsEnter) || (isExit && !wantsExit)) return
+        if ((isEnter && !wantsEnter) || (isExit && !wantsExit)) {
+            return
+        }
 
         val pairedMode = schedule.locationTrigger == ScheduleStore.LocationTrigger.ENTER_EXIT && (
             schedule.action == ScheduleStore.Action.ENABLE_AND_DISABLE ||
@@ -464,8 +515,12 @@ class ScheduleReceiver : BroadcastReceiver() {
                 inTimeRange(nowMinutes, schedule.startMinutes, schedule.endMinutes)
             )
 
-        if (isEnter && !withinDayAndTime) return
-        if (isExit && !withinDayAndTime && !pairedMode) return
+        if (isEnter && !withinDayAndTime) {
+            return
+        }
+        if (isExit && !withinDayAndTime && !pairedMode) {
+            return
+        }
 
         val effectiveAction = when (schedule.locationTrigger) {
             ScheduleStore.LocationTrigger.ENTER -> if (isEnter) schedule.action else null
@@ -489,8 +544,30 @@ class ScheduleReceiver : BroadcastReceiver() {
         }
         ScheduleRuntimeStore.setLastLocationTransitionMs(ctx, schedule.id, transitionKey, nowMs)
 
-        applySchedule(ctx, schedule.copy(action = effectiveAction), SOURCE_LOCATION)
+        val applied = applySchedule(ctx, schedule.copy(action = effectiveAction), SOURCE_LOCATION, countNoopAsApplied = true)
+        if (!applied) {
+            if (isExit && ScheduleRuntimeStore.isManualSchedulePausedFor(ctx, schedule.id)) {
+                ScheduleRuntimeStore.setManualSchedulePauseActive(ctx, false)
+                AppLogStore.append(
+                    ctx,
+                    "Schedule",
+                    "schedule_manual_pause_cleared reason=location_exit id=${schedule.id}"
+                )
+            }
+            if (isExit && PauseUntilStore.shouldEndOnLocationExit(ctx, schedule.id)) {
+                SwitchModeStore.cancelTemporaryDisable(ctx)
+                PauseUntilStore.clearLocationPause(ctx)
+                AppLogStore.append(ctx, "Schedule", "pause_until_location_exit_completed id=${schedule.id}")
+            }
+            return
+        }
         ScheduleRuntimeStore.markExecutedNow(ctx)
+
+        if (isExit && PauseUntilStore.shouldEndOnLocationExit(ctx, schedule.id)) {
+            SwitchModeStore.cancelTemporaryDisable(ctx)
+            PauseUntilStore.clearLocationPause(ctx)
+            AppLogStore.append(ctx, "Schedule", "pause_until_location_exit_completed id=${schedule.id}")
+        }
 
         if (pairedMode) {
             if (isEnter) {
@@ -541,7 +618,55 @@ class ScheduleReceiver : BroadcastReceiver() {
         )
     }
 
-    private fun applySchedule(ctx: Context, s: ScheduleStore.Schedule, source: String) {
+    private fun logScheduleNoopIfNeeded(
+        ctx: Context,
+        schedule: ScheduleStore.Schedule,
+        source: String,
+        enabled: Boolean,
+        reason: String,
+    ) {
+        val nowMs = System.currentTimeMillis()
+        val signature = "${schedule.id}|${schedule.action.name}|${schedule.profile}|$source|$enabled|$reason"
+        val prefs = ctx.getSharedPreferences(PREFS_RUNTIME, Context.MODE_PRIVATE)
+        val lastTs = prefs.getLong(KEY_LAST_NOOP_LOG_TS, 0L)
+        val lastSignature = prefs.getString(KEY_LAST_NOOP_LOG_SIGNATURE, null)
+
+        if (lastSignature == signature && nowMs - lastTs < SCHEDULE_NOOP_LOG_THROTTLE_MS) {
+            return
+        }
+
+        prefs.edit {
+            putLong(KEY_LAST_NOOP_LOG_TS, nowMs)
+            putString(KEY_LAST_NOOP_LOG_SIGNATURE, signature)
+        }
+        AppLogStore.append(
+            ctx,
+            "Schedule",
+            "action_result action=${schedule.action.name.lowercase()} result=noop reason=$reason id=${schedule.id} name=${ScheduleInsights.scheduleDisplayName(schedule)} profile=${schedule.profile.ifBlank { "-" }} source=$source enabled=$enabled"
+        )
+    }
+
+    private fun applySchedule(
+        ctx: Context,
+        s: ScheduleStore.Schedule,
+        source: String,
+        countNoopAsApplied: Boolean = false
+    ): Boolean {
+        if (EmergencyBypassStore.isActive(ctx)) {
+            AppLogStore.append(
+                ctx,
+                "Schedule",
+                "schedule_skipped id=${s.id} name=${ScheduleInsights.scheduleDisplayName(s)} action=${s.action.name} source=$source reason=emergency_active"
+            )
+            AppLogStore.append(
+                ctx,
+                "Schedule",
+                "action_result action=${s.action.name.lowercase()} result=blocked reason=emergency_active id=${s.id} source=$source"
+            )
+            updateNextAlarmAndNotifyIfChanged(ctx)
+            return false
+        }
+
         val currentProfile = ProfileStore.getCurrent(ctx)
         val tempOverrideActive = SwitchModeStore.hasActiveTemporaryOverride(ctx)
         val profileChanged = !tempOverrideActive && currentProfile != s.profile
@@ -574,6 +699,21 @@ class ScheduleReceiver : BroadcastReceiver() {
         }
 
         if (shouldWriteEnabled) {
+            if (newEnabled && ScheduleRuntimeStore.isManualSchedulePausedFor(ctx, s.id)) {
+                AppLogStore.append(
+                    ctx,
+                    "Schedule",
+                    "schedule_skipped id=${s.id} name=${ScheduleInsights.scheduleDisplayName(s)} action=${s.action.name} source=$source reason=manual_disabled"
+                )
+                AppLogStore.append(
+                    ctx,
+                    "Schedule",
+                    "action_result action=${s.action.name.lowercase()} result=blocked reason=manual_paused id=${s.id} source=$source"
+                )
+                dbg("Schedule enable skipped by manual disable pause (id=${s.id}, source=$source)")
+                updateNextAlarmAndNotifyIfChanged(ctx)
+                return false
+            }
             SwitchModeStore.setEnabledBySchedule(ctx, newEnabled)
         }
 
@@ -633,20 +773,30 @@ class ScheduleReceiver : BroadcastReceiver() {
             // Visible in schedules screen banner so users understand why end-times may not disable.
             ScheduleRuntimeStore.markDisableBlockedByNfc(ctx)
             AppLogStore.append(ctx, "Schedule", "Match failed reason=disable_blocked_by_nfc")
+            AppLogStore.append(
+                ctx,
+                "Schedule",
+                "action_result action=${s.action.name.lowercase()} result=blocked reason=nfc_required id=${s.id} source=$source"
+            )
             dbg("Schedule disable blocked by NFC lock (id=${s.id}, source=$source)")
+            updateNextAlarmAndNotifyIfChanged(ctx)
+            return false
         }
 
         if (profileChanged) {
             ProfileStore.setCurrent(ctx, s.profile)
         } else if (tempOverrideActive && currentProfile != s.profile) {
-            dbg("Temporary override active -> skip schedule profile switch (id=${s.id}, source=$source, target=${s.profile})")
+            if (SwitchModeStore.hasActiveTemporaryEnable(ctx)) {
+                SwitchModeStore.setTemporaryEnableRestoreProfileFromSchedule(ctx, s.profile)
+                dbg("Temporary enable active -> queue schedule profile restore (id=${s.id}, source=$source, target=${s.profile})")
+            } else {
+                dbg("Temporary override active -> skip schedule profile switch (id=${s.id}, source=$source, target=${s.profile})")
+            }
         }
 
         if (profileChanged || (stateActuallyChanged && baseEnabledAfter)) {
             BlockingRuntime.ensureRunning(ctx)
         }
-
-        AppLogStore.append(ctx, "Schedule", "Applied scheduled state enabled=$baseEnabledAfter")
 
         if (isRangeEnableDisable || isRangeDisableEnable) {
             ScheduleRuntimeStore.setActiveRangeScheduleId(ctx, s.id)
@@ -659,7 +809,7 @@ class ScheduleReceiver : BroadcastReceiver() {
             setLastActivationSource(ctx, source)
         }
 
-        // range flags: set based on current applied schedule
+        // Range flags: set based on the current applied schedule.
         if (ScheduleRuntimeStore.hadEnableAndDisable(ctx) != isRangeEnableDisable) {
             ScheduleRuntimeStore.setHadEnableAndDisable(ctx, isRangeEnableDisable)
         }
@@ -667,19 +817,48 @@ class ScheduleReceiver : BroadcastReceiver() {
             ScheduleRuntimeStore.setHadDisableAndEnable(ctx, isRangeDisableEnable)
         }
 
+        if (!stateActuallyChanged && !profileChanged) {
+            val noopReason = when (s.action) {
+                ScheduleStore.Action.ENABLE, ScheduleStore.Action.ENABLE_AND_DISABLE ->
+                    if (baseEnabledAfter) "already_enabled" else "unchanged"
+                ScheduleStore.Action.DISABLE, ScheduleStore.Action.DISABLE_AND_ENABLE ->
+                    if (!baseEnabledAfter) "already_disabled" else "unchanged"
+                ScheduleStore.Action.TOGGLE -> "unchanged"
+            }
+            logScheduleNoopIfNeeded(ctx, s, source, baseEnabledAfter, noopReason)
+            updateNextAlarmAndNotifyIfChanged(ctx)
+            return countNoopAsApplied
+        }
+
+        AppLogStore.append(
+            ctx,
+            "Schedule",
+            "schedule_apply id=${s.id} name=${ScheduleInsights.scheduleDisplayName(s)} action=${s.action.name} profile=${s.profile.ifBlank { "-" }} source=$source enabledBefore=$baseEnabledBefore enabledAfter=$baseEnabledAfter profileChanged=$profileChanged"
+        )
+        AppLogStore.append(
+            ctx,
+            "Schedule",
+            "action_result action=${s.action.name.lowercase()} result=changed reason=applied id=${s.id} profile=${s.profile.ifBlank { "-" }} source=$source enabledBefore=$baseEnabledBefore enabledAfter=$baseEnabledAfter profileChanged=$profileChanged"
+        )
+
         updateNextAlarmAndNotifyIfChanged(ctx)
+        return true
     }
 
     private fun shouldFireOneShotTime(ctx: Context, s: ScheduleStore.Schedule, token: String): Boolean {
         val last = ScheduleRuntimeStore.getLastFiredToken(ctx, s.id)
-        if (last == token) return false
+        if (last == token) {
+            return false
+        }
         ScheduleRuntimeStore.setLastFiredToken(ctx, s.id, token)
         return true
     }
 
     private fun shouldFireOneShotConn(ctx: Context, s: ScheduleStore.Schedule, token: String): Boolean {
         val last = ScheduleRuntimeStore.getLastFiredToken(ctx, s.id)
-        if (last == token) return false
+        if (last == token) {
+            return false
+        }
         ScheduleRuntimeStore.setLastFiredToken(ctx, s.id, token)
         return true
     }
@@ -689,13 +868,22 @@ class ScheduleReceiver : BroadcastReceiver() {
         nowMin: Int
     ): ScheduleStore.Schedule {
         return matches.maxWithOrNull(
-            compareBy<ScheduleStore.Schedule> { activeStartSortKey(it, nowMin) }
+            compareBy<ScheduleStore.Schedule> { scheduleSourcePriority(it) }
+                .thenBy { activeStartSortKey(it, nowMin) }
                 .thenBy { actionPriority(it.action) }
         ) ?: matches.first()
     }
 
+    private fun scheduleSourcePriority(s: ScheduleStore.Schedule): Int = when {
+        s.isLocationSchedule() -> 3
+        !s.wifiSsid.isNullOrBlank() || !s.btDeviceName.isNullOrBlank() || !s.btDeviceAddress.isNullOrBlank() -> 2
+        else -> 1
+    }
+
     private fun activeStartSortKey(s: ScheduleStore.Schedule, nowMin: Int): Int {
-        if (!inTimeRange(nowMin, s.startMinutes, s.endMinutes)) return Int.MIN_VALUE
+        if (!inTimeRange(nowMin, s.startMinutes, s.endMinutes)) {
+            return Int.MIN_VALUE
+        }
 
         return if (s.endMinutes > s.startMinutes || nowMin >= s.startMinutes) {
             s.startMinutes
@@ -712,7 +900,6 @@ class ScheduleReceiver : BroadcastReceiver() {
         ScheduleStore.Action.ENABLE_AND_DISABLE,
         ScheduleStore.Action.DISABLE_AND_ENABLE -> 0
     }
-
 
     private fun bluetoothScheduleMatches(
         scheduleName: String?,
@@ -742,7 +929,9 @@ class ScheduleReceiver : BroadcastReceiver() {
             .orEmpty()
 
     private fun inTimeRange(nowMin: Int, startMin: Int, endMin: Int): Boolean {
-        if (endMin == startMin) return false
+        if (endMin == startMin) {
+            return false
+        }
 
         if (endMin > startMin) {
             return nowMin in startMin until endMin
@@ -773,7 +962,9 @@ class ScheduleReceiver : BroadcastReceiver() {
     private fun isAnyBtProfileConnected(ctx: Context): Boolean? {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val granted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
-            if (!granted) return null
+            if (!granted) {
+                return null
+            }
         }
 
         val bm = ctx.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager ?: return null
@@ -793,29 +984,22 @@ class ScheduleReceiver : BroadcastReceiver() {
     private fun cachedSsid(ctx: Context) =
         ctx.getSharedPreferences(PREFS_WIFI, Context.MODE_PRIVATE).getString(KEY_LAST_SSID, null)
 
-    private fun allNetworksCompat(cm: ConnectivityManager): Array<Network> {
-        val value = runCatching {
-            cm.javaClass.getMethod("getAllNetworks").invoke(cm)
-        }.getOrNull()
-        return (value as? Array<*>)?.filterIsInstance<Network>()?.toTypedArray() ?: emptyArray()
-    }
-
-    private fun wifiConnectionInfoCompat(wifiManager: WifiManager): WifiInfo? {
+    /** Legacy SSID source for Android 8.1/9 only (API 27/28). */
+    private fun wifiConnectionInfoLegacyApi27To28(wifiManager: WifiManager): WifiInfo? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return null
         return runCatching {
             wifiManager.javaClass.getMethod("getConnectionInfo").invoke(wifiManager) as? WifiInfo
         }.getOrNull()
     }
     /**
-     * Returns the capabilities for any currently connected Wi‑Fi network.
-     * We intentionally do NOT use [ConnectivityManager.activeNetwork] because the "default" network can be CELLULAR (or a VPN) while Wi‑Fi is still connected.
+     * Synchronous fallback for the currently active/default Wi-Fi network.
+     * Non-default Wi-Fi is tracked by WifiTriggerService's NetworkCallback and represented by the shared SSID cache, avoiding deprecated ConnectivityManager.getAllNetworks().
      */
-    private fun currentWifiCaps(cm: ConnectivityManager): NetworkCapabilities? {
+    private fun currentDefaultWifiCaps(cm: ConnectivityManager): NetworkCapabilities? {
         return try {
-            for (n in allNetworksCompat(cm)) {
-                val caps = cm.getNetworkCapabilities(n) ?: continue
-                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return caps
-            }
-            null
+            val network = cm.activeNetwork ?: return null
+            cm.getNetworkCapabilities(network)
+                ?.takeIf { it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) }
         } catch (_: Throwable) {
             null
         }
@@ -828,19 +1012,12 @@ class ScheduleReceiver : BroadcastReceiver() {
     private fun tryReadCurrentSsid(ctx: Context, wifiCaps: NetworkCapabilities?): String? {
         return try {
             val raw = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                // Prefer the provided Wi‑Fi caps (may not be the active/default network)
-                val capSsid = (wifiCaps?.transportInfo as? WifiInfo)?.ssid
-                if (!capSsid.isNullOrBlank()) {
-                    capSsid
-                } else {
-                    // Some OEMs return null transportInfo even while connected.
-                    // Fallback to WifiManager.connectionInfo (still requires Location permission).
-                    val wifiManager = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-                    wifiConnectionInfoCompat(wifiManager)?.ssid
-                }
+                // API 29+: use NetworkCapabilities/WifiInfo only.
+                (wifiCaps?.transportInfo as? WifiInfo)?.ssid
             } else {
+                // API 27/28: NetworkCapabilities does not expose WifiInfo transportInfo yet.
                 val wifiManager = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-                wifiConnectionInfoCompat(wifiManager)?.ssid
+                wifiConnectionInfoLegacyApi27To28(wifiManager)?.ssid
             } ?: return null
 
             normalizeSsid(raw)
@@ -877,7 +1054,9 @@ class ScheduleReceiver : BroadcastReceiver() {
         val prefs = ctx.getSharedPreferences(PREFS_WIFI, Context.MODE_PRIVATE)
         val lastKey = prefs.getString(KEY_WIFI_LOG_STATE, null)
         val lastAt = prefs.getLong(KEY_WIFI_LOG_AT, 0L)
-        if (lastKey == key && now - lastAt < WIFI_LOG_THROTTLE_MS) return
+        if (lastKey == key && now - lastAt < WIFI_LOG_THROTTLE_MS) {
+            return
+        }
 
         prefs.edit {
             putString(KEY_WIFI_LOG_STATE, key)
@@ -897,7 +1076,9 @@ class ScheduleReceiver : BroadcastReceiver() {
     private fun cacheBtIdentity(ctx: Context, name: String?, addr: String?) {
         val cleanName = name?.trim()?.takeIf { it.isNotBlank() }
         val cleanAddr = addr?.trim()?.takeIf { it.isNotBlank() }
-        if (cleanName == null && cleanAddr == null) return
+        if (cleanName == null && cleanAddr == null) {
+            return
+        }
 
         ctx.getSharedPreferences(PREFS_BT, Context.MODE_PRIVATE).edit {
             if (cleanName != null) putString(KEY_BT_NAME, cleanName)
@@ -913,7 +1094,11 @@ class ScheduleReceiver : BroadcastReceiver() {
 
     private fun btAgeMs(ctx: Context): Long {
         val ts = ctx.getSharedPreferences(PREFS_BT, Context.MODE_PRIVATE).getLong(KEY_BT_TS, 0L)
-        return if (ts <= 0L) Long.MAX_VALUE else System.currentTimeMillis() - ts
+        return if (ts <= 0L) {
+            Long.MAX_VALUE
+        } else {
+            System.currentTimeMillis() - ts
+        }
     }
 
     private fun cachedBtName(ctx: Context) =
@@ -924,12 +1109,6 @@ class ScheduleReceiver : BroadcastReceiver() {
 
     private fun cachedBtConnected(ctx: Context) =
         ctx.getSharedPreferences(PREFS_BT, Context.MODE_PRIVATE).getBoolean(KEY_BT_CONNECTED, false)
-
-    private fun setBtConnected(ctx: Context, connected: Boolean) {
-        ctx.getSharedPreferences(PREFS_BT, Context.MODE_PRIVATE).edit {
-            putBoolean(KEY_BT_CONNECTED, connected)
-        }
-    }
 
     private fun setLastActivationSource(ctx: Context, source: String) {
         ctx.getSharedPreferences(PREFS_RUNTIME, Context.MODE_PRIVATE).edit {
@@ -958,7 +1137,10 @@ class ScheduleReceiver : BroadcastReceiver() {
         private const val KEY_LAST_SOURCE = "last_activation_source"
         private const val KEY_LAST_EVAL_LOG_TS = "schedule_eval_log_ts"
         private const val KEY_LAST_EVAL_LOG_SIGNATURE = "schedule_eval_log_signature"
+        private const val KEY_LAST_NOOP_LOG_TS = "schedule_noop_log_ts"
+        private const val KEY_LAST_NOOP_LOG_SIGNATURE = "schedule_noop_log_signature"
         private const val SCHEDULE_EVAL_LOG_THROTTLE_MS = 15 * 60 * 1000L
+        private const val SCHEDULE_NOOP_LOG_THROTTLE_MS = 15 * 60 * 1000L
         const val EXTRA_LOCATION_SCHEDULE_ID = "locationScheduleId"
         const val EXTRA_LOCATION_TRANSITION = "locationTransition"
         private const val SOURCE_WIFI = "wifi"

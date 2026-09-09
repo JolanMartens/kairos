@@ -17,10 +17,11 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:minHeight="?attr/actionBarSize"
-            app:title="@string/qr_generate_title"
-            app:navigationIcon="@drawable/arrow_back_ios_24" />
+            app:navigationIcon="@drawable/keyboard_arrow_left_24"
+            app:title="@string/qr_generate_title" />
     </com.google.android.material.appbar.AppBarLayout>
 
+    <!-- Content -->
     <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -33,24 +34,26 @@
             android:orientation="vertical"
             android:padding="16dp"
             android:paddingBottom="24dp">
-            
+
             <!-- QR Image -->
             <ImageView
                 android:id="@+id/ivQr"
                 android:layout_width="match_parent"
                 android:layout_height="320dp"
                 android:layout_marginTop="16dp"
-                android:scaleType="fitCenter"
-                android:contentDescription="@string/qr_title" />
+                android:contentDescription="@string/qr_title"
+                android:scaleType="fitCenter" />
 
-            <!-- URI text -->
+            <!-- URI text: keep the generated action link directly below the QR preview. -->
             <TextView
                 android:id="@+id/tvUri"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:textIsSelectable="true"
-                android:textAppearance="@style/TextAppearance.Material3.BodyMedium" />
+                android:layout_marginTop="8dp"
+                android:gravity="center"
+                android:textAppearance="?attr/textAppearanceBodyMedium"
+                android:textColor="@color/switchly_text_primary"
+                android:textIsSelectable="true" />
 
             <!-- Action dropdown -->
             <com.google.android.material.textfield.TextInputLayout
@@ -76,9 +79,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
+                android:visibility="gone"
                 android:hint="@string/select_profile"
-                app:endIconMode="dropdown_menu"
-                android:visibility="gone">
+                app:endIconMode="dropdown_menu">
 
                 <com.google.android.material.textfield.MaterialAutoCompleteTextView
                     android:id="@+id/profileDropdown"
@@ -95,9 +98,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
+                android:visibility="gone"
                 android:hint="@string/qr_minutes"
-                app:endIconMode="dropdown_menu"
-                android:visibility="gone">
+                app:endIconMode="dropdown_menu">
 
                 <com.google.android.material.textfield.MaterialAutoCompleteTextView
                     android:id="@+id/minutesDropdown"
@@ -120,7 +123,10 @@
                     android:layout_width="0dp"
                     android:layout_height="48dp"
                     android:layout_weight="1"
-                    android:text="@string/action_copy" />
+                    android:text="@string/action_copy"
+                    app:icon="@drawable/content_copy_24"
+                    app:iconGravity="textStart"
+                    app:iconPadding="8dp" />
 
                 <Space
                     android:layout_width="8dp"
@@ -132,10 +138,22 @@
                     android:layout_width="0dp"
                     android:layout_height="48dp"
                     android:layout_weight="1"
-                    android:text="@string/share" />
+                    android:text="@string/share"
+                    app:icon="@drawable/share_24"
+                    app:iconGravity="textStart"
+                    app:iconPadding="8dp" />
             </LinearLayout>
 
+            <!-- Scanner guidance belongs after the primary actions so the QR/link/actions stay visually grouped. -->
+            <TextView
+                android:id="@+id/tvScannerHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center"
+                android:text="@string/qr_scan_with_switchly_hint"
+                android:textAppearance="?attr/textAppearanceBodyMedium"
+                android:textColor="@color/switchly_text_secondary" />
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
-
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

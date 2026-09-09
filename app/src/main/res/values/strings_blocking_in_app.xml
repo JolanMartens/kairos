@@ -4,42 +4,38 @@
     <!-- ====================================================== -->
     <!-- In-app blocking overview -->
     <!-- ====================================================== -->
-    <string name="in_app_blocking_title">In-app blocking</string>
-    <string name="in_app_blocking_limitations_note">In-app blocking is best-effort and only works while Switchly is active. Enabled sections are blocked immediately. Shorts/Reels can usually be blocked in their dedicated tabs, but recommendations inside the normal Home feed may still appear.</string>
-
-    <!-- ====================================================== -->
-    <!-- Supported apps -->
-    <!-- ====================================================== -->
-    <string name="in_app_blocking_youtube">YouTube</string>
-    <string name="in_app_blocking_instagram">Instagram</string>
-    <string name="in_app_blocking_x">X/Twitter</string>
-    <string name="in_app_blocking_snapchat">Snapchat</string>
-    <string name="in_app_blocking_block_shorts">Block Shorts</string>
-    <string name="in_app_blocking_block_subscriptions">Block Subscriptions</string>
-    <string name="in_app_blocking_block_you">Block You tab</string>
-    <string name="in_app_blocking_block_reels">Block Reels</string>
-    <string name="in_app_blocking_block_explore">Block Explore tab</string>
-    <string name="in_app_blocking_block_search">Block Search</string>
-    <string name="in_app_blocking_block_stories">Block Stories/Discover</string>
-    <string name="in_app_blocking_block_home">Block Home</string>
-    <string name="in_app_blocking_block_grok">Block Grok</string>
-    <string name="in_app_blocking_block_notifications">Block Notifications</string>
-    <string name="in_app_blocking_block_map">Block Map</string>
-    <string name="in_app_blocking_block_spotlight">Block Spotlight</string>
-    <string name="in_app_blocking_block_following">Block Following</string>
-    <string name="in_app_blocking_block_comments">Block comments</string>
-    <string name="in_app_blocking_block_pip">Block picture-in-picture mode</string>
-
-    <!-- ====================================================== -->
-    <!-- Global limit controls -->
-    <!-- ====================================================== -->
-    <string name="in_app_blocking_limit_title">In-app blocking limit</string>
-    <string name="in_app_limit_label">In-app limit</string>
-    <string name="in_app_blocking_limit_desc">Daily time limit across enabled in-app sections.\nIf no limit is set, enabled sections are blocked immediately.</string>
-
-    <!-- ====================================================== -->
-    <!-- Surface labels -->
-    <!-- ====================================================== -->
+    <string name="in_app_rules_title">In-app rules</string>
+    <string name="in_app_rules_info_title">In-app rules</string>
+    <string name="in_app_rules_info_body">In-app rules apply only to the selected profile.\n\nChoose a mode:\n• Block selected: Only selected sections are blocked.\n• Allow selected: Selected sections stay available; other supported sections of that app are blocked.\n\nStatus:\n• Available: Supported for the installed app version.\n• Experimental: May vary by app version, language, entry point, or device.\n• Disabled: The app is not installed or the rule cannot currently be used.\n• Coming soon: Planned, but not yet enforceable.\n\nSwitchly detects these sections using Accessibility. For YouTube Shorts, 2.2.5 combines navigation state, screen geometry and multiple Accessibility text/content-description signals instead of relying on a single internal view ID. Short delayed re-checks help when YouTube loads controls asynchronously. Changes to supported apps can still affect detection.\n\nYouTube Shorts can use two layers together: Switchly keeps its own Shorts detection and blocking active, while YouTube’s native Settings → Time management → Shorts feed limit → 0 can add a second layer. Switchly also recognizes the native limit-reached screen as an additional high-confidence Shorts signal. The YouTube limit can still be dismissed, so Switchly remains the primary enforcement layer.</string>
+    <string name="in_app_youtube_native_limit_compact_title">Extra Shorts protection</string>
+    <string name="in_app_youtube_native_limit_compact_summary">YouTube limit · 0 min recommended</string>
+    <string name="in_app_youtube_native_limit_compact_action">Set up</string>
+    <string name="in_app_youtube_native_limit_guide_title">YouTube Shorts feed limit</string>
+    <string name="in_app_youtube_native_limit_guide_body">In YouTube, open Settings → Time management → Shorts feed limit and set it to 0 minutes. Keep Switchly’s Shorts rule enabled as the primary blocking layer. YouTube’s own limit is an additional layer and can still be dismissed.</string>
+    <string name="in_app_youtube_open_youtube">Open YouTube</string>
+    <string name="in_app_rule_mode_title">In-app rule mode</string>
+    <string name="in_app_rule_mode_block">Block selected</string>
+    <string name="in_app_rule_mode_allow">Allow selected</string>
+    <string name="in_app_rule_mode_block_summary">Switches mark sections that Switchly should block.</string>
+    <string name="in_app_rule_mode_allow_summary">Only selected sections stay available. Other supported sections of that app are blocked once at least one section is selected.</string>
+    <string name="in_app_rule_allow_confirm_title">Use Allow selected?</string>
+    <string name="in_app_rule_allow_confirm_body_counted">With the currently installed apps, %1$s and %2$s. Apps without a selected section are not affected.</string>
+    <plurals name="in_app_rule_allow_blocked_count">
+        <item quantity="one">%d supported section will be blocked</item>
+        <item quantity="other">%d supported sections will be blocked</item>
+    </plurals>
+    <plurals name="in_app_rule_allow_allowed_count">
+        <item quantity="one">%d will remain available</item>
+        <item quantity="other">%d will remain available</item>
+    </plurals>
+    <string name="in_app_rule_allow_confirm_action">Use Allow selected</string>
+    <string name="in_app_rule_block_surface_fmt">Block %1$s</string>
+    <string name="in_app_rule_allow_surface_fmt">Allow %1$s</string>
+    <string name="in_app_rules_profile_subtitle">Rules for: %1$s</string>
+    <string name="in_app_rules_youtube">YouTube</string>
+    <string name="in_app_rules_instagram">Instagram</string>
+    <string name="in_app_rules_x">X/Twitter</string>
+    <string name="in_app_rules_snapchat">Snapchat</string>
     <string name="in_app_surface_shorts_label">Shorts</string>
     <string name="in_app_surface_subscriptions_label">Subscriptions</string>
     <string name="in_app_surface_you_label">You</string>
@@ -47,32 +43,41 @@
     <string name="in_app_surface_explore_label">Explore</string>
     <string name="in_app_surface_search_label">Search</string>
     <string name="in_app_surface_stories_label">Stories</string>
+    <string name="in_app_surface_comments_label">Comments</string>
+    <string name="in_app_surface_mini_player_label">Mini player</string>
+    <string name="in_app_surface_pip_label">Picture-in-picture</string>
     <string name="in_app_surface_home_label">Home</string>
     <string name="in_app_surface_grok_label">Grok</string>
     <string name="in_app_surface_notifications_label">Notifications</string>
     <string name="in_app_surface_map_label">Map</string>
     <string name="in_app_surface_spotlight_label">Spotlight</string>
     <string name="in_app_surface_following_label">Following</string>
-    <string name="in_app_surface_use_global_limit_fmt">Use global limit (%1$d min/day)</string>
-    <string name="in_app_surface_set_global_limit">Set global in-app limit…</string>
     <string name="in_app_surface_always_block">Always block</string>
-    <string name="in_app_surface_custom">Custom…</string>
-    <string name="in_app_surface_rule_dialog_title">%1$s</string>
-    <string name="in_app_surface_daily_limit_title">%1$s: daily limit</string>
+    <string name="in_app_app_diagnostic_never">v%1$s · not detected yet</string>
+    <string name="in_app_app_diagnostic_detected">v%1$s · detected %2$s</string>
+    <string name="in_app_app_diagnostic_stale">v%1$s · detection may be outdated</string>
+    <string name="in_app_status_supported">Available</string>
+    <string name="in_app_status_experimental">Experimental</string>
+    <string name="in_app_status_planned">Coming soon</string>
+    <string name="in_app_rules_facebook">Facebook</string>
+    <string name="in_app_rules_tiktok">TikTok</string>
+    <string name="in_app_rules_for_you">For You feed</string>
+    <string name="in_app_rules_empty_installed">No supported apps are installed right now.</string>
+    <string name="in_app_rules_empty_installed_summary">Only installed supported apps are shown here. Install a supported app and reopen this screen to manage its in-app sections.</string>
 
     <!-- ====================================================== -->
-    <!-- Rule dialog and options -->
+    <!-- Shared actions and blocking messages -->
     <!-- ====================================================== -->
     <string name="edit">Edit</string>
+    <string name="blocking_in_app_limit_reached_title">In-app limit reached!</string>
+    <string name="blocking_instagram_comments_blocked_message">Instagram comments are blocked by Switchly.</string>
+    <string name="blocking_daily_limit_duration_fmt">Daily limit: %1$s</string>
 
     <!-- ====================================================== -->
-    <!-- Other/fallback resources -->
+    <!-- Surface limits and messages -->
     <!-- ====================================================== -->
-    <string name="blocking_in_app_limit_reached_title">In-app limit reached!</string>
     <string name="blocking_surface_blocked_title">%1$s is blocked!</string>
     <string name="blocking_comments_blocked_title">Comments are blocked!</string>
-    <string name="blocking_instagram_comments_blocked_message">Instagram comments are blocked by Switchly.</string>
     <string name="blocking_surface_base_message">You can’t use this app’s feature while Switchly is active.</string>
-    <string name="blocking_daily_limit_duration_fmt">Daily limit: %1$s</string>
 
 </resources>

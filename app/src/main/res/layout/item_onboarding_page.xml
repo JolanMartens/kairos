@@ -1,60 +1,65 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView
+    xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true">
 
     <LinearLayout
+        android:id="@+id/pageContent"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:padding="24dp"
-        android:gravity="center"
-        android:orientation="vertical">
+        android:orientation="vertical"
+        android:gravity="top|center_horizontal"
+        android:paddingStart="24dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="24dp"
+        android:paddingBottom="24dp">
 
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/iconCard"
-            android:layout_width="160dp"
-            android:layout_height="160dp"
+            android:layout_width="144dp"
+            android:layout_height="144dp"
             app:cardBackgroundColor="?attr/colorPrimary"
-            app:cardUseCompatPadding="true"
-            app:cardCornerRadius="24dp">
+            app:cardCornerRadius="24dp"
+            app:cardUseCompatPadding="true">
 
             <ImageView
                 android:id="@+id/icon"
-                android:layout_width="96dp"
-                android:layout_height="96dp"
+                android:layout_width="84dp"
+                android:layout_height="84dp"
                 android:layout_gravity="center"
-                app:tint="@android:color/white"
-                android:contentDescription="@null" />
+                android:contentDescription="@null"
+                app:tint="@android:color/white" />
         </com.google.android.material.card.MaterialCardView>
 
         <TextView
             android:id="@+id/badge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="12dp"
+            android:gravity="center"
             android:paddingStart="10dp"
-            android:paddingEnd="10dp"
             android:paddingTop="6dp"
+            android:paddingEnd="10dp"
             android:paddingBottom="6dp"
+            android:visibility="gone"
             android:text="@string/required"
+            android:textColor="?attr/colorOnSurface"
             android:textSize="12sp"
             android:textStyle="bold"
-            android:textColor="?attr/colorOnSurface"
-            android:visibility="gone"
-            android:gravity="center"
             android:textAlignment="center" />
 
         <TextView
             android:id="@+id/title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:textAppearance="@style/TextAppearance.MaterialComponents.Headline6"
-            android:textColor="?attr/colorOnBackground"
-            android:text="@string/onb_page_title_placeholder"
+            android:layout_marginTop="12dp"
             android:gravity="center"
+            android:text="@string/onb_page_title_placeholder"
+            android:textAppearance="?attr/textAppearanceHeadline6"
+            android:textColor="?attr/colorOnBackground"
             android:textAlignment="center" />
 
         <TextView
@@ -62,19 +67,27 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:textAppearance="@style/TextAppearance.MaterialComponents.Body1"
-            android:textColor="?attr/colorOnBackground"
-            android:text="@string/onb_page_desc_placeholder"
             android:gravity="center"
+            android:text="@string/onb_page_desc_placeholder"
+            android:textAppearance="?attr/textAppearanceBody1"
+            android:textColor="?attr/colorOnBackground"
             android:textAlignment="center" />
+
+        <LinearLayout
+            android:id="@+id/detailsContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="vertical"
+            android:visibility="gone" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_action"
-            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            style="@style/Switchly.OutlinedButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="@string/onb_open"
-            android:visibility="gone" />
+            android:layout_marginTop="12dp"
+            android:visibility="gone"
+            android:text="@string/onb_open" />
     </LinearLayout>
 </ScrollView>

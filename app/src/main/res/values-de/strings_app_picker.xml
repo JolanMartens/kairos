@@ -15,6 +15,17 @@
         <item quantity="other">%d bleiben verfügbar</item>
     </plurals>
     <string name="app_allow_mode_preview_action">Modus verwenden</string>
+    <string name="app_block_mode_preview_title">„Ausgewählte blockieren“ verwenden?</string>
+    <string name="app_block_mode_preview_body">Mit der gespeicherten Liste für „Ausgewählte blockieren“ gilt: %1$s und %2$s.</string>
+    <plurals name="app_block_mode_preview_blocked_count">
+        <item quantity="one">%d App wird blockiert</item>
+        <item quantity="other">%d Apps werden blockiert</item>
+    </plurals>
+    <plurals name="app_block_mode_preview_available_count">
+        <item quantity="one">%d App bleibt verfügbar</item>
+        <item quantity="other">%d Apps bleiben verfügbar</item>
+    </plurals>
+    <string name="app_block_mode_preview_action">Modus verwenden</string>
 
     <!-- ====================================================== -->
     <!-- List basics -->
@@ -144,6 +155,10 @@
     <string name="app_picker_in_app_rules_chip">In-App</string>
     <string name="app_picker_in_app_rules_pinned_hint">Entferne zuerst die In-App-Regeln.</string>
     <string name="app_picker_in_app_rules_pinned_toast">Entferne zuerst die In-App-Regeln.</string>
+    <string name="app_picker_in_app_rules_replace_title">%1$s vollständig blockieren?</string>
+    <string name="app_picker_in_app_rules_replace_message">Für %1$s sind in diesem Profil In-App-Regeln aktiv. Um die gesamte App zu blockieren, entfernt Switchly zuerst diese In-App-Regeln aus diesem Profil.</string>
+    <string name="app_picker_in_app_rules_replace_confirm">Ganze App blockieren</string>
+    <string name="app_picker_in_app_rules_replace_done">%1$s wird jetzt als vollständige App blockiert. Die In-App-Regeln wurden aus diesem Profil entfernt.</string>
 
     <!-- ====================================================== -->
     <!-- Picker row action menu -->

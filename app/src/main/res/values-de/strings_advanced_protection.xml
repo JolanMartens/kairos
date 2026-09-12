@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- ====================================================== -->
+    <!-- Advanced Protection -->
+    <!-- ====================================================== -->
+    <string name="advanced_protection_section_title">Erweiterter Schutz</string>
+    <string name="advanced_protection_title">Erweiterter Schutz</string>
+    <string name="advanced_protection_summary">Schutzstatus, Änderungsverzögerung, vorgemerkte Änderungen, Deinstallationsschutz und erweiterte Geräteeinrichtung.</string>
+
+    <!-- ====================================================== -->
+    <!-- Advanced Protection sections -->
+    <!-- ====================================================== -->
+    <string name="advanced_protection_section_status">Schutzstatus</string>
+    <string name="advanced_protection_section_changes">Schutzänderungen</string>
+    <string name="advanced_protection_section_privileged">Privilegierte Einrichtung</string>
+
+    <!-- ====================================================== -->
+    <!-- Protection diagnostics -->
+    <!-- ====================================================== -->
+    <string name="advanced_protection_diagnostics_title">Schutzdiagnose</string>
+    <plurals name="advanced_protection_diagnostics_summary">
+        <item quantity="one">Switchly %1$s\nBedienungshilfe %2$s\n%3$d Änderung vorgemerkt\nTippen für vollständige Diagnose</item>
+        <item quantity="other">Switchly %1$s\nBedienungshilfe %2$s\n%3$d Änderungen vorgemerkt\nTippen für vollständige Diagnose</item>
+    </plurals>
+    <string name="advanced_protection_state_on">an</string>
+    <string name="advanced_protection_state_off">aus</string>
+    <string name="advanced_protection_state_active">aktiv</string>
+    <string name="advanced_protection_state_inactive">inaktiv</string>
+
+    <!-- ====================================================== -->
+    <!-- Accessibility protection -->
+    <!-- ====================================================== -->
+    <string name="advanced_protection_accessibility_title">Bedienungshilfe-Schutz</string>
+    <string name="advanced_protection_accessibility_active">Aktiv</string>
+    <string name="advanced_protection_accessibility_inactive">Nicht aktiv · tippen, um Berechtigungen zu prüfen</string>
+
+    <!-- ====================================================== -->
+    <!-- Settings bypass protection -->
+    <!-- ====================================================== -->
+    <string name="advanced_protection_settings_guard_title">Schutz vor Einstellungs-Umgehungen</string>
+    <string name="advanced_protection_settings_guard_ready">Bereit · wird mit dem Switchly-Schutz aktiv</string>
+    <string name="advanced_protection_settings_guard_active">Aktiv · Bedienungshilfe und kritische Switchly-Einstellungen werden geschützt</string>
+    <string name="advanced_protection_settings_guard_accessibility_only">Für Switchlys Bedienungshilfe-Steuerung aktiv · erweiterter Einstellungsschutz ist mit Deinstallationsschutz verfügbar</string>
+
+    <!-- ====================================================== -->
+    <!-- Uninstall protection -->
+    <!-- ====================================================== -->
+    <string name="advanced_protection_uninstall_title">Deinstallationsschutz</string>
+    <string name="advanced_protection_uninstall_active">Geräteadministrator- oder Managed-Device-Schutz ist aktiv</string>
+    <string name="advanced_protection_uninstall_inactive">Optional · tippen, um App-Sperre und Deinstallationsschutz einzurichten</string>
+
+    <!-- ====================================================== -->
+    <!-- Protection Change Delay -->
+    <!-- ====================================================== -->
+    <string name="protection_change_delay_title">Verzögerung für Schutzänderungen</string>
+    <string name="protection_change_delay_off">Aus</string>
+    <string name="protection_change_delay_15m">15 Minuten</string>
+    <string name="protection_change_delay_1h">1 Stunde</string>
+    <string name="protection_change_delay_6h">6 Stunden</string>
+    <string name="protection_change_delay_24h">24 Stunden</string>
+    <string name="protection_change_delay_summary_off">Abschwächende Änderungen bleiben bei aktivem Schutz gesperrt.</string>
+    <string name="protection_change_delay_summary_on">Änderungen, die den aktiven Schutz abschwächen, warten %1$s. Strengere Änderungen gelten weiterhin sofort.</string>
+    <string name="protection_change_delay_locked">Bei aktivem Schutz kann die Verzögerung nur gleich bleiben oder verlängert werden.</string>
+    <string name="protection_change_delay_custom">Benutzerdefinierte Zeit…</string>
+    <string name="protection_change_delay_custom_premium">Benutzerdefinierte Zeit… · Premium</string>
+    <string name="protection_change_delay_custom_title">Benutzerdefinierte Schutzänderungs-Verzögerung</string>
+    <string name="protection_change_delay_custom_message">Gib eine Dauer zwischen 1 Minute und 7 Tagen ein. Strengere Änderungen gelten weiterhin sofort; nur abschwächende Änderungen warten diese Zeit.</string>
+    <string name="protection_change_delay_custom_hint">Minuten (1–10080)</string>
+    <string name="protection_change_delay_custom_invalid">Gib einen Wert zwischen 1 und 10080 Minuten ein.</string>
+    <string name="protection_change_delay_custom_premium_title">Benutzerdefinierte Verzögerung</string>
+    <string name="protection_change_delay_custom_premium_message">Benutzerdefinierte Verzögerungen sind mit Switchly Premium verfügbar. Aus, 15 Minuten, 1 Stunde, 6 Stunden und 24 Stunden bleiben für alle verfügbar.</string>
+    <plurals name="protection_change_delay_minutes_value">
+        <item quantity="one">%d Minute</item>
+        <item quantity="other">%d Minuten</item>
+    </plurals>
+    <plurals name="protection_change_delay_hours_value">
+        <item quantity="one">%d Stunde</item>
+        <item quantity="other">%d Stunden</item>
+    </plurals>
+    <plurals name="protection_change_delay_days_value">
+        <item quantity="one">%d Tag</item>
+        <item quantity="other">%d Tage</item>
+    </plurals>
+
+    <!-- ====================================================== -->
+    <!-- Pending Protection Changes -->
+    <!-- ====================================================== -->
+    <string name="protection_pending_changes_title">Vorgemerkte Änderungen</string>
+    <string name="protection_pending_changes_none">Keine vorgemerkten Schutzänderungen</string>
+    <plurals name="protection_pending_changes_count">
+        <item quantity="one">%d vorgemerkte Änderung</item>
+        <item quantity="other">%d vorgemerkte Änderungen</item>
+    </plurals>
+    <string name="protection_pending_changes_open">Tippen, um Änderungen zu prüfen, bei vollständig ausgeschaltetem Switchly sofort anzuwenden oder zu verwerfen</string>
+
+    <!-- ====================================================== -->
+    <!-- Pending change types -->
+    <!-- ====================================================== -->
+    <string name="protection_pending_item_app_rules">App-Regeln · %1$s</string>
+    <string name="protection_pending_item_in_app">In-App-Regel · %1$s</string>
+    <string name="protection_pending_item_website">Website-Regel · %1$s</string>
+    <string name="protection_pending_item_app_limits">App-Limits · %1$s</string>
+    <string name="protection_pending_item_unknown">Schutzänderung</string>
+
+    <!-- ====================================================== -->
+    <!-- Pending change cancellation -->
+    <!-- ====================================================== -->
+    <string name="protection_pending_cancel_one_title">Diese vorgemerkte Änderung verwerfen?</string>
+    <string name="protection_pending_cancel_one_action">Änderung verwerfen</string>
+    <string name="protection_pending_cancel_one_done">Vorgemerkte Änderung verworfen.</string>
+    <string name="protection_pending_cancel_title">Vorgemerkte Änderungen verwerfen?</string>
+    <string name="protection_pending_cancel_message">Alle vorgemerkten abschwächenden Schutzänderungen werden verworfen.</string>
+    <string name="protection_pending_cancel_action">Vorgemerkte Änderungen verwerfen</string>
+    <string name="protection_pending_cancelled">Vorgemerkte Schutzänderungen verworfen.</string>
+
+    <!-- ====================================================== -->
+    <!-- Pending change early application -->
+    <!-- ====================================================== -->
+    <string name="protection_pending_apply_one_title">Diese vorgemerkte Änderung jetzt anwenden?</string>
+    <string name="protection_pending_apply_one_action">Jetzt anwenden</string>
+    <string name="protection_pending_apply_one_done">Vorgemerkte Änderung angewendet.</string>
+    <string name="protection_pending_apply_failed">Diese vorgemerkte Änderung konnte nicht angewendet werden.</string>
+    <string name="protection_pending_apply_all_title">Alle vorgemerkten Änderungen jetzt anwenden?</string>
+    <string name="protection_pending_apply_all_message">Switchly ist vollständig ausgeschaltet. Daher können diese verzögerten abschwächenden Änderungen sofort übernommen werden, ohne auf die Timer zu warten.</string>
+    <string name="protection_pending_apply_all_action">Alle jetzt anwenden</string>
+    <string name="protection_pending_apply_all_done">Vorgemerkte Änderungen angewendet.</string>
+
+    <!-- ====================================================== -->
+    <!-- Privileged / managed-device setup -->
+    <!-- ====================================================== -->
+    <string name="advanced_protection_adb_title">ADB / verwaltetes Gerät</string>
+    <string name="advanced_protection_adb_summary">Geräteadministrator, Profile Owner, Device Owner und Release-Diagnose.</string>
+
+</resources>

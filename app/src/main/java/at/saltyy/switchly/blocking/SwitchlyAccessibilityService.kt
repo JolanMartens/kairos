@@ -63,6 +63,7 @@ import at.saltyy.switchly.data.prefs.ProfileRuleModeStore
 import at.saltyy.switchly.data.prefs.WebsiteRuleModeStore
 import at.saltyy.switchly.data.prefs.ProfileUsageStore
 import at.saltyy.switchly.data.prefs.ScheduleStore
+import at.saltyy.switchly.data.prefs.SessionLimitStore
 import at.saltyy.switchly.data.prefs.SurfaceUsageStore
 import at.saltyy.switchly.data.prefs.SwitchModeStore
 import at.saltyy.switchly.data.prefs.TempAllowStore
@@ -122,8 +123,13 @@ class SwitchlyAccessibilityService : AccessibilityService() {
     private var lastEventType: Int = 0
     private var lastTransitionAt: Long = 0L
     private var lastYouTubeRetryProbeAt: Long = 0L
+    private var youtubeMiniPlayerRetryGeneration: Long = 0L
+    private var lastYouTubeMiniPlayerHardProbeAt: Long = 0L
     private var lastYouTubeShortsCloseAt: Long = 0L
     private var lastYouTubeFloatingPlayerBlockAt: Long = 0L
+    private var youtubeWatchAdPositionGuardUntilUptime: Long = 0L
+    private var youtubeShortsEventEvidenceLastAt: Long = 0L
+    private val youtubeShortsEventEvidenceGroups = LinkedHashSet<Int>()
 
     // Browser state cache for website blocking + per-domain website stats
     private val browserWebsiteState = BrowserWebsiteState()
@@ -149,14 +155,19 @@ class SwitchlyAccessibilityService : AccessibilityService() {
     private val usageInternalAtEnterByPkg = HashMap<String, Long>()
     private val usageSystemAtEnterByPkg = HashMap<String, Long>()
 
-    // Optional time-limit reset mode: per active Switchly/profile session.
-    // Existing limits stay daily by default.
-    // Session counters are intentionally runtime-scoped: they reset when Switchly/profile enters a new active session, and they do not touch daily stats.
+    // Optional Overall-time reset mode: per active Switchly protection session.
+    // Existing limits stay daily by default. Session usage is mirrored persistently so a service/process recreation, screen lock, profile switch or temporary pause cannot grant a fresh allowance.
     private var activeLimitSessionProfile: String? = null
     private var activeLimitSessionGeneration: Long = -1L
     private var activeLimitSessionStartedAt: Long = 0L
     private val sessionLimitUsageMsByKey = HashMap<String, Long>()
     private val sessionLimitReachedKeys = HashSet<String>()
+
+    // Per-visit limits reset whenever the foreground app changes (or protection pauses/stops).
+    // Keep this runtime-only so reopening an app always starts a genuinely fresh visit.
+    private var activePerVisitProfile: String? = null
+    private var activePerVisitPkg: String? = null
+    private var activePerVisitStartedAt: Long = 0L
 
     // Debounce block/attempt stats + blocker UI launches.
     private val lastAttemptAt = HashMap<String, Long>()
@@ -241,6 +252,13 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         "visit site", "visit website", "website besuchen", "site besuchen",
         "visitar sitio", "visitar site", "visiter le site",
     )
+    private val YT_WATCH_AD_DISMISS_LABELS = listOf(
+        "skip ad", "skip ads", "close ad", "dismiss ad",
+        "anzeige überspringen", "werbung überspringen", "anzeige schließen", "werbung schließen",
+        "omitir anuncio", "cerrar anuncio",
+        "pular anúncio", "fechar anúncio",
+        "ignorer l'annonce", "fermer l'annonce",
+    )
 
     private val YT_SHORTS_NATIVE_LIMIT_REACHED_LABELS = listOf(
         "shorts feed limit reached",
@@ -274,8 +292,7 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         "dismiss player", "dismiss mini player",
         "close video", "video schließen",
         "player schließen", "player ausblenden",
-        "miniplayer schließen", "mini player schließen", "miniplayer ausblenden",
-        "schließen"
+        "miniplayer schließen", "mini player schließen", "miniplayer ausblenden"
     )
     private val YT_MINI_PLAYER_PLAY_PAUSE_LABELS = listOf(
         "play", "resume", "pause", "paused", "pause video",
@@ -288,7 +305,6 @@ class SwitchlyAccessibilityService : AccessibilityService() {
     )
 
     private val YT_REAL_PIP_LABELS = listOf("picture-in-picture", "picture in picture", "bild-im-bild", "pip")
-    private val YT_PIP_LABELS = YT_REAL_PIP_LABELS + YT_MINI_PLAYER_NAME_LABELS
     private val YT_LOW_SIGNAL_LABELS = listOf("shorts", "you", "library", "picture", "pip", "miniplayer")
 
     // Instagram surface labels
@@ -381,6 +397,7 @@ class SwitchlyAccessibilityService : AccessibilityService() {
     private val INSTA_REELS_REENTRY_GUARD_MS = 1_800L
     private val INSTA_EXPLORE_REENTRY_GUARD_MS = 2_200L
     private val YT_SHORTS_REENTRY_GUARD_MS = 5_000L
+    private val YT_WATCH_AD_POSITION_GUARD_MS = 2_000L
     private val PIP_KILL_COOLDOWN_MS = 8_000L
 
     private val MAX_NODE_SCAN_COUNT = 120
@@ -388,9 +405,12 @@ class SwitchlyAccessibilityService : AccessibilityService() {
     // Selected YouTube bottom-nav detection runs on AccessibilityService's main thread.
     // Keep this much tighter than general-purpose scans because getChild() is a cross-process
     // Binder call and has been observed stalling for seconds on Samsung Android 12 devices.
-    private val YT_SELECTED_NODE_SCAN_COUNT = 48
-    private val YT_SELECTED_NODE_SCAN_DEPTH = 8
-    private val YT_SELECTED_NODE_SCAN_BUDGET_MS = 18L
+    private val YT_SELECTED_NODE_SCAN_COUNT = 32
+    private val YT_SELECTED_NODE_SCAN_DEPTH = 6
+    private val YT_SELECTED_NODE_SCAN_BUDGET_MS = 10L
+    private val YT_GENERAL_NODE_SCAN_COUNT = 36
+    private val YT_GENERAL_NODE_SCAN_DEPTH = 6
+    private val YT_GENERAL_NODE_SCAN_BUDGET_MS = 12L
 
     // Short-lived policy cache to avoid repeated SharedPreferences/ProfileStore reads on every event.
     private val POLICY_CACHE_TTL_MS = 1_200L
@@ -406,6 +426,9 @@ class SwitchlyAccessibilityService : AccessibilityService() {
     private var cachedAttemptLimitAt: Long = 0L
     private var cachedAttemptLimitProfile: String? = null
     private val cachedAttemptLimitByPkg = HashMap<String, Int>()
+    private var cachedSessionLimitAt: Long = 0L
+    private var cachedSessionLimitProfile: String? = null
+    private val cachedSessionLimitByPkg = HashMap<String, Int>()
     private var cachedPrefsAt: Long = 0L
     private var cachedPrefsProfile: String = ""
     private val cachedPrefsBool = HashMap<String, Boolean>()
@@ -502,6 +525,10 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             cachedAttemptLimitAt = 0L
             cachedAttemptLimitByPkg.clear()
 
+            cachedSessionLimitProfile = null
+            cachedSessionLimitAt = 0L
+            cachedSessionLimitByPkg.clear()
+
             cachedPrefsProfile = ""
             cachedPrefsAt = 0L
             cachedPrefsBool.clear()
@@ -568,6 +595,22 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun getSessionLimitCached(profile: String, pkg: String, now: Long = System.currentTimeMillis()): Int {
+        if (AppBlockSafety.isAlwaysExcluded(this, pkg)) {
+            return 0
+        }
+        val fresh =
+            cachedSessionLimitProfile == profile &&
+                (now - cachedSessionLimitAt) <= POLICY_CACHE_TTL_MS
+        if (!fresh) {
+            cachedSessionLimitProfile = profile
+            cachedSessionLimitAt = now
+            cachedSessionLimitByPkg.clear()
+        }
+        return cachedSessionLimitByPkg.getOrPut(pkg) {
+            SessionLimitStore.getLimitMinutes(this, profile, pkg)
+        }
+    }
     private fun hasAnyAttemptLimitsCached(now: Long = System.currentTimeMillis()): Boolean {
         if (now - cachedHasAttemptLimitsAt <= 5_000L) {
             return cachedHasAttemptLimits
@@ -953,6 +996,7 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         topRefreshInFlight = false
         usageOpenScanInFlight = false
         protectionRecheckGeneration++
+        youtubeMiniPlayerRetryGeneration++
         lastObservedProtectionEnabled = null
         runCatching { BlockingRuntime.markAccessibilityDisconnected(this) }
         runCatching {
@@ -982,6 +1026,13 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         }
         BlockingRuntime.markAccessibilityEvent(this, pkg, event?.eventType ?: 0)
 
+        // PiP can remain visible after YouTube loses foreground focus, so the next Accessibility event may belong to the launcher/System UI rather than YouTube.
+        // Run this narrow window transition check before hidden/system-app exclusions, because launchers are commonly excluded from normal app protection.
+        // The detector still requires an actual YouTube PiP Accessibility window before it can block anything.
+        if (pkg != PACKAGE_YOUTUBE && maybeBlockYouTubePipOutsideYouTube(event)) {
+            return
+        }
+
         // Apps hidden from Switchly's app list are treated as protection exclusions.
         // Keep foreground/event metadata only; do not inspect their Accessibility tree or enforce rules.
         if (IgnoredUsageAppsStore.isExcludedFromProtection(this, pkg)) {
@@ -1008,6 +1059,11 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             return
         }
 
+        // Bottom-navigation clicks are strong event evidence and should not depend on a later accessibility-root snapshot being available.
+        // Handle explicit Subscriptions/You taps before the heavier YouTube classification path.
+        if (pkg == PACKAGE_YOUTUBE && maybeBlockYouTubeDirectNavigationBeforeDedupe(event)) {
+            return
+        }
         if (pkg == PACKAGE_YOUTUBE && maybeBlockYouTubeHomeShortsBeforeDedupe(event)) {
             return
         }
@@ -1212,13 +1268,12 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             if (shouldRunDeepProbe(pkg, type, isTransition = true, now = now)) {
                 maybeBlockNow(pkg, event)
             }
-            if (pkg == PACKAGE_YOUTUBE ||
-                type == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
-                type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            // Non-YouTube PiP transitions are handled by maybeBlockYouTubePipOutsideYouTube() before exclusions above.
+            // Do not run the full floating-player detector for every app transition: that used to trigger unnecessary YouTube window/root Binder lookups.
+            if (pkg == PACKAGE_YOUTUBE) {
                 maybeBlockYouTubeFloatingPlayer(event, "transition")
-                if (pkg == PACKAGE_YOUTUBE) {
-                    scheduleYouTubeContentRetryProbe(type, now)
-                }
+                scheduleYouTubeMiniPlayerRetryProbe(type, now)
+                scheduleYouTubeContentRetryProbe(type, now)
             }
             return
         }
@@ -1244,6 +1299,7 @@ class SwitchlyAccessibilityService : AccessibilityService() {
                 maybeBlockNow(pkg, event)
             }
             if (pkg == PACKAGE_YOUTUBE) {
+                scheduleYouTubeMiniPlayerRetryProbe(type, now)
                 scheduleYouTubeContentRetryProbe(type, now)
             }
         } else if (type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
@@ -1256,6 +1312,74 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun scheduleYouTubeMiniPlayerRetryProbe(eventType: Int, now: Long) {
+        if (!SwitchModeStore.isEnabled(this) ||
+            !inAppSurfaceRuleEnabled(BlockingToggleKeys.KEY_BLOCK_YT_MINI_PLAYER) ||
+            isYouTubeAccessibilityBinderRiskDevice()
+        ) {
+            return
+        }
+
+        val relevant =
+            eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+                eventType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
+                eventType == AccessibilityEvent.TYPE_VIEW_SELECTED ||
+                eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED ||
+                eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
+                eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        if (!relevant) {
+            return
+        }
+
+        // YouTube can create its internal mini player a few frames after the navigation event.
+        // The general settled retry is intentionally throttled for ANR safety and can therefore run just before the mini player exists.
+        // Keep a separate, mini-rule-only trailing probe that follows the newest event burst, plus one bounded fallback probe.
+        val generation = ++youtubeMiniPlayerRetryGeneration
+        handler.postDelayed({
+            runCatching {
+                if (generation != youtubeMiniPlayerRetryGeneration ||
+                    !SwitchModeStore.isEnabled(this) ||
+                    !inAppSurfaceRuleEnabled(BlockingToggleKeys.KEY_BLOCK_YT_MINI_PLAYER)
+                ) {
+                    return@runCatching
+                }
+                val activeRoot = rootInActiveWindow
+                if (!isRootFromPackage(activeRoot, PACKAGE_YOUTUBE)) {
+                    return@runCatching
+                }
+                maybeBlockYouTubeFloatingPlayer(
+                    event = null,
+                    reason = "mini_trailing_retry",
+                    rootOverride = activeRoot,
+                )
+            }
+        }, 240L)
+
+        // Do not let a continuous Accessibility event burst postpone detection forever.
+        // At most one hard fallback is armed per ~900 ms, and it still requires YouTube to be the active root before any mini-player scan can run.
+        if (now - lastYouTubeMiniPlayerHardProbeAt >= 900L) {
+            lastYouTubeMiniPlayerHardProbeAt = now
+            handler.postDelayed({
+                runCatching {
+                    if (!SwitchModeStore.isEnabled(this) ||
+                        !inAppSurfaceRuleEnabled(BlockingToggleKeys.KEY_BLOCK_YT_MINI_PLAYER)
+                    ) {
+                        return@runCatching
+                    }
+                    val activeRoot = rootInActiveWindow
+                    if (!isRootFromPackage(activeRoot, PACKAGE_YOUTUBE)) {
+                        return@runCatching
+                    }
+                    maybeBlockYouTubeFloatingPlayer(
+                        event = null,
+                        reason = "mini_hard_retry",
+                        rootOverride = activeRoot,
+                    )
+                }
+            }, 780L)
+        }
+    }
+
     private fun scheduleYouTubeContentRetryProbe(eventType: Int, now: Long) {
         val relevant =
             eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
@@ -1263,7 +1387,9 @@ class SwitchlyAccessibilityService : AccessibilityService() {
                 eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED ||
                 eventType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
                 eventType == AccessibilityEvent.TYPE_VIEW_SELECTED ||
-                eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
+                eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED ||
+                eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
+                eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
         if (!relevant) {
             return
         }
@@ -1341,31 +1467,38 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         // Only count usage while Switchly is enabled and screen is interactive.
         if (!pm.isInteractive) {
             clearActiveLimitSession()
+            clearPerVisitSession()
             return
         }
         if (km?.isKeyguardLocked == true) {
             clearActiveLimitSession()
+            clearPerVisitSession()
             return
         }
         if (!SwitchModeStore.isEnabled(this)) {
             clearActiveLimitSession()
+            clearPerVisitSession()
             return
         }
         if (EmergencyBypassStore.isActive(this)) {
             clearActiveLimitSession()
+            clearPerVisitSession()
             return
         }
 
         val nowForCache = now
         val profile = getCurrentProfileCached(nowForCache)?.takeIf { it.isNotBlank() } ?: run {
             clearActiveLimitSession()
+            clearPerVisitSession()
             return
         }
         ensureActiveLimitSession(profile, nowForCache)
 
         if (TempAllowStore.isAllowed(this, pkg)) {
+            clearPerVisitSession()
             return
         }
+        ensurePerVisitSession(profile, pkg, nowForCache)
 
         // Track app usage for Today statistics even when no daily limit is configured.
         // Limit enforcement still happens below and continues to depend on the active profile + limit.
@@ -1411,11 +1544,31 @@ class SwitchlyAccessibilityService : AccessibilityService() {
 
         val safeProfile = profile
 
-        // Usage limits should work even if the app isn't in the "blocked apps" list.
-        // (Users can set a daily limit without hard-blocking the app.)
+        // Overall time limits and Minutes per visit are independent.
+        // A per-visit limit must make a selected app limited instead of hard-blocked, and its allowance resets on app re-entry.
         val limitMin = getUsageLimitCached(safeProfile, pkg, nowForCache)
-        if (limitMin <= 0) {
+        val perVisitLimitMin = getSessionLimitCached(safeProfile, pkg, nowForCache)
+        if (limitMin <= 0 && perVisitLimitMin <= 0) {
             return // hard block -> handled by event driven blocker
+        }
+
+        if (perVisitLimitMin > 0) {
+            val perVisitUsedMs = getPerVisitUsageMs(safeProfile, pkg, nowForCache)
+            val perVisitLimitMs = perVisitLimitMin * 60_000L
+            if (perVisitUsedMs >= perVisitLimitMs) {
+                appendBlockingLog(
+                    category = "app_per_visit_limit_reached",
+                    key = "app-per-visit-limit-reached|$safeProfile|$pkg",
+                    message = "profile=$safeProfile pkg=$pkg perVisitMin=$perVisitLimitMin usageMs=$perVisitUsedMs limitMs=$perVisitLimitMs",
+                    throttleMs = 2_000L
+                )
+                maybeBlockNow(pkg, force = true)
+                return
+            }
+        }
+
+        if (limitMin <= 0) {
+            return
         }
 
         // Enforce app limits using usage accumulated while the current profile is active.
@@ -1441,6 +1594,25 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun ensurePerVisitSession(profile: String, pkg: String, now: Long) {
+        if (activePerVisitProfile == profile && activePerVisitPkg == pkg && activePerVisitStartedAt > 0L) {
+            return
+        }
+        activePerVisitProfile = profile
+        activePerVisitPkg = pkg
+        activePerVisitStartedAt = now
+    }
+
+    private fun clearPerVisitSession() {
+        activePerVisitProfile = null
+        activePerVisitPkg = null
+        activePerVisitStartedAt = 0L
+    }
+
+    private fun getPerVisitUsageMs(profile: String, pkg: String, now: Long): Long {
+        ensurePerVisitSession(profile, pkg, now)
+        return (now - activePerVisitStartedAt).coerceAtLeast(0L)
+    }
     private fun getSystemUsageMsToday(pkg: String, _now: Long): Long {
         return try {
             UsageStore.getUsageMsToday(this, pkg)
@@ -1451,7 +1623,6 @@ class SwitchlyAccessibilityService : AccessibilityService() {
 
     /**
      * Returns the "today" app usage used for user-facing app timers.
-     *
      * We prefer the system-reported value when Usage Access is granted so Switchly stays aligned with Android's own screen-time numbers.
      * If Usage Access is missing, we fall back to Switchly's internal counter.
      */
@@ -1461,43 +1632,59 @@ class SwitchlyAccessibilityService : AccessibilityService() {
 
     /**
      * Usage used for enforcing profile-specific app limits.
-     *
-     * Default behavior stays per day/profile. If a limit is configured as "per active session", the runtime-scoped session counter is used instead.
+     * Default behavior stays per day/profile. If a limit is configured as "per active session", the current generation's persisted session counter is used instead.
      */
     private fun getEnforcedLimitUsageMs(profile: String, pkg: String): Long {
-        return if (UsageLimitResetStore.isSessionMode(this, profile, pkg)) {
-            sessionLimitUsageMsByKey[limitSessionKey(profile, pkg)] ?: 0L
-        } else {
-            ProfileUsageStore.getUsageMsToday(this, profile, pkg)
+        if (!UsageLimitResetStore.isSessionMode(this, profile, pkg)) {
+            return ProfileUsageStore.getUsageMsToday(this, profile, pkg)
         }
+
+        val key = limitSessionKey(profile, pkg)
+        sessionLimitUsageMsByKey[key]?.let { return it }
+
+        // Restore the current generation after Accessibility service/process recreation or after switching away from and back to this profile.
+        // Old generations are rejected by the store.
+        val persisted = UsageLimitSessionRuntimeStore.get(this, profile, pkg)
+        val restored = persisted?.usedMs?.coerceAtLeast(0L) ?: 0L
+        sessionLimitUsageMsByKey[key] = restored
+        if (persisted?.reached == true) {
+            sessionLimitReachedKeys.add(key)
+        }
+        return restored
     }
 
     private fun ensureActiveLimitSession(profile: String, now: Long) {
         val generation = SwitchModeStore.getLimitSessionGeneration(this)
-        if (activeLimitSessionProfile == profile && activeLimitSessionGeneration == generation && activeLimitSessionStartedAt > 0L) {
+        if (activeLimitSessionGeneration == generation && activeLimitSessionStartedAt > 0L) {
+            activeLimitSessionProfile = profile
             return
         }
+
+        // Only wipe in-memory counters when we actually observed a new generation while this service instance was alive.
+        // Generation is advanced by a genuine new Switchly session, not by profile changes, screen locks, temporary pauses or service recreation.
+        if (activeLimitSessionGeneration >= 0L && activeLimitSessionGeneration != generation) {
+            sessionLimitUsageMsByKey.clear()
+            sessionLimitReachedKeys.clear()
+        }
+
         activeLimitSessionProfile = profile
         activeLimitSessionGeneration = generation
-        activeLimitSessionStartedAt = now
-        sessionLimitUsageMsByKey.clear()
-        sessionLimitReachedKeys.clear()
-        UsageLimitSessionRuntimeStore.clearAll(this)
+        activeLimitSessionStartedAt = SwitchModeStore.getLimitSessionStartedAt(this)
+            .takeIf { it > 0L }
+            ?: now
         appendBlockingLog(
             category = "limit_session",
-            key = "limit-session-start|$profile|$generation",
+            key = "limit-session-active|$generation",
             message = "profile=$profile generation=$generation startedAt=$activeLimitSessionStartedAt",
             throttleMs = 1_500L
         )
     }
 
     private fun clearActiveLimitSession() {
+        // This only clears the currently active profile pointer.
+        // Keep the observed generation and in-memory counters so screen lock, Temporary Disable and Emergency Unlock cannot reset the allowance.
+        // If a genuine new Switchly session starts, ensureActiveLimitSession() sees the generation change and clears the old counters before tracking resumes.
         activeLimitSessionProfile = null
-        activeLimitSessionGeneration = -1L
-        activeLimitSessionStartedAt = 0L
-        sessionLimitUsageMsByKey.clear()
-        sessionLimitReachedKeys.clear()
-        UsageLimitSessionRuntimeStore.clearAll(this)
     }
 
     private fun limitSessionKey(profile: String, pkg: String): String = "$profile|$pkg"
@@ -1506,12 +1693,17 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         if (limitMinutes <= 0) {
             return
         }
+        val generation = activeLimitSessionGeneration.takeIf { it >= 0L }
+            ?: SwitchModeStore.getLimitSessionGeneration(this)
+        val startedAt = activeLimitSessionStartedAt.takeIf { it > 0L }
+            ?: SwitchModeStore.getLimitSessionStartedAt(this).takeIf { it > 0L }
+            ?: System.currentTimeMillis()
         UsageLimitSessionRuntimeStore.update(
             context = this,
             profile = profile,
             pkg = pkg,
-            generation = activeLimitSessionGeneration.takeIf { it >= 0L } ?: SwitchModeStore.getLimitSessionGeneration(this),
-            startedAt = activeLimitSessionStartedAt,
+            generation = generation,
+            startedAt = startedAt,
             usedMs = usedMs,
             limitMs = limitMinutes.toLong() * 60_000L,
             reached = reached
@@ -1523,7 +1715,8 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             return
         }
         val key = limitSessionKey(profile, pkg)
-        sessionLimitUsageMsByKey[key] = (sessionLimitUsageMsByKey[key] ?: 0L) + deltaMs
+        val before = getEnforcedLimitUsageMs(profile, pkg)
+        sessionLimitUsageMsByKey[key] = before + deltaMs
     }
 
     private fun isLimitReached(profile: String, pkg: String, limitMinutes: Int): Boolean {
@@ -1720,9 +1913,10 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         // Don't count "opens" while the app is already hard-blocked or time-blocked.
         val blocked = getBlockedAppsCached(profile, now)
         val timeLimitMin = getUsageLimitCached(profile, pkg, now)
+        val perVisitLimitMin = getSessionLimitCached(profile, pkg, now)
         // Treat an app as *hard blocked* only when it has no limits configured.
-        // If the user sets a time/attempt limit for an app that is in the blocked list, the limit should take precedence (otherwise it looks "broken").
-        val hardBlocked = isManagedPackage(pkg, blocked) && timeLimitMin <= 0 && attemptLimit <= 0
+        // Time, attempt, and per-visit limits all take precedence over a raw blocked-list selection.
+        val hardBlocked = isManagedPackage(pkg, blocked) && timeLimitMin <= 0 && attemptLimit <= 0 && perVisitLimitMin <= 0
         val timeBlocked = timeLimitMin > 0 && isLimitReached(profile, pkg, timeLimitMin)
         if (hardBlocked || timeBlocked) {
             return
@@ -1833,6 +2027,12 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         val lockActive = SwitchModeStore.isNfcRequiredForDisable(this)
         val limitMin = getUsageLimitCached(profile, pkg, nowForCache)
         val attemptLimit = getAttemptLimitCached(profile, pkg, nowForCache)
+        val perVisitLimitMin = getSessionLimitCached(profile, pkg, nowForCache)
+        val perVisitUsageMs = if (perVisitLimitMin > 0) {
+            getPerVisitUsageMs(profile, pkg, nowForCache)
+        } else {
+            0L
+        }
 
         val opensExceeded = attemptLimit > 0 && OpenCountStore.getToday(this, profile, pkg) > attemptLimit
         val effectiveUsageMsToday = getEnforcedLimitUsageMs(profile, pkg)
@@ -1843,6 +2043,8 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             attemptLimit = attemptLimit,
             opensExceeded = opensExceeded,
             effectiveUsageMsToday = effectiveUsageMsToday,
+            perVisitLimitMinutes = perVisitLimitMin,
+            perVisitUsageMs = perVisitUsageMs,
             lockActive = lockActive,
             highRisk = isHighRiskBlockTarget(this, pkg),
             force = force,
@@ -1851,32 +2053,33 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             allowModeListed = allowModeListed
         )
 
-        if (limitMin > 0 || attemptLimit > 0) {
+        if (limitMin > 0 || attemptLimit > 0 || perVisitLimitMin > 0) {
             val limitMs = limitMin * 60_000L
-            val hardBlocked = if (allowMode) allowModeListed && !isManagedPackage(pkg, blocked) && limitMin <= 0 && attemptLimit <= 0 && !essentialAllowed else isManagedPackage(pkg, blocked) && limitMin <= 0 && attemptLimit <= 0
+            val hardBlocked = if (allowMode) allowModeListed && !isManagedPackage(pkg, blocked) && limitMin <= 0 && attemptLimit <= 0 && perVisitLimitMin <= 0 && !essentialAllowed else isManagedPackage(pkg, blocked) && limitMin <= 0 && attemptLimit <= 0 && perVisitLimitMin <= 0
             appendBlockingLog(
                 category = "app_limit_decision",
                 key = "app-limit-decision|$profile|$pkg",
-                message = "profile=$profile mode=${if (allowMode) "allow" else "block"} pkg=$pkg hardBlocked=$hardBlocked allowModeListed=$allowModeListed essentialAllowed=$essentialAllowed limitMin=$limitMin limitUsageMs=$effectiveUsageMsToday globalUsageMs=${getEffectiveUsageMsToday(pkg, System.currentTimeMillis())} limitMs=$limitMs attemptLimit=$attemptLimit opensExceeded=$opensExceeded force=$force shouldBlock=${decision.shouldBlock}",
+                message = "profile=$profile mode=${if (allowMode) "allow" else "block"} pkg=$pkg hardBlocked=$hardBlocked allowModeListed=$allowModeListed essentialAllowed=$essentialAllowed limitMin=$limitMin limitUsageMs=$effectiveUsageMsToday globalUsageMs=${getEffectiveUsageMsToday(pkg, System.currentTimeMillis())} limitMs=$limitMs attemptLimit=$attemptLimit perVisitLimitMin=$perVisitLimitMin perVisitUsageMs=$perVisitUsageMs opensExceeded=$opensExceeded force=$force shouldBlock=${decision.shouldBlock}",
                 throttleMs = 2_000L
             )
         }
 
         if (!decision.shouldBlock) {
-            val hardBlocked = if (allowMode) allowModeListed && !isManagedPackage(pkg, blocked) && limitMin <= 0 && attemptLimit <= 0 && !essentialAllowed else isManagedPackage(pkg, blocked) && limitMin <= 0 && attemptLimit <= 0
-            val managed = hardBlocked || isManagedPackage(pkg, blocked) || limitMin > 0 || attemptLimit > 0
+            val hardBlocked = if (allowMode) allowModeListed && !isManagedPackage(pkg, blocked) && limitMin <= 0 && attemptLimit <= 0 && perVisitLimitMin <= 0 && !essentialAllowed else isManagedPackage(pkg, blocked) && limitMin <= 0 && attemptLimit <= 0 && perVisitLimitMin <= 0
+            val managed = hardBlocked || isManagedPackage(pkg, blocked) || limitMin > 0 || attemptLimit > 0 || perVisitLimitMin > 0
             markRuntimeBlockCheck(
                 reason = if (managed) "decision_allow" else "not_managed_for_profile",
-                details = "profile=$profile blockedCount=${blocked.size} hardBlocked=$hardBlocked allowModeListed=$allowModeListed essentialAllowed=$essentialAllowed limitMin=$limitMin attemptLimit=$attemptLimit opensExceeded=$opensExceeded limitUsageMs=$effectiveUsageMsToday force=$force event=${eventTypeLabel(event)}"
+                details = "profile=$profile blockedCount=${blocked.size} hardBlocked=$hardBlocked allowModeListed=$allowModeListed essentialAllowed=$essentialAllowed limitMin=$limitMin attemptLimit=$attemptLimit perVisitLimitMin=$perVisitLimitMin perVisitUsageMs=$perVisitUsageMs opensExceeded=$opensExceeded limitUsageMs=$effectiveUsageMsToday force=$force event=${eventTypeLabel(event)}"
             )
             return
         }
         markRuntimeBlockCheck(
             reason = "decision_block",
-            details = "profile=$profile limitMin=$limitMin attemptLimit=$attemptLimit opensExceeded=$opensExceeded immediate=${decision.immediate} force=$force event=${eventTypeLabel(event)}"
+            details = "profile=$profile limitMin=$limitMin attemptLimit=$attemptLimit perVisitLimitMin=$perVisitLimitMin perVisitUsageMs=$perVisitUsageMs opensExceeded=$opensExceeded immediate=${decision.immediate} force=$force event=${eventTypeLabel(event)}"
         )
         val appRule = when {
             allowMode && allowModeListed && !isManagedPackage(pkg, blocked) -> getString(R.string.block_reason_rule_allow_selected)
+            perVisitLimitMin > 0 && perVisitUsageMs >= perVisitLimitMin * 60_000L -> getString(R.string.block_reason_rule_per_visit_limit)
             limitMin > 0 && effectiveUsageMsToday >= limitMin * 60_000L -> getString(R.string.block_reason_rule_daily_time_limit)
             opensExceeded -> getString(R.string.block_reason_rule_open_limit)
             lockActive && isHighRiskBlockTarget(this, pkg) -> getString(R.string.block_reason_rule_strict_lock)
@@ -3013,6 +3216,25 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         return null
     }
 
+    private fun tryExtractWebsiteTargetFromBrowserUrlViews(root: AccessibilityNodeInfo, pkg: String): String? {
+        val ids = browserUrlViewIds(pkg)
+        for (id in ids) {
+            val nodes = runCatching { root.findAccessibilityNodeInfosByViewId(id) }.getOrNull() ?: emptyList()
+            for (node in nodes) {
+                val candidates = sequenceOf(
+                    node.text?.toString(),
+                    node.contentDescription?.toString(),
+                )
+                for (raw in candidates) {
+                    val value = raw?.trim().orEmpty()
+                    if (value.isBlank()) continue
+                    websiteTargetFromText(value)?.let { return it }
+                }
+            }
+        }
+        return null
+    }
+
     private fun findBrowserUrlNode(root: AccessibilityNodeInfo, pkg: String): AccessibilityNodeInfo? {
         val ids = browserUrlViewIds(pkg)
         for (id in ids) {
@@ -3259,26 +3481,29 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         return candidate?.let { domainFromText(it) }
     }
 
-    private fun domainFromText(raw: String): String? {
+    private fun domainFromText(raw: String): String? =
+        websiteTargetFromText(raw)?.let { DomainBlockStore.hostPart(it) }
+
+    private fun websiteTargetFromText(raw: String): String? {
         val s0 = raw.trim()
-        if (s0.isBlank()) {
-            return null
-        }
+        if (s0.isBlank()) return null
 
         val token = s0.split(" ", "›", "·", "|", "—", " ")
             .firstOrNull { it.contains(".") } ?: s0
         val s = token.trim()
 
-        val rx = Regex("(?i)(?:https?://)?([a-z0-9.-]+\\.[a-z]{2,})(?::\\d+)?")
-        val m = rx.find(s)
-        val host = m?.groupValues?.getOrNull(1)
-        if (!host.isNullOrBlank()) {
-            return DomainBlockStore.normalize(host)
+        val rx = Regex("(?i)(?:https?://)?([a-z0-9.-]+\\.[a-z]{2,})(?::\\d+)?(/[^\\s?#]*)?")
+        val match = rx.find(s)
+        if (match != null) {
+            val host = match.groupValues.getOrNull(1).orEmpty()
+            val path = match.groupValues.getOrNull(2).orEmpty()
+            DomainBlockStore.normalize(host + path)?.let { return it }
         }
 
         val withScheme = if (s.startsWith("http://") || s.startsWith("https://")) s else "https://$s"
-        val parsed = runCatching { withScheme.toUri().host }.getOrNull() ?: return null
-        return DomainBlockStore.normalize(parsed)
+        val uri = runCatching { withScheme.toUri() }.getOrNull() ?: return null
+        val host = uri.host ?: return null
+        return DomainBlockStore.normalize(host + uri.encodedPath.orEmpty())
     }
 
     private fun isFirefoxAddressBarInputEvent(pkg: String, event: AccessibilityEvent?): Boolean {
@@ -3522,41 +3747,49 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         return root
     }
 
+    private fun isYouTubeAccessibilityBinderRiskDevice(): Boolean {
+        val samsung =
+            Build.MANUFACTURER.equals("samsung", ignoreCase = true) ||
+                Build.BRAND.equals("samsung", ignoreCase = true)
+        val samsungAndroid12 = samsung && Build.VERSION.SDK_INT in 31..32
+
+        // Crashlytics also shows AccessibilityNodeInfo/AccessibilityWindowInfo Binder stalls on Bigme devices (HiBreak / Android 14).
+        // Treat these devices like the known Samsung 12 risk path: rely on direct event evidence and avoid deep YouTube tree traversal.
+        val manufacturer = Build.MANUFACTURER.orEmpty().lowercase(Locale.ROOT)
+        val brand = Build.BRAND.orEmpty().lowercase(Locale.ROOT)
+        val bigme = manufacturer.contains("bigme") || brand.contains("bigme")
+
+        return samsungAndroid12 || bigme
+    }
+
     private fun youtubeCurrentRoot(event: AccessibilityEvent? = null): AccessibilityNodeInfo? {
         if (IgnoredUsageAppsStore.isExcludedFromProtection(this, PACKAGE_YOUTUBE)) {
             return null
         }
-        val active = rootInActiveWindow
-        if (isRootFromPackage(active, PACKAGE_YOUTUBE)) {
-            return active
-        }
+
+        // Prefer the event source.
+        // It is already part of the callback and avoids an additional root/window Binder lookup on the Samsung Android 12 devices that account for the observed YouTube Accessibility ANRs.
         val source = runCatching { event?.source }.getOrNull()
-        if (isRootFromPackage(source, PACKAGE_YOUTUBE)) {
+        if (isRootDirectlyFromPackage(source, PACKAGE_YOUTUBE)) {
             return source
         }
-        return findYouTubeWindowRoot() ?: active ?: source
-    }
 
-    private fun findYouTubeWindowRoot(): AccessibilityNodeInfo? {
-        if (IgnoredUsageAppsStore.isExcludedFromProtection(this, PACKAGE_YOUTUBE)) {
-            return null
+        val active = runCatching { rootInActiveWindow }.getOrNull()
+        if (isRootDirectlyFromPackage(active, PACKAGE_YOUTUBE)) {
+            return active
         }
-        val activeWindows = runCatching { windows }.getOrNull().orEmpty()
-        for (window in activeWindows) {
-            val isAppWindow = runCatching { window.type == AccessibilityWindowInfo.TYPE_APPLICATION }.getOrDefault(false)
-            val root = runCatching { window.root }.getOrNull() ?: continue
-            if (isRootFromPackage(root, PACKAGE_YOUTUBE)) {
-                return root
-            }
-            if (isAppWindow && containsPackageNode(root, PACKAGE_YOUTUBE)) {
-                return root
-            }
-        }
+
+        // Do not fall back to AccessibilityWindowInfo.root here.
+        // Crashlytics shows that a single window.root Binder call can block the Accessibility main thread long enough to ANR, including on Bigme/Android 14.
+        // Event source + rootInActiveWindow are intentionally the only synchronous YouTube root sources; missing one frame is safer than blocking the service.
         return null
     }
 
     private fun containsPackageNode(root: AccessibilityNodeInfo, pkg: String): Boolean {
-        return findAnyNode(root) { node ->
+        if (pkg == PACKAGE_YOUTUBE && isYouTubeAccessibilityBinderRiskDevice()) {
+            return isRootDirectlyFromPackage(root, pkg)
+        }
+        return findAnyYouTubeNode(root) { node ->
             node.packageName?.toString()?.lowercase(Locale.getDefault()) == pkg
         } != null
     }
@@ -3764,7 +3997,10 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             return
         }
 
-        val hardBlocked = DomainBlockStore.shouldBlockHost(this, host)
+        val websiteTarget = tryExtractWebsiteTargetFromBrowserUrlViews(root, pkg)
+            ?.takeIf { DomainBlockStore.hostPart(it) == host }
+            ?: host
+        val hardBlocked = DomainBlockStore.shouldBlockHost(this, websiteTarget)
 
         val limitMin = if (DomainBlockStore.isRuleEnabledForHost(this, host)) {
             DomainLimitStore.getLimitMinutes(this, host)
@@ -3810,7 +4046,7 @@ class SwitchlyAccessibilityService : AccessibilityService() {
                 getString(R.string.block_reason_mode_website_block_selected)
             },
             source = getString(R.string.block_reason_source_website),
-            matched = host,
+            matched = websiteTarget,
             result = getString(R.string.block_reason_result_blocked)
         )
 
@@ -3901,7 +4137,10 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             ?: browserWebsiteState.currentTrackedDomain(pkg, System.currentTimeMillis(), isFirefox = true)
             ?: return
 
-        val hardBlocked = DomainBlockStore.shouldBlockHost(this, visibleHost)
+        val visibleTarget = tryExtractWebsiteTargetFromBrowserUrlViews(root, pkg)
+            ?.takeIf { DomainBlockStore.hostPart(it) == visibleHost }
+            ?: visibleHost
+        val hardBlocked = DomainBlockStore.shouldBlockHost(this, visibleTarget)
         val limitMin = if (DomainBlockStore.isRuleEnabledForHost(this, visibleHost)) {
             DomainLimitStore.getLimitMinutes(this, visibleHost)
         } else {
@@ -3982,7 +4221,10 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             ?: tryExtractDomainFromBrowser(root, pkg, null)
             ?: return
 
-        val stillBlocked = DomainBlockStore.shouldBlockHost(this, visibleHost)
+        val visibleTarget = tryExtractWebsiteTargetFromBrowserUrlViews(root, pkg)
+            ?.takeIf { DomainBlockStore.hostPart(it) == visibleHost }
+            ?: visibleHost
+        val stillBlocked = DomainBlockStore.shouldBlockHost(this, visibleTarget)
         val limitMin = if (DomainBlockStore.isRuleEnabledForHost(this, visibleHost)) {
             DomainLimitStore.getLimitMinutes(this, visibleHost)
         } else {
@@ -4036,6 +4278,36 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             }
         }
         return false
+    }
+
+    private fun findAnyYouTubeNode(
+        root: AccessibilityNodeInfo,
+        maxNodes: Int = YT_GENERAL_NODE_SCAN_COUNT,
+        maxDepth: Int = YT_GENERAL_NODE_SCAN_DEPTH,
+        timeBudgetMs: Long = YT_GENERAL_NODE_SCAN_BUDGET_MS,
+        pred: (AccessibilityNodeInfo) -> Boolean,
+    ): AccessibilityNodeInfo? {
+        // AccessibilityNodeInfo.getChild() is a Binder call.
+        // Production ANRs show that on known Binder-risk devices a single call can outlive any wall-clock traversal budget, so do not descend into the YouTube tree at all on those known-problematic platforms.
+        if (isYouTubeAccessibilityBinderRiskDevice()) {
+            return null
+        }
+        return findAnyNode(
+            root = root,
+            maxNodes = maxNodes.coerceAtMost(YT_GENERAL_NODE_SCAN_COUNT),
+            maxDepth = maxDepth.coerceAtMost(YT_GENERAL_NODE_SCAN_DEPTH),
+            timeBudgetMs = if (timeBudgetMs <= 0L) {
+                YT_GENERAL_NODE_SCAN_BUDGET_MS
+            } else {
+                timeBudgetMs.coerceAtMost(YT_GENERAL_NODE_SCAN_BUDGET_MS)
+            },
+            pred = pred,
+        )
+    }
+
+    private fun isRootDirectlyFromPackage(root: AccessibilityNodeInfo?, pkg: String): Boolean {
+        val rootPkg = root?.packageName?.toString()?.lowercase(Locale.ROOT).orEmpty()
+        return rootPkg == pkg.lowercase(Locale.ROOT)
     }
 
     private fun findAnyNode(
@@ -4705,18 +4977,18 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         val bounds = Rect()
         var matchedLabel = "-"
 
-        val closeNode = findAnyNode(root) { node ->
+        val closeNode = findAnyYouTubeNode(root) { node ->
             val nodePkg = node.packageName?.toString()?.lowercase(Locale.getDefault()).orEmpty()
-            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyNode false
+            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyYouTubeNode false
 
             runCatching { node.getBoundsInScreen(bounds) }.getOrNull()
-            if (bounds.isEmpty) return@findAnyNode false
+            if (bounds.isEmpty) return@findAnyYouTubeNode false
 
             val centerY = bounds.exactCenterY() / height.toFloat()
             val centerX = bounds.exactCenterX() / width.toFloat()
             // YouTube's mini-player close button is normally in the lower half of the app.
             // Keeping this spatial guard prevents accidental clicks on normal top-bar close buttons.
-            if (centerY < 0.45f) return@findAnyNode false
+            if (centerY < 0.45f) return@findAnyYouTubeNode false
 
             val text = node.text?.toString().orEmpty()
             val desc = node.contentDescription?.toString().orEmpty()
@@ -4749,40 +5021,10 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         }
 
         if (allowFallbackTap && (isLikelyYouTubeMiniPlayerVisible(root) || hasYouTubeMiniPlayerGeometry(root))) {
-            val pauseAxisClicked = closeYouTubeMiniPlayerFromPlayPauseAxis(root, reason)
-            if (pauseAxisClicked) {
-                return true
-            }
-
-            val actionDismissed = dismissYouTubeMiniPlayerByAccessibilityAction(root, reason)
-            if (actionDismissed) {
-                return true
-            }
-
-            val boundsClicked = tapYouTubeMiniPlayerCloseByBounds(root, reason)
-            if (boundsClicked) {
-                return true
-            }
-
-            val swiped = swipeYouTubeMiniPlayerAway(root, reason)
-            if (swiped) {
-                return true
-            }
-
-            val fallbackClicked =
-                tapScreenAtRatio(0.94f, 0.68f) ||
-                    tapScreenAtRatio(0.94f, 0.76f) ||
-                    tapScreenAtRatio(0.94f, 0.82f) ||
-                    tapScreenAtRatio(0.94f, 0.86f) ||
-                    tapScreenAtRatio(0.94f, 0.88f) ||
-                    tapScreenAtRatio(0.88f, 0.76f)
-            appendBlockingLog(
-                category = "yt_mini_close",
-                key = "yt-mini-close-fallback|$reason",
-                message = "reason=$reason fallbackClicked=$fallbackClicked",
-                throttleMs = 500L
-            )
-            return fallbackClicked
+            // Never synthesize coordinate taps/swipes to close YouTube's mini player.
+            // Bottom sheets such as Save/playlist/download can occupy the same lower-right area, and a guessed tap can trigger a real YouTube action instead of closing the player.
+            // Only use an explicit Accessibility close/dismiss target.
+            return dismissYouTubeMiniPlayerByAccessibilityAction(root, reason)
         }
         return false
     }
@@ -4794,20 +5036,19 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         val bounds = Rect()
         var matchedSignal = "-"
 
-        val node = findAnyNode(root) { candidate ->
+        val node = findAnyYouTubeNode(root) { candidate ->
             val nodePkg = candidate.packageName?.toString()?.lowercase(Locale.getDefault()).orEmpty()
-            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyNode false
+            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyYouTubeNode false
 
             runCatching { candidate.getBoundsInScreen(bounds) }.getOrNull()
-            if (bounds.isEmpty) return@findAnyNode false
+            if (bounds.isEmpty) return@findAnyYouTubeNode false
             val inMiniArea =
                 bounds.left >= playerBounds.left - width * 0.04f &&
                     bounds.right <= playerBounds.right + width * 0.04f &&
                     bounds.top >= playerBounds.top - height * 0.04f &&
                     bounds.bottom <= playerBounds.bottom + height * 0.04f
-            if (!inMiniArea) return@findAnyNode false
+            if (!inMiniArea) return@findAnyYouTubeNode false
 
-            val centerX = bounds.exactCenterX() / width.toFloat()
             val text = candidate.text?.toString().orEmpty()
             val desc = candidate.contentDescription?.toString().orEmpty()
             val viewId = candidate.viewIdResourceName?.lowercase(Locale.getDefault()).orEmpty()
@@ -4815,9 +5056,8 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             val hasDismiss = candidate.actionList?.any { it.id == AccessibilityNodeInfo.ACTION_DISMISS } == true
             val closeish =
                 anyNeedleMatches(signal, YT_MINI_PLAYER_CLOSE_LABELS) ||
-                    viewId.contains("close") ||
-                    viewId.contains("dismiss") ||
-                    centerX > 0.74f
+                    (viewId.contains("close") && (viewId.contains("mini") || viewId.contains("player"))) ||
+                    (viewId.contains("dismiss") && (viewId.contains("mini") || viewId.contains("player")))
             val actionable =
                 hasDismiss ||
                     candidate.isClickable ||
@@ -4845,12 +5085,12 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         val bounds = Rect()
 
         val pauseCandidates = mutableListOf<AccessibilityNodeInfo>()
-        findAnyNode(root) { node ->
+        findAnyYouTubeNode(root) { node ->
             val nodePkg = node.packageName?.toString()?.lowercase(Locale.getDefault()).orEmpty()
-            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyNode false
+            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyYouTubeNode false
 
             runCatching { node.getBoundsInScreen(bounds) }.getOrNull()
-            if (bounds.isEmpty) return@findAnyNode false
+            if (bounds.isEmpty) return@findAnyYouTubeNode false
             val centerX = bounds.exactCenterX()
             val centerY = bounds.exactCenterY()
             val inMiniArea =
@@ -4858,7 +5098,7 @@ class SwitchlyAccessibilityService : AccessibilityService() {
                     centerX <= playerBounds.right &&
                     centerY >= playerBounds.top &&
                     centerY <= playerBounds.bottom
-            if (!inMiniArea) return@findAnyNode false
+            if (!inMiniArea) return@findAnyYouTubeNode false
 
             val text = node.text?.toString().orEmpty()
             val desc = node.contentDescription?.toString().orEmpty()
@@ -5076,19 +5316,19 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         var bestScore = Int.MIN_VALUE
         val pauseCenterY = pauseBounds.exactCenterY()
 
-        findAnyNode(root) { node ->
+        findAnyYouTubeNode(root) { node ->
             val nodePkg = node.packageName?.toString()?.lowercase(Locale.getDefault()).orEmpty()
-            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyNode false
+            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyYouTubeNode false
 
             runCatching { node.getBoundsInScreen(bounds) }.getOrNull()
-            if (bounds.isEmpty) return@findAnyNode false
+            if (bounds.isEmpty) return@findAnyYouTubeNode false
             val centerX = bounds.exactCenterX()
             val centerY = bounds.exactCenterY()
-            if (centerX <= pauseBounds.exactCenterX()) return@findAnyNode false
-            if (centerX < playerBounds.left || centerX > playerBounds.right) return@findAnyNode false
-            if (centerY < playerBounds.top || centerY > playerBounds.bottom) return@findAnyNode false
-            if (abs(centerY - pauseCenterY) > height * 0.12f) return@findAnyNode false
-            if (bounds.width() > width * 0.34f || bounds.height() > height * 0.18f) return@findAnyNode false
+            if (centerX <= pauseBounds.exactCenterX()) return@findAnyYouTubeNode false
+            if (centerX < playerBounds.left || centerX > playerBounds.right) return@findAnyYouTubeNode false
+            if (centerY < playerBounds.top || centerY > playerBounds.bottom) return@findAnyYouTubeNode false
+            if (abs(centerY - pauseCenterY) > height * 0.12f) return@findAnyYouTubeNode false
+            if (bounds.width() > width * 0.34f || bounds.height() > height * 0.18f) return@findAnyYouTubeNode false
 
             val text = node.text?.toString().orEmpty()
             val desc = node.contentDescription?.toString().orEmpty()
@@ -5101,7 +5341,7 @@ class SwitchlyAccessibilityService : AccessibilityService() {
                             it.id == AccessibilityNodeInfo.ACTION_DISMISS
                     } == true ||
                     firstClickableAncestorInPackage(node, PACKAGE_YOUTUBE) != null
-            if (!actionable) return@findAnyNode false
+            if (!actionable) return@findAnyYouTubeNode false
 
             val closeScore = if (
                 anyNeedleMatches(signal, YT_MINI_PLAYER_CLOSE_LABELS) ||
@@ -5194,7 +5434,7 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         val eventSignal = youtubeEventSourceSignal(event, maxHops = 3)
         val eventRealPip = isLikelyYouTubePictureInPicture(root, event) ||
             anyNeedleMatches(eventSignal, YT_REAL_PIP_LABELS)
-        val windowPip = isYouTubePictureInPictureWindowVisible()
+        val windowPip = isYouTubePictureInPictureWindowVisible(event)
         val miniVisible =
             root?.let { isLikelyYouTubeMiniPlayerVisible(it) || hasYouTubeMiniPlayerGeometry(it) } == true ||
                 anyNeedleMatches(eventSignal, YT_MINI_PLAYER_NAME_LABELS)
@@ -5247,13 +5487,128 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         clearSurfaceHintForPackage(pkg)
 
         if (eventRealPip || windowPip) {
-            runCatching { blockLaunchController.pauseActiveMediaPlayback() }
-            dismissYouTubeMiniPlayer("pip_rule_$reason", allowFallbackTap = true)
-            killYouTubePictureInPicture(pkg)
+            showYouTubeFloatingPlayerBlock(
+                surfaceKey = "yt:pip",
+                reason = reason,
+                killPictureInPicture = true,
+            )
             return true
         }
 
         blockYouTubeMiniPlayer(reason)
+        return true
+    }
+
+    private fun maybeBlockYouTubePipOutsideYouTube(event: AccessibilityEvent?): Boolean {
+        if (!SwitchModeStore.isEnabled(this) ||
+            !inAppSurfaceRuleEnabled(BlockingToggleKeys.KEY_BLOCK_YT_PIP)
+        ) {
+            return false
+        }
+
+        val type = event?.eventType ?: return false
+        if (type != AccessibilityEvent.TYPE_WINDOWS_CHANGED &&
+            type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        ) {
+            return false
+        }
+        if (surfaceGuardActive(PACKAGE_YOUTUBE, "yt:pip", System.currentTimeMillis())) {
+            return false
+        }
+
+        // Do not infer PiP from another app's event/class.
+        // The window inspection below must positively identify an Accessibility window that actually contains YouTube.
+        if (!isYouTubePictureInPictureWindowVisible(event)) {
+            return false
+        }
+
+        val now = System.currentTimeMillis()
+        if (now - lastYouTubeFloatingPlayerBlockAt < 420L) {
+            return false
+        }
+        lastYouTubeFloatingPlayerBlockAt = now
+        logInAppSurfaceDetect(
+            PACKAGE_YOUTUBE,
+            "yt:pip",
+            enabled = true,
+            event = event,
+            detail = "floating_outside_youtube windowPip=true",
+        )
+        showYouTubeFloatingPlayerBlock(
+            surfaceKey = "yt:pip",
+            reason = "outside_youtube",
+            killPictureInPicture = true,
+        )
+        return true
+    }
+
+    private fun maybeBlockYouTubeDirectNavigationBeforeDedupe(event: AccessibilityEvent?): Boolean {
+        if (!SwitchModeStore.isEnabled(this)) {
+            return false
+        }
+
+        val type = event?.eventType ?: return false
+        if (type != AccessibilityEvent.TYPE_VIEW_CLICKED &&
+            type != AccessibilityEvent.TYPE_VIEW_SELECTED &&
+            type != AccessibilityEvent.TYPE_VIEW_FOCUSED
+        ) {
+            return false
+        }
+
+        // Explicit bottom-navigation evidence is reliable enough to act on without waiting for rootInActiveWindow.
+        // This closes a common race where YouTube replaces its tree between the tap event and Switchly's normal classification scan.
+        // Shorts keeps its dedicated fast path below because it also recognises Shorts cards/player entry events.
+        val surface = when {
+            isDirectYouTubeSubscriptionsEvent(event) -> "yt:subscriptions"
+            else -> resolveYouTubeSurfaceFromEvent(event, allowFocused = true)
+        }
+        if (surface != "yt:subscriptions" && surface != "yt:you") {
+            return false
+        }
+
+        val enabled = when (surface) {
+            "yt:subscriptions" -> inAppSurfaceRuleEnabled(BlockingToggleKeys.KEY_BLOCK_YT_SUBSCRIPTIONS)
+            "yt:you" -> inAppSurfaceRuleEnabled(BlockingToggleKeys.KEY_BLOCK_YT_YOU)
+            else -> false
+        }
+        val now = System.currentTimeMillis()
+        rememberSurfaceHint(PACKAGE_YOUTUBE, surface, now)
+        if (!enabled || surfaceGuardActive(PACKAGE_YOUTUBE, surface, now)) {
+            return false
+        }
+
+        val label = if (surface == "yt:subscriptions") {
+            getString(R.string.in_app_surface_subscriptions_label)
+        } else {
+            getString(R.string.in_app_surface_you_label)
+        }
+        currentSurfaceKey = surface
+        currentSurfacePkg = PACKAGE_YOUTUBE
+        clearSurfaceEvidence(surface)
+        surfaceBlockGuardUntil["$PACKAGE_YOUTUBE|$surface"] = now +
+            maxOf(YT_SHORTS_REENTRY_GUARD_MS, INAPP_POST_BLOCK_GRACE_MS)
+        if (surface == "yt:subscriptions") {
+            runCatching { blockLaunchController.pauseActiveMediaPlayback() }
+        }
+        logInAppSurfaceDetect(
+            PACKAGE_YOUTUBE,
+            surface,
+            enabled = true,
+            event = event,
+            detail = "direct_bottom_navigation",
+        )
+        softBlockSurface(
+            pkg = PACKAGE_YOUTUBE,
+            appLabel = safeAppLabel(PACKAGE_YOUTUBE),
+            title = getString(R.string.blocking_surface_blocked_title, label),
+            message = surfaceUsageLine(surface, 0),
+            backCount = 0,
+            deferNavigationUntilAcknowledge = true,
+            returnToPackageOnClose = false,
+            forceShow = true,
+            postAcknowledgeYouTubeHome = true,
+            postAcknowledgeYouTubeCleanupMini = true,
+        )
         return true
     }
 
@@ -5281,10 +5636,40 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             return false
         }
 
-        val root = youtubeCurrentRoot(event) ?: return false
+        // This fast Shorts path runs before the normal YouTube surface resolver.
+        // An explicit Subscriptions bottom-nav event must win here; otherwise a transient Shorts/player signal underneath the tab can show the correct block with the wrong "Shorts" label.
+        val directSurface = resolveYouTubeSurfaceFromEvent(event, allowFocused = false)
+        if (isDirectYouTubeSubscriptionsEvent(event) || directSurface == "yt:subscriptions") {
+            rememberSurfaceHint(pkg, "yt:subscriptions", now)
+            return false
+        }
+
+        val riskyBinderDevice = isYouTubeAccessibilityBinderRiskDevice()
+        val root = if (riskyBinderDevice) null else youtubeCurrentRoot(event)
+        val selectedSurface = root?.let { detectYouTubeSelectedSurface(it) }
+        if (selectedSurface == "yt:subscriptions") {
+            rememberSurfaceHint(pkg, "yt:subscriptions", now)
+            return false
+        }
+        val watchAdOverlay =
+            hasYouTubeWatchAdDismissEvent(event) ||
+                (root != null && shouldProbeYouTubeWatchAdOverlayRoot(event) &&
+                    hasYouTubeWatchAdOverlaySignal(root, event, selectedSurface))
+        if (watchAdOverlay && selectedSurface != "yt:shorts") {
+            armYouTubeWatchAdPositionGuard()
+            return false
+        }
+
+        val directShortsEvent =
+            isYouTubeShortsEntryEvent(event) ||
+                resolveYouTubeSurfaceFromEvent(event, allowFocused = false) == "yt:shorts" ||
+                isDirectYouTubeShortsCardEvent(event)
         val detected =
-            isYouTubeHomeShortsShelfEvent(event, root) ||
-                isYouTubeHomeFeedShortsPlayer(root, event)
+            directShortsEvent ||
+                (root != null && (
+                    isYouTubeHomeShortsShelfEvent(event, root) ||
+                        isYouTubeHomeFeedShortsPlayer(root, event)
+                ))
         if (!detected) {
             return false
         }
@@ -5313,18 +5698,24 @@ class SwitchlyAccessibilityService : AccessibilityService() {
     private fun blockYouTubeMiniPlayer(reason: String) {
         val pkg = PACKAGE_YOUTUBE
         val now = System.currentTimeMillis()
+
+        // Stop playback as soon as the mini player is positively detected.
+        // Close/dismiss actions are best-effort and may take another frame to become available on some YouTube builds.
+        runCatching { blockLaunchController.pauseActiveMediaPlayback() }
+
         inAppGraceUntilByPkg[pkg] = now + YT_MINI_PLAYER_CLEANUP_GRACE_MS
         clearSurfaceEvidence("yt:shorts")
         clearSurfaceHintForPackage(pkg)
         surfaceBlockGuardUntil["$pkg|yt:shorts"] = now + 2_800L
-        attemptYouTubeMiniPlayerCloseStrategy("mini_rule_${reason}_immediate", "axis")
+        attemptYouTubeMiniPlayerCloseStrategy("mini_rule_${reason}_immediate", "label")
 
+        // Keep retries conservative: YouTube action sheets (Save, Watch later, Download, playlist creation) overlap the same lower-screen area as the mini player on some builds.
+        // Avoid geometry-based taps/swipes entirely and retry only explicit close/dismiss targets.
         listOf(
-            120L to "axis",
-            320L to "action",
-            700L to "bounds",
-            1_100L to "swipe",
-            1_600L to "all"
+            180L to "action",
+            480L to "label",
+            900L to "action",
+            1_500L to "label"
         ).forEach { (delay, strategy) ->
             handler.postDelayed({
                 runCatching {
@@ -5332,6 +5723,59 @@ class SwitchlyAccessibilityService : AccessibilityService() {
                 }
             }, delay)
         }
+
+        // A configured Mini player rule is a real in-app block, not merely best-effort cleanup.
+        // If YouTube does not expose a safe explicit close target, the blocker still prevents interaction and returns the user to YouTube Home after acknowledgement.
+        showYouTubeFloatingPlayerBlock(
+            surfaceKey = "yt:miniplayer",
+            reason = reason,
+            killPictureInPicture = false,
+        )
+    }
+
+    private fun showYouTubeFloatingPlayerBlock(
+        surfaceKey: String,
+        reason: String,
+        killPictureInPicture: Boolean,
+    ) {
+        val pkg = PACKAGE_YOUTUBE
+        val labelRes = if (surfaceKey == "yt:pip") {
+            R.string.in_app_surface_pip_label
+        } else {
+            R.string.in_app_surface_mini_player_label
+        }
+        val label = getString(labelRes)
+        val title = getString(R.string.blocking_surface_blocked_title, label)
+        val message = surfaceUsageLine(surfaceKey, 0)
+
+        currentSurfaceKey = surfaceKey
+        currentSurfacePkg = pkg
+        clearSurfaceEvidence(surfaceKey)
+        clearSurfaceHintForPackage(pkg)
+        runCatching { blockLaunchController.pauseActiveMediaPlayback() }
+
+        if (killPictureInPicture) {
+            killYouTubePictureInPicture(pkg)
+        }
+
+        appendBlockingLog(
+            category = "yt_floating_block",
+            key = "yt-floating-block|$surfaceKey|$reason",
+            message = "surface=$surfaceKey reason=$reason killPip=$killPictureInPicture",
+            throttleMs = 700L,
+        )
+        softBlockSurface(
+            pkg = pkg,
+            appLabel = safeAppLabel(pkg),
+            title = title,
+            message = message,
+            backCount = 0,
+            deferNavigationUntilAcknowledge = true,
+            returnToPackageOnClose = false,
+            forceShow = true,
+            postAcknowledgeYouTubeHome = true,
+            postAcknowledgeYouTubeCleanupMini = true,
+        )
     }
 
     private fun attemptYouTubeMiniPlayerCloseStrategy(reason: String, strategy: String): Boolean {
@@ -5344,11 +5788,8 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         }
 
         return when (strategy) {
-            "axis" -> closeYouTubeMiniPlayerFromPlayPauseAxis(root, reason)
             "action" -> dismissYouTubeMiniPlayerByAccessibilityAction(root, reason)
-            "bounds" -> tapYouTubeMiniPlayerCloseByBounds(root, reason)
-            "swipe" -> swipeYouTubeMiniPlayerAway(root, reason)
-            else -> dismissYouTubeMiniPlayer(reason, allowFallbackTap = true)
+            else -> dismissYouTubeMiniPlayer(reason, allowFallbackTap = false)
         }
     }
 
@@ -5525,11 +5966,11 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         }
 
         // Prefer bottom navigation/pivot candidates first.
-        val navCandidate = findAnyNode(r) { n ->
-            if (!isTargetLabel(n)) return@findAnyNode false
-            if (!isBottomNavigationNode(n)) return@findAnyNode false
+        val navCandidate = findAnyYouTubeNode(r) { n ->
+            if (!isTargetLabel(n)) return@findAnyYouTubeNode false
+            if (!isBottomNavigationNode(n)) return@findAnyYouTubeNode false
             val vid = n.viewIdResourceName?.lowercase(Locale.getDefault()).orEmpty()
-            if (vid.isNotEmpty() && !vid.startsWith("$ytPkg:id/")) return@findAnyNode false
+            if (vid.isNotEmpty() && !vid.startsWith("$ytPkg:id/")) return@findAnyYouTubeNode false
             vid.contains("pivot") ||
                 vid.contains("bottom") ||
                 vid.contains("navigation") ||
@@ -5540,9 +5981,9 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             return true
         }
 
-        val genericCandidate = findAnyNode(r) { n ->
-            if (!isTargetLabel(n) || n.isSelected) return@findAnyNode false
-            if (!isBottomNavigationNode(n)) return@findAnyNode false
+        val genericCandidate = findAnyYouTubeNode(r) { n ->
+            if (!isTargetLabel(n) || n.isSelected) return@findAnyYouTubeNode false
+            if (!isBottomNavigationNode(n)) return@findAnyYouTubeNode false
             val vid = n.viewIdResourceName?.lowercase(Locale.getDefault()).orEmpty()
             // Avoid accidental clicks on system controls outside YouTube.
             vid.startsWith("$ytPkg:id/") || vid.isBlank()
@@ -5551,7 +5992,7 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             return true
         }
 
-        val alreadySelectedNode = findAnyNode(r) { n -> isTargetLabel(n) && n.isSelected && isBottomNavigationNode(n) }
+        val alreadySelectedNode = findAnyYouTubeNode(r) { n -> isTargetLabel(n) && n.isSelected && isBottomNavigationNode(n) }
         if (alreadySelectedNode != null) {
             return true
         }
@@ -5687,11 +6128,28 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             val blockYtMiniPlayerEnabled = inAppSurfaceRuleEnabled(BlockingToggleKeys.KEY_BLOCK_YT_MINI_PLAYER)
             val blockYtPipEnabled = inAppSurfaceRuleEnabled(BlockingToggleKeys.KEY_BLOCK_YT_PIP)
 
-            val ytTappedSurface = resolveYouTubeSurfaceFromEvent(event, allowFocused = true)
             val ytEnteredAt = appEnteredAtByPkg[pkg] ?: 0L
             val ytSettled = ytEnteredAt == 0L || (now - ytEnteredAt) >= 350L
             val ytSelectedSurface = if (ytSettled) detectYouTubeSelectedSurface(root) else null
-            val ytShortsEntryNow = isYouTubeShortsEntryEvent(event) || isYouTubeHomeShortsShelfEvent(event, root)
+            // A real bottom-navigation Subscriptions event is explicit enough to trust immediately.
+            // Resolve it before the ad-position suppression so genuine tab taps are not delayed while the generic geometry fallback is intentionally guarded.
+            val ytDirectSubscriptionsNow = isDirectYouTubeSubscriptionsEvent(event)
+            val ytWatchAdOverlay =
+                hasYouTubeWatchAdDismissEvent(event) ||
+                    (shouldProbeYouTubeWatchAdOverlayRoot(event) &&
+                        hasYouTubeWatchAdOverlaySignal(root, event, ytSelectedSurface))
+            val ytSuppressNavigationSurfaceDetection = ytWatchAdOverlay && ytSelectedSurface != "yt:shorts"
+            if (ytSuppressNavigationSurfaceDetection) {
+                armYouTubeWatchAdPositionGuard()
+            }
+            val ytTappedSurface = when {
+                ytDirectSubscriptionsNow -> "yt:subscriptions"
+                ytSuppressNavigationSurfaceDetection -> null
+                else -> resolveYouTubeSurfaceFromEvent(event, allowFocused = true)
+            }
+            val ytShortsEntryNow =
+                !ytSuppressNavigationSurfaceDetection &&
+                    (isYouTubeShortsEntryEvent(event) || isYouTubeHomeShortsShelfEvent(event, root))
             val ytHomeSurfaceCandidate = ytTappedSurface == "yt:home" || ytSelectedSurface == "yt:home"
             val ytExplicitShortsContext = ytTappedSurface == "yt:shorts" || ytSelectedSurface == "yt:shorts" || ytShortsEntryNow
             val ytShortsPlayerNow =
@@ -5852,10 +6310,13 @@ class SwitchlyAccessibilityService : AccessibilityService() {
                 )) return
 
             val subscriptionsDetected =
-                ytTappedSurface == "yt:subscriptions" ||
-                    ytSelectedSurface == "yt:subscriptions" ||
-                    recentSurfaceHintMatches(pkg, "yt:subscriptions", now) ||
-                    isYouTubeSubscriptionsScreen(root, event)
+                ytDirectSubscriptionsNow ||
+                    (!ytSuppressNavigationSurfaceDetection && (
+                        ytTappedSurface == "yt:subscriptions" ||
+                            ytSelectedSurface == "yt:subscriptions" ||
+                            recentSurfaceHintMatches(pkg, "yt:subscriptions", now) ||
+                            isYouTubeSubscriptionsScreen(root, event)
+                        ))
             if (handleYtSurface(
                     surfaceKey = "yt:subscriptions",
                     enabled = blockYtSubscriptionsEnabled,
@@ -5873,7 +6334,7 @@ class SwitchlyAccessibilityService : AccessibilityService() {
                 !ytShortsGuardActive &&
                     (ytTappedSurface == "yt:shorts" || ytSelectedSurface == "yt:shorts")
             val shortsDetected =
-                !ytShortsGuardActive && (
+                !ytSuppressNavigationSurfaceDetection && !ytShortsGuardActive && (
                     ytBottomShortsNow ||
                     ytShortsEntryNow ||
                     ytShortsPlayerNow ||
@@ -5898,10 +6359,12 @@ class SwitchlyAccessibilityService : AccessibilityService() {
                 )) return
 
             val youDetected =
-                ytTappedSurface == "yt:you" ||
-                    ytSelectedSurface == "yt:you" ||
-                    recentSurfaceHintMatches(pkg, "yt:you", now) ||
-                    isYouTubeYouScreen(root, event)
+                !ytSuppressNavigationSurfaceDetection && (
+                    ytTappedSurface == "yt:you" ||
+                        ytSelectedSurface == "yt:you" ||
+                        recentSurfaceHintMatches(pkg, "yt:you", now) ||
+                        isYouTubeYouScreen(root, event)
+                    )
             if (handleYtSurface(
                     surfaceKey = "yt:you",
                     enabled = blockYtYouEnabled,
@@ -6497,6 +6960,18 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         guardActive: Boolean,
     ) {
         val key = "inapp-evidence|$PACKAGE_YOUTUBE|yt:shorts"
+        if (isYouTubeAccessibilityBinderRiskDevice()) {
+            appendBlockingLog(
+                category = "in_app_evidence",
+                key = key,
+                message =
+                    "pkg=$PACKAGE_YOUTUBE surface=yt:shorts event=${eventTypeLabel(event)} " +
+                        "tapped=$tappedSurface selected=$selectedSurface entry=$entryDetected player=$playerDetected " +
+                        "deepScan=skipped_binder_risk_device guard=$guardActive decision=${entryDetected || playerDetected}",
+                throttleMs = 6_000L,
+            )
+            return
+        }
         val now = System.currentTimeMillis()
         val throttleMs = 6_000L
         val last = lastDiagnosticLogAtByKey[key] ?: 0L
@@ -6800,6 +7275,60 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
     }
 
+    private fun isDirectYouTubeSubscriptionsEvent(event: AccessibilityEvent?): Boolean {
+        val type = event?.eventType ?: return false
+        if (type != AccessibilityEvent.TYPE_VIEW_CLICKED &&
+            type != AccessibilityEvent.TYPE_VIEW_SELECTED &&
+            type != AccessibilityEvent.TYPE_VIEW_FOCUSED
+        ) return false
+
+        val signal = youtubeEventSourceSignal(event, maxHops = 3)
+        if (!anyNeedleMatches(signal, YT_SUBSCRIPTIONS_LABELS)) return false
+
+        val source = runCatching { event.source }.getOrNull()
+        val sourceViewId = source?.viewIdResourceName?.lowercase(Locale.ROOT).orEmpty()
+        val sourceIsExplicitBottomNav =
+            sourceViewId.contains("pivot") ||
+                sourceViewId.contains("bottom") ||
+                sourceViewId.contains("navigation") ||
+                sourceViewId.contains("tab") ||
+                sourceViewId.contains("nav") ||
+                source?.isSelected == true ||
+                source?.isCheckedCompat() == true
+        if (sourceIsExplicitBottomNav) return true
+
+        // The geometry-only surface resolver is intentionally suppressed for a short window after YouTube ad controls are observed.
+        // An explicit Subscriptions label in the bottom navigation is safe to accept even while that guard is active.
+        var current = runCatching { event.source }.getOrNull()
+        val width = resources.displayMetrics.widthPixels.coerceAtLeast(1)
+        val height = resources.displayMetrics.heightPixels.coerceAtLeast(1)
+        val bounds = Rect()
+        var hops = 0
+        val maxHops = if (isYouTubeAccessibilityBinderRiskDevice()) 0 else 3
+        while (current != null && hops <= maxHops) {
+            val node = current ?: break
+            val nodePkg = node.packageName?.toString()?.lowercase(Locale.ROOT).orEmpty()
+            if (nodePkg.isBlank() || nodePkg == PACKAGE_YOUTUBE) {
+                runCatching { node.getBoundsInScreen(bounds) }.getOrNull()
+                if (!bounds.isEmpty) {
+                    val centerX = bounds.exactCenterX() / width.toFloat()
+                    val centerY = bounds.exactCenterY() / height.toFloat()
+                    val widthRatio = bounds.width() / width.toFloat()
+                    val heightRatio = bounds.height() / height.toFloat()
+                    if (centerY >= 0.68f && centerX in 0.50f..0.90f &&
+                        widthRatio <= 0.42f && heightRatio <= 0.26f
+                    ) {
+                        return true
+                    }
+                }
+            }
+            hops++
+            if (hops > maxHops) break
+            current = runCatching { node.parent }.getOrNull()
+        }
+        return false
+    }
+
     private fun resolveYouTubeSurfaceFromEvent(event: AccessibilityEvent?, allowFocused: Boolean = true): String? {
         if (event == null) {
             return null
@@ -6815,6 +7344,10 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         val sourcePkg = source?.packageName?.toString().orEmpty()
         if (sourcePkg.isNotBlank() && sourcePkg != PACKAGE_YOUTUBE) {
             return null
+        }
+
+        if (isDirectYouTubeSubscriptionsEvent(event)) {
+            return "yt:subscriptions"
         }
 
         val viewId = source?.viewIdResourceName?.lowercase(Locale.getDefault()).orEmpty()
@@ -6856,6 +7389,9 @@ class SwitchlyAccessibilityService : AccessibilityService() {
     }
 
     private fun detectYouTubeSelectedSurface(root: AccessibilityNodeInfo): String? {
+        if (isYouTubeAccessibilityBinderRiskDevice()) {
+            return null
+        }
         val width = resources.displayMetrics.widthPixels.coerceAtLeast(1)
         val height = resources.displayMetrics.heightPixels.coerceAtLeast(1)
         var positionCandidate: String? = null
@@ -6863,27 +7399,27 @@ class SwitchlyAccessibilityService : AccessibilityService() {
 
         // Older code first scanned by position and then could scan the entire tree four more times for Home/Shorts/Subscriptions/You labels.
         // Collapse that into one bounded pass.
-        findAnyNode(
+        findAnyYouTubeNode(
             root = root,
             maxNodes = YT_SELECTED_NODE_SCAN_COUNT,
             maxDepth = YT_SELECTED_NODE_SCAN_DEPTH,
             timeBudgetMs = YT_SELECTED_NODE_SCAN_BUDGET_MS,
         ) { node ->
             val active = node.isSelected || node.isCheckedCompat()
-            if (!active) return@findAnyNode false
+            if (!active) return@findAnyYouTubeNode false
 
             val nodePkg = node.packageName?.toString()?.lowercase(Locale.ROOT).orEmpty()
-            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyNode false
+            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyYouTubeNode false
 
             val bounds = Rect()
             runCatching { node.getBoundsInScreen(bounds) }.getOrNull()
-            if (bounds.isEmpty) return@findAnyNode false
+            if (bounds.isEmpty) return@findAnyYouTubeNode false
             val centerY = bounds.exactCenterY() / height.toFloat()
-            if (centerY < 0.72f) return@findAnyNode false
+            if (centerY < 0.72f) return@findAnyYouTubeNode false
 
             val widthRatio = bounds.width() / width.toFloat()
             val heightRatio = bounds.height() / height.toFloat()
-            if (widthRatio > 0.35f || heightRatio > 0.22f) return@findAnyNode false
+            if (widthRatio > 0.35f || heightRatio > 0.22f) return@findAnyYouTubeNode false
 
             val t = node.text?.toString().orEmpty()
             val cd = node.contentDescription?.toString().orEmpty()
@@ -6923,6 +7459,11 @@ class SwitchlyAccessibilityService : AccessibilityService() {
     }
 
     private fun youtubeSurfaceFromEventPosition(event: AccessibilityEvent?): String? {
+        // Ad dismiss/skip controls often live in the same lower-screen bands as YouTube's bottom navigation.
+        // For a short window after observing an ad overlay, do not infer a surface from geometry alone.
+        // Real bottom-nav events can still resolve via their direct label/view-id semantics in resolveYouTubeSurfaceFromEvent().
+        if (isYouTubeWatchAdPositionGuardActive()) return null
+
         val type = event?.eventType ?: return null
         if (type != AccessibilityEvent.TYPE_VIEW_CLICKED &&
             type != AccessibilityEvent.TYPE_VIEW_SELECTED &&
@@ -6932,8 +7473,9 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         val width = resources.displayMetrics.widthPixels.coerceAtLeast(1)
         val height = resources.displayMetrics.heightPixels.coerceAtLeast(1)
         var hops = 0
+        val maxHops = if (isYouTubeAccessibilityBinderRiskDevice()) 1 else 5
         val bounds = Rect()
-        while (current != null && hops < 5) {
+        while (current != null && hops < maxHops) {
             val nodePkg = current.packageName?.toString()?.lowercase(Locale.getDefault()).orEmpty()
             if (nodePkg.isBlank() || nodePkg == PACKAGE_YOUTUBE) {
                 runCatching { current.getBoundsInScreen(bounds) }.getOrNull()
@@ -6946,8 +7488,11 @@ class SwitchlyAccessibilityService : AccessibilityService() {
                     }
                 }
             }
-            current = runCatching { current.parent }.getOrNull()
             hops++
+            if (hops >= maxHops) {
+                break
+            }
+            current = runCatching { current.parent }.getOrNull()
         }
         return null
     }
@@ -6959,20 +7504,20 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         val width = resources.displayMetrics.widthPixels.coerceAtLeast(1)
         val height = resources.displayMetrics.heightPixels.coerceAtLeast(1)
         val bounds = Rect()
-        val found = findAnyNode(root) { node ->
+        val found = findAnyYouTubeNode(root) { node ->
             val active = node.isSelected || node.isCheckedCompat()
-            if (!active) return@findAnyNode false
+            if (!active) return@findAnyYouTubeNode false
             val nodePkg = node.packageName?.toString()?.lowercase(Locale.getDefault()).orEmpty()
-            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyNode false
+            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyYouTubeNode false
 
             runCatching { node.getBoundsInScreen(bounds) }.getOrNull()
-            if (bounds.isEmpty) return@findAnyNode false
+            if (bounds.isEmpty) return@findAnyYouTubeNode false
             val centerY = bounds.exactCenterY() / height.toFloat()
-            if (centerY < 0.72f) return@findAnyNode false
+            if (centerY < 0.72f) return@findAnyYouTubeNode false
 
             val widthRatio = bounds.width() / width.toFloat()
             val heightRatio = bounds.height() / height.toFloat()
-            if (widthRatio > 0.35f || heightRatio > 0.22f) return@findAnyNode false
+            if (widthRatio > 0.35f || heightRatio > 0.22f) return@findAnyYouTubeNode false
 
             val t = node.text?.toString().orEmpty()
             val cd = node.contentDescription?.toString().orEmpty()
@@ -6985,11 +7530,11 @@ class SwitchlyAccessibilityService : AccessibilityService() {
     private fun hasTopYouTubeLabel(root: AccessibilityNodeInfo, labels: List<String>, maxScreenPercent: Int = 45): Boolean {
         val maxY = resources.displayMetrics.heightPixels * maxScreenPercent / 100
         val bounds = Rect()
-        val found = findAnyNode(root) { node ->
+        val found = findAnyYouTubeNode(root) { node ->
             val nodePkg = node.packageName?.toString().orEmpty()
-            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyNode false
+            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyYouTubeNode false
             runCatching { node.getBoundsInScreen(bounds) }.getOrNull()
-            if (bounds.top > maxY) return@findAnyNode false
+            if (bounds.top > maxY) return@findAnyYouTubeNode false
             val t = node.text?.toString().orEmpty()
             val cd = node.contentDescription?.toString().orEmpty()
             val vid = node.viewIdResourceName?.lowercase(Locale.getDefault()).orEmpty()
@@ -7010,7 +7555,77 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun hasYouTubeShortsEventBurstSignal(event: AccessibilityEvent?): Boolean {
+        val type = event?.eventType ?: return false
+        if (type != AccessibilityEvent.TYPE_VIEW_CLICKED &&
+            type != AccessibilityEvent.TYPE_VIEW_SELECTED &&
+            type != AccessibilityEvent.TYPE_VIEW_FOCUSED &&
+            type != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
+            type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            type != AccessibilityEvent.TYPE_VIEW_SCROLLED
+        ) return false
+
+        val source = runCatching { event.source }.getOrNull() ?: return false
+        val sourcePkg = source.packageName?.toString()?.lowercase(Locale.ROOT).orEmpty()
+        if (sourcePkg.isNotBlank() && sourcePkg != PACKAGE_YOUTUBE) return false
+
+        val now = SystemClock.uptimeMillis()
+        if (now - youtubeShortsEventEvidenceLastAt > 1_250L) {
+            youtubeShortsEventEvidenceGroups.clear()
+        }
+        youtubeShortsEventEvidenceLastAt = now
+
+        val text = source.text?.toString().orEmpty()
+        val desc = source.contentDescription?.toString().orEmpty()
+        val viewId = source.viewIdResourceName?.lowercase(Locale.ROOT).orEmpty()
+        val className = source.className?.toString()?.lowercase(Locale.ROOT).orEmpty()
+        val eventText = event.text?.joinToString(" ").orEmpty()
+        val eventDesc = event.contentDescription?.toString().orEmpty()
+        val signal = "$text $desc $viewId $className $eventText $eventDesc"
+
+        val bounds = Rect()
+        runCatching { source.getBoundsInScreen(bounds) }.getOrNull()
+        val width = resources.displayMetrics.widthPixels.coerceAtLeast(1)
+        val height = resources.displayMetrics.heightPixels.coerceAtLeast(1)
+        val widthRatio = if (bounds.isEmpty) 0f else bounds.width() / width.toFloat()
+        val heightRatio = if (bounds.isEmpty) 0f else bounds.height() / height.toFloat()
+        val centerX = if (bounds.isEmpty) 0f else bounds.exactCenterX() / width.toFloat()
+        val centerY = if (bounds.isEmpty) 0f else bounds.exactCenterY() / height.toFloat()
+
+        // Newer YouTube builds occasionally move Shorts between Compose/secondary surfaces and stop exposing the old bottom-nav selection flags.
+        // A direct full-player source with a Shorts/Reel identity is strong enough without descending into the Accessibility tree.
+        val directPlayerIdentity =
+            !bounds.isEmpty &&
+                widthRatio >= 0.50f &&
+                heightRatio >= 0.45f &&
+                centerY in 0.28f..0.74f &&
+                (viewId.contains("short") || viewId.contains("reel") ||
+                    className.contains("short") || className.contains("reel"))
+        if (directPlayerIdentity) return true
+
+        // Fall back to a short event-only burst of multiple Shorts controls on the right rail.
+        // This avoids getChild()/parent traversal entirely, which is important for the Samsung Android 12 ANR path, while requiring enough independent evidence to avoid classifying a normal watch page from one generic Like/Share event.
+        val rightRailControl =
+            !bounds.isEmpty &&
+                centerX >= 0.52f &&
+                centerY in 0.10f..0.95f &&
+                widthRatio <= 0.34f &&
+                heightRatio <= 0.24f
+        if (rightRailControl) {
+            YT_SHORTS_CONTROL_GROUPS.forEachIndexed { index, tokens ->
+                if (tokens.any { containsSemanticToken(signal.lowercase(Locale.ROOT), it.lowercase(Locale.ROOT)) }) {
+                    youtubeShortsEventEvidenceGroups += index
+                }
+            }
+            if (anyNeedleMatches(signal, YT_SHORTS_LABELS)) return true
+        }
+
+        return youtubeShortsEventEvidenceGroups.size >= 3
+    }
+
     private fun isYouTubeShortsEntryEvent(event: AccessibilityEvent?): Boolean {
+        if (hasYouTubeShortsEventBurstSignal(event)) return true
+
         val type = event?.eventType ?: return false
         if (type != AccessibilityEvent.TYPE_VIEW_CLICKED &&
             type != AccessibilityEvent.TYPE_VIEW_SELECTED
@@ -7040,6 +7655,28 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             viewId.contains("navigation") ||
             viewId.contains("tab") ||
             viewId.contains("nav")
+    }
+
+    private fun isDirectYouTubeShortsCardEvent(event: AccessibilityEvent?): Boolean {
+        val type = event?.eventType ?: return false
+        if (type != AccessibilityEvent.TYPE_VIEW_CLICKED && type != AccessibilityEvent.TYPE_VIEW_SELECTED) {
+            return false
+        }
+        val source = runCatching { event.source }.getOrNull() ?: return false
+        val sourcePkg = source.packageName?.toString()?.lowercase(Locale.ROOT).orEmpty()
+        if (sourcePkg.isNotBlank() && sourcePkg != PACKAGE_YOUTUBE) {
+            return false
+        }
+        val text = source.text?.toString().orEmpty()
+        val desc = source.contentDescription?.toString().orEmpty()
+        val viewId = source.viewIdResourceName?.lowercase(Locale.ROOT).orEmpty()
+        val className = source.className?.toString()?.lowercase(Locale.ROOT).orEmpty()
+        val signal = "$text $desc $viewId $className"
+        return anyNeedleMatches(signal, YT_SHORTS_LABELS) ||
+            viewId.contains("short") ||
+            viewId.contains("reel") ||
+            className.contains("short") ||
+            className.contains("reel")
     }
 
     private fun isYouTubeHomeShortsShelfEvent(event: AccessibilityEvent?, root: AccessibilityNodeInfo): Boolean {
@@ -7072,14 +7709,14 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         }
 
         val bounds = Rect()
-        val found = findAnyNode(root) { node ->
+        val found = findAnyYouTubeNode(root) { node ->
             val nodePkg = node.packageName?.toString()?.lowercase(Locale.getDefault()).orEmpty()
-            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyNode false
+            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyYouTubeNode false
 
             runCatching { node.getBoundsInScreen(bounds) }.getOrNull()
-            if (bounds.isEmpty) return@findAnyNode false
+            if (bounds.isEmpty) return@findAnyYouTubeNode false
             if (bounds.top < shelfBottom - height * 0.04f || bounds.bottom > maxShelfY + height * 0.08f) {
-                return@findAnyNode false
+                return@findAnyYouTubeNode false
             }
 
             val widthRatio = bounds.width() / width.toFloat()
@@ -7087,7 +7724,7 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             val portraitTile = widthRatio in 0.20f..0.58f &&
                 heightRatio in 0.16f..0.54f &&
                 bounds.height().toFloat() >= bounds.width().toFloat() * 1.12f
-            if (!portraitTile) return@findAnyNode false
+            if (!portraitTile) return@findAnyYouTubeNode false
 
             val text = node.text?.toString().orEmpty()
             val desc = node.contentDescription?.toString().orEmpty()
@@ -7099,7 +7736,7 @@ class SwitchlyAccessibilityService : AccessibilityService() {
                     viewId.contains("reel") ||
                     viewId.contains("short") ||
                     className.contains("reel")
-            if (!explicitShortsTile) return@findAnyNode false
+            if (!explicitShortsTile) return@findAnyYouTubeNode false
 
             val expanded = Rect(bounds).apply {
                 inset(-(width * 0.03f).toInt(), -(height * 0.025f).toInt())
@@ -7116,14 +7753,14 @@ class SwitchlyAccessibilityService : AccessibilityService() {
     private fun youtubeHomeShortsShelfLabelBounds(root: AccessibilityNodeInfo): Rect? {
         val height = resources.displayMetrics.heightPixels.coerceAtLeast(1)
         val bounds = Rect()
-        val found = findAnyNode(root) { node ->
+        val found = findAnyYouTubeNode(root) { node ->
             val nodePkg = node.packageName?.toString()?.lowercase(Locale.getDefault()).orEmpty()
-            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyNode false
+            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyYouTubeNode false
 
             runCatching { node.getBoundsInScreen(bounds) }.getOrNull()
-            if (bounds.isEmpty) return@findAnyNode false
+            if (bounds.isEmpty) return@findAnyYouTubeNode false
             val centerY = bounds.exactCenterY() / height.toFloat()
-            if (centerY !in 0.16f..0.72f) return@findAnyNode false
+            if (centerY !in 0.16f..0.72f) return@findAnyYouTubeNode false
 
             val text = node.text?.toString().orEmpty()
             val desc = node.contentDescription?.toString().orEmpty()
@@ -7141,8 +7778,9 @@ class SwitchlyAccessibilityService : AccessibilityService() {
     private fun youtubeSourceBounds(event: AccessibilityEvent?, maxHops: Int): Rect? {
         var current = runCatching { event?.source }.getOrNull()
         var hops = 0
+        val safeMaxHops = if (isYouTubeAccessibilityBinderRiskDevice()) 0 else maxHops
         val bounds = Rect()
-        while (current != null && hops <= maxHops) {
+        while (current != null && hops <= safeMaxHops) {
             val node = current ?: break
             val nodePkg = node.packageName?.toString()?.lowercase(Locale.getDefault()).orEmpty()
             if (nodePkg.isBlank() || nodePkg == PACKAGE_YOUTUBE) {
@@ -7151,8 +7789,11 @@ class SwitchlyAccessibilityService : AccessibilityService() {
                     return Rect(bounds)
                 }
             }
-            current = runCatching { node.parent }.getOrNull()
             hops++
+            if (hops > safeMaxHops) {
+                break
+            }
+            current = runCatching { node.parent }.getOrNull()
         }
         return null
     }
@@ -7187,7 +7828,8 @@ class SwitchlyAccessibilityService : AccessibilityService() {
 
         var current = runCatching { event.source }.getOrNull()
         var hops = 0
-        while (current != null && hops <= maxHops) {
+        val safeMaxHops = if (isYouTubeAccessibilityBinderRiskDevice()) 0 else maxHops
+        while (current != null && hops <= safeMaxHops) {
             val node = current ?: break
             val nodePkg = node.packageName?.toString()?.lowercase(Locale.getDefault()).orEmpty()
             if (nodePkg.isBlank() || nodePkg == PACKAGE_YOUTUBE) {
@@ -7195,8 +7837,11 @@ class SwitchlyAccessibilityService : AccessibilityService() {
                 node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { parts += it }
                 node.viewIdResourceName?.takeIf { it.isNotBlank() }?.let { parts += it }
             }
-            current = runCatching { node.parent }.getOrNull()
             hops++
+            if (hops > safeMaxHops) {
+                break
+            }
+            current = runCatching { node.parent }.getOrNull()
         }
         return parts.joinToString(" ").lowercase(Locale.getDefault())
     }
@@ -7247,6 +7892,47 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         return false
     }
 
+    private fun armYouTubeWatchAdPositionGuard() {
+        youtubeWatchAdPositionGuardUntilUptime = maxOf(
+            youtubeWatchAdPositionGuardUntilUptime,
+            SystemClock.uptimeMillis() + YT_WATCH_AD_POSITION_GUARD_MS,
+        )
+    }
+
+    private fun isYouTubeWatchAdPositionGuardActive(): Boolean =
+        SystemClock.uptimeMillis() < youtubeWatchAdPositionGuardUntilUptime
+
+    private fun shouldProbeYouTubeWatchAdOverlayRoot(event: AccessibilityEvent?): Boolean {
+        val type = event?.eventType ?: return false
+        return type == AccessibilityEvent.TYPE_VIEW_CLICKED ||
+            type == AccessibilityEvent.TYPE_VIEW_SELECTED
+    }
+
+    private fun hasYouTubeWatchAdDismissEvent(event: AccessibilityEvent?): Boolean {
+        val type = event?.eventType ?: return false
+        if (type != AccessibilityEvent.TYPE_VIEW_CLICKED &&
+            type != AccessibilityEvent.TYPE_VIEW_SELECTED &&
+            type != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
+            type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        ) return false
+
+        val source = runCatching { event.source }.getOrNull()
+        val sourcePkg = source?.packageName?.toString()?.lowercase(Locale.ROOT).orEmpty()
+        if (sourcePkg.isNotBlank() && sourcePkg != PACKAGE_YOUTUBE) return false
+
+        return isYouTubeWatchAdSignal(youtubeEventSourceSignal(event, maxHops = 2))
+    }
+
+    private fun isYouTubeWatchAdSignal(signal: String): Boolean {
+        if (signal.isBlank()) return false
+        val lowered = signal.lowercase(Locale.ROOT)
+        val adCenter = YT_WATCH_AD_CENTER_LABELS.any(lowered::contains)
+        val sponsored = YT_WATCH_AD_SPONSORED_LABELS.any { containsSemanticToken(lowered, it) }
+        val visitSite = YT_WATCH_AD_VISIT_LABELS.any(lowered::contains)
+        val dismiss = YT_WATCH_AD_DISMISS_LABELS.any(lowered::contains)
+        return adCenter || dismiss || (sponsored && visitSite)
+    }
+
     private fun hasYouTubeWatchAdOverlaySignal(
         root: AccessibilityNodeInfo,
         event: AccessibilityEvent? = null,
@@ -7277,8 +7963,8 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         event?.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let(parts::add)
 
         var visited = 0
-        findAnyNode(root) { node ->
-            if (visited++ >= 180) return@findAnyNode true
+        findAnyYouTubeNode(root) { node ->
+            if (visited++ >= 180) return@findAnyYouTubeNode true
             val nodePkg = node.packageName?.toString()?.lowercase(Locale.ROOT).orEmpty()
             if (nodePkg.isBlank() || nodePkg == PACKAGE_YOUTUBE) {
                 node.text?.toString()?.takeIf { it.isNotBlank() }?.let(parts::add)
@@ -7287,13 +7973,8 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             false
         }
 
-        val signal = parts.joinToString(" ").lowercase(Locale.ROOT)
-        if (signal.isBlank()) return false
-
-        val adCenter = YT_WATCH_AD_CENTER_LABELS.any(signal::contains)
-        val sponsored = YT_WATCH_AD_SPONSORED_LABELS.any { containsSemanticToken(signal, it) }
-        val visitSite = YT_WATCH_AD_VISIT_LABELS.any(signal::contains)
-        return adCenter || (sponsored && visitSite)
+        val signal = parts.joinToString(" ")
+        return isYouTubeWatchAdSignal(signal)
     }
 
     private fun hasYouTubeNativeShortsLimitReachedSignal(
@@ -7311,8 +7992,8 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         event?.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let(parts::add)
 
         var visited = 0
-        findAnyNode(root) { node ->
-            if (visited++ >= 160) return@findAnyNode true
+        findAnyYouTubeNode(root) { node ->
+            if (visited++ >= 160) return@findAnyYouTubeNode true
             node.text?.toString()?.takeIf { it.isNotBlank() }?.let(parts::add)
             node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let(parts::add)
             false
@@ -7333,12 +8014,12 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         val width = resources.displayMetrics.widthPixels.coerceAtLeast(1)
         val height = resources.displayMetrics.heightPixels.coerceAtLeast(1)
         val bounds = Rect()
-        val found = findAnyNode(root) { node ->
+        val found = findAnyYouTubeNode(root) { node ->
             val nodePkg = node.packageName?.toString()?.lowercase(Locale.getDefault()).orEmpty()
-            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyNode false
+            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyYouTubeNode false
 
             runCatching { node.getBoundsInScreen(bounds) }.getOrNull()
-            if (bounds.isEmpty) return@findAnyNode false
+            if (bounds.isEmpty) return@findAnyYouTubeNode false
 
             val widthRatio = bounds.width() / width.toFloat()
             val heightRatio = bounds.height() / height.toFloat()
@@ -7348,7 +8029,7 @@ class SwitchlyAccessibilityService : AccessibilityService() {
                     heightRatio in 0.62f..1.04f &&
                     centerY in 0.36f..0.64f &&
                     bounds.height() > bounds.width()
-            if (!portraitPlayer) return@findAnyNode false
+            if (!portraitPlayer) return@findAnyYouTubeNode false
 
             val text = node.text?.toString().orEmpty()
             val desc = node.contentDescription?.toString().orEmpty()
@@ -7383,9 +8064,9 @@ class SwitchlyAccessibilityService : AccessibilityService() {
 
         // IDs/classes remain only as weak compatibility evidence for older/current builds.
         // Never classify Shorts from a reel/short ID alone.
-        val weakInternalHint = findAnyNode(root) { node ->
+        val weakInternalHint = findAnyYouTubeNode(root) { node ->
             val nodePkg = node.packageName?.toString()?.lowercase(Locale.getDefault()).orEmpty()
-            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyNode false
+            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyYouTubeNode false
             val viewId = node.viewIdResourceName?.lowercase(Locale.getDefault()).orEmpty()
             val className = node.className?.toString()?.lowercase(Locale.getDefault()).orEmpty()
             viewId.contains("reel") || viewId.contains("short") ||
@@ -7408,22 +8089,22 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         val bounds = Rect()
         val matchedGroups = LinkedHashSet<Int>()
 
-        findAnyNode(root) { node ->
+        findAnyYouTubeNode(root) { node ->
             val nodePkg = node.packageName?.toString()?.lowercase(Locale.getDefault()).orEmpty()
-            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyNode false
+            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyYouTubeNode false
 
             runCatching { node.getBoundsInScreen(bounds) }.getOrNull()
-            if (bounds.isEmpty) return@findAnyNode false
+            if (bounds.isEmpty) return@findAnyYouTubeNode false
             val centerX = bounds.exactCenterX() / width.toFloat()
             val centerY = bounds.exactCenterY() / height.toFloat()
-            // Shorts action buttons form a vertical rail on the right. Keeping this geometry
-            // requirement prevents ordinary watch-page labels from becoming false positives.
-            if (centerX < 0.52f || centerY !in 0.12f..0.94f) return@findAnyNode false
+            // Shorts action buttons form a vertical rail on the right.
+            // Keeping this geometry requirement prevents ordinary watch-page labels from becoming false positives.
+            if (centerX < 0.52f || centerY !in 0.12f..0.94f) return@findAnyYouTubeNode false
 
             val text = node.text?.toString().orEmpty()
             val desc = node.contentDescription?.toString().orEmpty()
             val signal = "$text $desc".lowercase(Locale.ROOT)
-            if (signal.isBlank()) return@findAnyNode false
+            if (signal.isBlank()) return@findAnyYouTubeNode false
 
             YT_SHORTS_CONTROL_GROUPS.forEachIndexed { index, tokens ->
                 if (index !in matchedGroups && tokens.any { containsSemanticToken(signal, it) }) {
@@ -7459,24 +8140,28 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         val width = resources.displayMetrics.widthPixels.coerceAtLeast(1)
         val height = resources.displayMetrics.heightPixels.coerceAtLeast(1)
         val bounds = Rect()
-        val found = findAnyNode(r) { node ->
+        val found = findAnyYouTubeNode(r) { node ->
             val nodePkg = node.packageName?.toString()?.lowercase(Locale.getDefault()).orEmpty()
-            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyNode false
+            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyYouTubeNode false
 
             runCatching { node.getBoundsInScreen(bounds) }.getOrNull()
-            if (bounds.isEmpty) return@findAnyNode false
+            if (bounds.isEmpty) return@findAnyYouTubeNode false
             val centerY = bounds.exactCenterY() / height.toFloat()
             val widthRatio = bounds.width() / width.toFloat()
             val heightRatio = bounds.height() / height.toFloat()
-            if (centerY < 0.46f || widthRatio > 0.96f || heightRatio > 0.36f) return@findAnyNode false
+            if (centerY < 0.46f || widthRatio > 0.96f || heightRatio > 0.36f) return@findAnyYouTubeNode false
 
             val text = node.text?.toString().orEmpty()
             val desc = node.contentDescription?.toString().orEmpty()
             val viewId = node.viewIdResourceName?.lowercase(Locale.getDefault()).orEmpty()
             val signal = "$text $desc $viewId"
-            anyNeedleMatches(signal, YT_PIP_LABELS) ||
-                anyNeedleMatches(signal, YT_MINI_PLAYER_CLOSE_LABELS) ||
-                (viewId.contains("mini") && viewId.contains("player"))
+
+            // A normal YouTube Premium watch player can expose a Picture-in-Picture action even while it is still a regular full player.
+            // Treating that action as proof that a mini player is already visible causes the cleanup path to press player controls and can pause ordinary videos/live streams immediately after playback starts.
+            val strongMiniId =
+                (viewId.contains("mini") && viewId.contains("player")) ||
+                    (viewId.contains("compact") && (viewId.contains("player") || viewId.contains("video")))
+            anyNeedleMatches(signal, YT_MINI_PLAYER_HINT_LABELS) || strongMiniId
         }
         return found != null
     }
@@ -7501,18 +8186,18 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         var bestBounds: Rect? = null
         var bestScore = -1
 
-        findAnyNode(root) { node ->
+        findAnyYouTubeNode(root) { node ->
             val nodePkg = node.packageName?.toString()?.lowercase(Locale.getDefault()).orEmpty()
-            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyNode false
+            if (nodePkg.isNotBlank() && nodePkg != PACKAGE_YOUTUBE) return@findAnyYouTubeNode false
 
             runCatching { node.getBoundsInScreen(bounds) }.getOrNull()
-            if (bounds.isEmpty) return@findAnyNode false
+            if (bounds.isEmpty) return@findAnyYouTubeNode false
 
             val centerY = bounds.exactCenterY() / height.toFloat()
             val widthRatio = bounds.width() / width.toFloat()
             val heightRatio = bounds.height() / height.toFloat()
-            if (centerY !in 0.50f..0.90f) return@findAnyNode false
-            if (widthRatio !in 0.28f..1.02f || heightRatio !in 0.035f..0.20f) return@findAnyNode false
+            if (centerY !in 0.50f..0.90f) return@findAnyYouTubeNode false
+            if (widthRatio !in 0.28f..1.02f || heightRatio !in 0.035f..0.20f) return@findAnyYouTubeNode false
 
             val text = node.text?.toString().orEmpty()
             val desc = node.contentDescription?.toString().orEmpty()
@@ -7524,22 +8209,17 @@ class SwitchlyAccessibilityService : AccessibilityService() {
                     viewId.contains("bottom_bar") ||
                     viewId.contains("bottom_nav") ||
                     (centerY > 0.78f && widthRatio < 0.36f && anyNeedleMatches(signal, YT_HOME_LABELS + YT_SHORTS_LABELS + YT_SUBSCRIPTIONS_LABELS + YT_YOU_LABELS))
-            if (bottomNavLike) return@findAnyNode false
+            if (bottomNavLike) return@findAnyYouTubeNode false
 
-            val miniId = viewId.contains("mini") ||
-                viewId.contains("compact") ||
-                (viewId.contains("player") && centerY > 0.58f)
-            val mediaHint = anyNeedleMatches(signal, YT_MINI_PLAYER_HINT_LABELS) ||
-                anyNeedleMatches(signal, YT_MINI_PLAYER_CLOSE_LABELS)
-            val compactBottomPlayer =
-                centerY in 0.66f..0.90f &&
-                    bounds.top >= (height * 0.54f).toInt() &&
-                    bounds.bottom <= (height * 0.94f).toInt() &&
-                    widthRatio in 0.48f..1.02f &&
-                    heightRatio in 0.045f..0.135f
+            val miniId =
+                (viewId.contains("mini") && (viewId.contains("player") || viewId.contains("video"))) ||
+                    (viewId.contains("compact") && (viewId.contains("player") || viewId.contains("video")))
+            val mediaHint = anyNeedleMatches(signal, YT_MINI_PLAYER_HINT_LABELS)
 
-            val matched = miniId || mediaHint || compactBottomPlayer
-            if (!matched) return@findAnyNode false
+            // Geometry by itself is not destructive evidence.
+            // Regular Premium watch/live player controls can occupy the same lower-screen band as YouTube's mini player, so require a mini/compact identity or explicit mini-player semantics before returning bounds.
+            val matched = miniId || mediaHint
+            if (!matched) return@findAnyYouTubeNode false
 
             val score =
                 (if (miniId) 1_000_000 else 0) +
@@ -7554,38 +8234,40 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         return bestBounds
     }
 
-    private fun isYouTubePictureInPictureWindowVisible(): Boolean {
-        val width = resources.displayMetrics.widthPixels.coerceAtLeast(1)
-        val height = resources.displayMetrics.heightPixels.coerceAtLeast(1)
-        val bounds = Rect()
+    private fun isYouTubePictureInPictureWindowVisible(event: AccessibilityEvent? = null): Boolean {
         val activeWindows = runCatching { windows }.getOrNull().orEmpty()
-
-        for (window in activeWindows) {
-            val inPip = runCatching {
+        val hasPictureInPictureWindow = activeWindows.any { window ->
+            runCatching {
                 (AccessibilityWindowInfo::class.java
                     .getMethod("isInPictureInPictureMode")
                     .invoke(window) as? Boolean) == true
             }.getOrDefault(false)
-
-            val root = runCatching { window.root }.getOrNull()
-            val containsYouTube = isRootFromPackage(root, PACKAGE_YOUTUBE) ||
-                root?.let { containsPackageNode(it, PACKAGE_YOUTUBE) } == true
-            if (!containsYouTube && !inPip) continue
-
-            runCatching { window.getBoundsInScreen(bounds) }.getOrNull()
-            if (inPip && containsYouTube) {
-                return true
-            }
-            if (bounds.isEmpty || !containsYouTube) continue
-
-            val widthRatio = bounds.width() / width.toFloat()
-            val heightRatio = bounds.height() / height.toFloat()
-            if (widthRatio in 0.12f..0.82f && heightRatio in 0.08f..0.46f) {
-                return true
-            }
+        }
+        if (!hasPictureInPictureWindow) {
+            return false
         }
 
-        return false
+        // Never call AccessibilityWindowInfo.root here.
+        // That Binder call is the direct root cause of production YouTube ANRs on some OEMs.
+        // Instead combine PiP-window metadata with direct package evidence that is already available from the event/current active root.
+        val eventPkg = event?.packageName?.toString()?.trim().orEmpty()
+        if (eventPkg == PACKAGE_YOUTUBE) {
+            return true
+        }
+
+        val source = runCatching { event?.source }.getOrNull()
+        if (isRootDirectlyFromPackage(source, PACKAGE_YOUTUBE)) {
+            return true
+        }
+
+        val active = runCatching { rootInActiveWindow }.getOrNull()
+        if (isRootDirectlyFromPackage(active, PACKAGE_YOUTUBE)) {
+            return true
+        }
+
+        // maybeBlockYouTubePipOutsideYouTube() runs before currentTopPkg is updated for the new transition.
+        // If YouTube was the previous foreground package and a real PiP window now exists, this is sufficient evidence without inspecting that window's root.
+        return currentTopPkg == PACKAGE_YOUTUBE
     }
 
     private fun isYouTubeShortsScreen(root: AccessibilityNodeInfo, event: AccessibilityEvent? = null): Boolean {
@@ -7604,7 +8286,8 @@ class SwitchlyAccessibilityService : AccessibilityService() {
     }
 
     private fun isYouTubeSubscriptionsScreen(root: AccessibilityNodeInfo, event: AccessibilityEvent? = null): Boolean {
-        return detectYouTubeSelectedSurface(root) == "yt:subscriptions" ||
+        return isDirectYouTubeSubscriptionsEvent(event) ||
+            detectYouTubeSelectedSurface(root) == "yt:subscriptions" ||
             resolveYouTubeSurfaceFromEvent(event) == "yt:subscriptions" ||
             // On some YouTube builds the Subscriptions tab itself is not marked selected, but the page heading near the top still exposes the active surface.
             hasTopYouTubeLabel(root, YT_SUBSCRIPTIONS_LABELS, maxScreenPercent = 35)
@@ -7657,6 +8340,11 @@ class SwitchlyAccessibilityService : AccessibilityService() {
     }
 
     private fun AccessibilityNodeInfo.isCheckedCompat(): Boolean {
+        if (isYouTubeAccessibilityBinderRiskDevice() &&
+            packageName?.toString()?.equals(PACKAGE_YOUTUBE, ignoreCase = true) == true
+        ) {
+            return false
+        }
         return runCatching {
             if (Build.VERSION.SDK_INT >= 36) {
                 val checkedState = AccessibilityNodeInfo::class.java

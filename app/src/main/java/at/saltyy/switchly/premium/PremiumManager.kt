@@ -242,9 +242,9 @@ object PremiumManager {
         }
     }
 
-    fun cancelPendingPurchaseLaunch() {
+    fun cancelPendingPurchaseLaunch(resetConnection: Boolean = false) {
         if (BuildConfig.SWITCHLY_PLAY_BILLING_ENABLED) {
-            PremiumRuntime.cancelPendingPurchaseLaunch()
+            PremiumRuntime.cancelPendingPurchaseLaunch(resetConnection)
         }
     }
 

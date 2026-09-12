@@ -155,6 +155,7 @@
     <string name="block_reason_field_details">Details</string>
     <string name="block_reason_rule_allow_selected">Nur ausgewählte erlauben</string>
     <string name="block_reason_rule_daily_time_limit">Tages-Zeitlimit</string>
+    <string name="block_reason_rule_per_visit_limit">Limit für Minuten pro Besuch</string>
     <string name="block_reason_rule_open_limit">Tägliches Öffnungslimit</string>
     <string name="block_reason_rule_strict_lock">Strict-/NFC-Schutz</string>
     <string name="block_reason_rule_blocked_apps">Blockierte App-Liste</string>

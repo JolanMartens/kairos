@@ -137,8 +137,10 @@
     <string name="settings_account_send_reset_email">E-Mail zum Zurücksetzen senden</string>
     <string name="settings_account_email_hint">E-Mail-Adresse</string>
     <string name="settings_account_password_hint">Passwort</string>
+    <string name="settings_account_password_confirm_hint">Passwort bestätigen</string>
     <string name="settings_account_invalid_email">Gib eine gültige E-Mail-Adresse ein</string>
     <string name="settings_account_password_required">Gib dein Passwort ein</string>
+    <string name="settings_account_password_mismatch">Die Passwörter stimmen nicht überein.</string>
     <plurals name="settings_account_password_min_length">
         <item quantity="one">Das Passwort muss mindestens %1$d Zeichen lang sein</item>
         <item quantity="other">Das Passwort muss mindestens %1$d Zeichen lang sein</item>

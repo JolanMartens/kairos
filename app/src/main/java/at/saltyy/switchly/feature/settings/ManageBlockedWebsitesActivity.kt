@@ -32,6 +32,7 @@ import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
@@ -59,6 +60,8 @@ import at.saltyy.switchly.ui.dialog.showDestructiveAccented
 import at.saltyy.switchly.ui.dialog.showAccented
 import at.saltyy.switchly.util.EditingLockGuard
 import at.saltyy.switchly.util.ProtectionEditPolicy
+import at.saltyy.switchly.util.ProtectionChangeGate
+import at.saltyy.switchly.util.ProtectionFeedback
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.checkbox.MaterialCheckBox
@@ -73,6 +76,25 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
         return EditingLockGuard.isLocked(this)
     }
 
+    private fun canRequestWebsiteRemoval(): Boolean {
+        val direction = if (isAllowMode()) {
+            ProtectionChangeGate.Direction.STRICTER
+        } else {
+            ProtectionChangeGate.Direction.WEAKER
+        }
+        return ProtectionChangeGate.decision(this, direction) != ProtectionChangeGate.Decision.DENY
+    }
+
+    private fun canRequestWebsiteToggle(currentEnabled: Boolean, requestedEnabled: Boolean): Boolean {
+        if (currentEnabled == requestedEnabled) return true
+        val direction = if (isAllowMode()) {
+            if (requestedEnabled) ProtectionChangeGate.Direction.WEAKER else ProtectionChangeGate.Direction.STRICTER
+        } else {
+            if (requestedEnabled) ProtectionChangeGate.Direction.STRICTER else ProtectionChangeGate.Direction.WEAKER
+        }
+        return ProtectionChangeGate.decision(this, direction) != ProtectionChangeGate.Decision.DENY
+    }
+
     private fun canAddBlockedWebsite(): Boolean =
         ProtectionEditPolicy.canAddBlockedWebsite(this, currentProfile(), isAllowMode())
 
@@ -80,21 +102,22 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
         val locked = EditingLockGuard.isLocked(this)
         val canAdd = canAddBlockedWebsite()
         findViewById<FloatingActionButton>(R.id.fabAdd)?.apply {
-            isEnabled = canAdd && !isSelectionMode
-            isClickable = canAdd && !isSelectionMode
-            alpha = if (isEnabled) 1f else 0.45f
+            isEnabled = !isSelectionMode
+            isClickable = !isSelectionMode
+            alpha = if (canAdd) 1f else 0.45f
         }
         findViewById<View>(R.id.btnEmptyAddWebsite)?.apply {
-            isEnabled = canAdd
-            isClickable = canAdd
+            isEnabled = true
+            isClickable = true
             alpha = if (canAdd) 1f else 0.45f
         }
         findViewById<MaterialButtonToggleGroup>(R.id.toggleWebsiteRuleMode)?.apply {
-            isEnabled = !locked
+            // Keep the protected mode picker tappable so the standard lock explanation can be shown.
+            isEnabled = true
             alpha = if (locked) 0.62f else 1f
         }
-        findViewById<View>(R.id.btnWebsiteModeBlock)?.isEnabled = !locked
-        findViewById<View>(R.id.btnWebsiteModeAllow)?.isEnabled = !locked
+        findViewById<View>(R.id.btnWebsiteModeBlock)?.isEnabled = true
+        findViewById<View>(R.id.btnWebsiteModeAllow)?.isEnabled = true
 
         if (::adapter.isInitialized && adapter.itemCount > 0) {
             adapter.notifyItemRangeChanged(0, adapter.itemCount)
@@ -147,6 +170,7 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
             if (!isChecked) return@addOnButtonCheckedListener
             if (websiteEditingLocked()) {
                 toggleGroup.check(if (isAllowMode()) R.id.btnWebsiteModeAllow else R.id.btnWebsiteModeBlock)
+                EditingLockGuard.showLockedDialog(this, R.string.rules_tighten_only_active_message)
                 return@addOnButtonCheckedListener
             }
             val mode = if (checkedId == R.id.btnWebsiteModeAllow) {
@@ -246,11 +270,17 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
         syncRuleModeUi()
 
         findViewById<FloatingActionButton>(R.id.fabAdd).setOnClickListener {
-            if (!canAddBlockedWebsite()) return@setOnClickListener
+            if (!canAddBlockedWebsite()) {
+                EditingLockGuard.showLockedDialog(this, R.string.rules_tighten_only_active_message)
+                return@setOnClickListener
+            }
             showAddDialog()
         }
         findViewById<View>(R.id.btnEmptyAddWebsite).setOnClickListener {
-            if (!canAddBlockedWebsite()) return@setOnClickListener
+            if (!canAddBlockedWebsite()) {
+                EditingLockGuard.showLockedDialog(this, R.string.rules_tighten_only_active_message)
+                return@setOnClickListener
+            }
             showAddDialog()
         }
 
@@ -310,11 +340,12 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
         val readOnly = websiteEditingLocked()
+        val canDelete = !readOnly || canRequestWebsiteRemoval()
         val hasItems = adapter.itemCount > 0
         menu.findItem(R.id.action_browser_support)?.isVisible = true
-        menu.findItem(R.id.action_select)?.isVisible = !readOnly && !isSelectionMode && hasItems
-        menu.findItem(R.id.action_cancel_selection)?.isVisible = !readOnly && isSelectionMode
-        menu.findItem(R.id.action_delete_selected)?.isVisible = !readOnly && isSelectionMode
+        menu.findItem(R.id.action_select)?.isVisible = canDelete && !isSelectionMode && hasItems
+        menu.findItem(R.id.action_cancel_selection)?.isVisible = canDelete && isSelectionMode
+        menu.findItem(R.id.action_delete_selected)?.isVisible = canDelete && isSelectionMode
 
         val deleteItem = menu.findItem(R.id.action_delete_selected)
         deleteItem?.isEnabled = selectedDomains.isNotEmpty()
@@ -368,7 +399,8 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
     }
 
     private fun enterSelectionMode(preselect: String? = null) {
-        if (websiteEditingLocked()) {
+        if (websiteEditingLocked() && !canRequestWebsiteRemoval()) {
+            EditingLockGuard.showLockedDialog(this, R.string.rules_tighten_only_active_message)
             return
         }
         isSelectionMode = true
@@ -399,7 +431,8 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
     }
 
     private fun confirmDeleteSelected() {
-        if (websiteEditingLocked()) {
+        if (websiteEditingLocked() && !canRequestWebsiteRemoval()) {
+            EditingLockGuard.showLockedDialog(this, R.string.rules_tighten_only_active_message)
             return
         }
         if (selectedDomains.isEmpty()) {
@@ -426,24 +459,50 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
     }
 
     private fun removeRule(domain: String) {
-        if (websiteEditingLocked()) {
-            return
+        when (ProtectionChangeGate.requestWebsiteRemoval(this, currentProfile(), domain)) {
+            ProtectionChangeGate.Result.APPLIED -> {
+                BlockingRuntime.ensureRunning(this)
+                refreshList()
+            }
+            ProtectionChangeGate.Result.QUEUED -> {
+                ProtectionFeedback.showQueued(this)
+                refreshList()
+            }
+            ProtectionChangeGate.Result.DENIED -> {
+                EditingLockGuard.showLockedDialog(this, R.string.rules_tighten_only_active_message)
+            }
         }
-        DomainBlockStore.removeDomain(this, domain)
-        DomainLimitStore.clear(this, domain)
-        refreshList()
     }
 
     private fun setRuleEnabled(domain: String, enabled: Boolean) {
-        if (websiteEditingLocked()) {
-            return
+        val currentEnabled = DomainBlockStore.isDomainEnabledForProfile(this, currentProfile(), domain)
+        when (
+            ProtectionChangeGate.requestWebsiteEnabled(
+                context = this,
+                profile = currentProfile(),
+                rule = domain,
+                currentEnabled = currentEnabled,
+                requestedEnabled = enabled,
+            )
+        ) {
+            ProtectionChangeGate.Result.APPLIED -> {
+                BlockingRuntime.ensureRunning(this)
+                refreshList()
+            }
+            ProtectionChangeGate.Result.QUEUED -> {
+                ProtectionFeedback.showQueued(this)
+                refreshList()
+            }
+            ProtectionChangeGate.Result.DENIED -> {
+                refreshList()
+                EditingLockGuard.showLockedDialog(this, R.string.rules_tighten_only_active_message)
+            }
         }
-        DomainBlockStore.setDomainEnabled(this, domain, enabled)
-        refreshList()
     }
 
     private fun confirmDeleteSingle(domain: String) {
-        if (websiteEditingLocked()) {
+        if (websiteEditingLocked() && !canRequestWebsiteRemoval()) {
+            EditingLockGuard.showLockedDialog(this, R.string.rules_tighten_only_active_message)
             return
         }
         AlertDialog.Builder(this)
@@ -458,6 +517,7 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
 
     private fun showAddDialog() {
         if (!canAddBlockedWebsite()) {
+            EditingLockGuard.showLockedDialog(this, R.string.rules_tighten_only_active_message)
             return
         }
         showRuleDialog(
@@ -471,6 +531,7 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
 
     private fun showEditDialog(domain: String) {
         if (websiteEditingLocked()) {
+            EditingLockGuard.showLockedDialog(this, R.string.rules_tighten_only_active_message)
             return
         }
         val hard = DomainBlockStore.getDomains(this).contains(domain)
@@ -551,6 +612,9 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
                 if (websiteEditingLocked() && !tightenOnlyAdd) {
                     dlg.dismiss()
                     refreshList()
+                    window.decorView.post {
+                        EditingLockGuard.showLockedDialog(this, R.string.rules_tighten_only_active_message)
+                    }
                     return@setOnClickListener
                 }
                 val domainRaw = etDomain.text?.toString()?.trim().orEmpty()
@@ -567,10 +631,20 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
                 }
                 tilDomain.error = null
 
+                if (DomainBlockStore.isPathRule(normalized) && isAllowMode()) {
+                    tilDomain.error = getString(R.string.website_path_rules_block_mode_only)
+                    return@setOnClickListener
+                }
+
                 val hardBlock = acMode.text?.toString() == modeAlways
                 val limitMin = etLimit.text?.toString()?.trim()?.toIntOrNull()?.coerceAtLeast(0) ?: 0
 
                 if (tightenOnlyAdd && (!hardBlock || isAllowMode())) {
+                    return@setOnClickListener
+                }
+
+                if (DomainBlockStore.isPathRule(normalized) && !hardBlock) {
+                    tilDomain.error = getString(R.string.website_path_rules_hard_block_only)
                     return@setOnClickListener
                 }
 
@@ -662,6 +736,7 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
 
             fun bind(rule: DomainRule) {
                 val readOnly = websiteEditingLocked()
+                val canRemove = canRequestWebsiteRemoval()
                 tvDomain.text = rule.domain
 
                 val baseMeta = when {
@@ -686,13 +761,13 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
                 cbRuleEnabled.buttonTintList = AccentColor.getActiveColor(this@ManageBlockedWebsitesActivity)
                 cbRuleEnabled.setOnCheckedChangeListener(null)
                 cbRuleEnabled.isChecked = rule.enabled
-                cbRuleEnabled.isEnabled = !readOnly
-                cbRuleEnabled.alpha = if (readOnly) 0.45f else 1f
+                val canToggleRule = !readOnly || canRequestWebsiteToggle(rule.enabled, !rule.enabled)
+                cbRuleEnabled.isEnabled = true
+                cbRuleEnabled.alpha = if (canToggleRule) 1f else 0.45f
                 cbRuleEnabled.setOnClickListener {
-                    if (websiteEditingLocked()) {
+                    if (!canToggleRule) {
                         cbRuleEnabled.isChecked = rule.enabled
-                        cbRuleEnabled.isEnabled = false
-                        cbRuleEnabled.alpha = 0.45f
+                        EditingLockGuard.showLockedDialog(this@ManageBlockedWebsitesActivity, R.string.rules_tighten_only_active_message)
                         return@setOnClickListener
                     }
                     onToggleEnabled(rule.domain, cbRuleEnabled.isChecked)
@@ -700,27 +775,31 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
 
                 cbSelect.buttonTintList = AccentColor.getActiveColor(this@ManageBlockedWebsitesActivity)
                 cbSelect.isChecked = isSelected(rule.domain)
-                cbSelect.isEnabled = !readOnly
+                val canSelectForDelete = !readOnly || canRemove
+                cbSelect.isEnabled = true
+                cbSelect.alpha = if (canSelectForDelete) 1f else 0.45f
                 cbSelect.setOnClickListener {
-                    if (!websiteEditingLocked()) {
+                    if (canSelectForDelete) {
                         onToggleSelection(rule.domain)
+                    } else {
+                        cbSelect.isChecked = isSelected(rule.domain)
+                        EditingLockGuard.showLockedDialog(this@ManageBlockedWebsitesActivity, R.string.rules_tighten_only_active_message)
                     }
                 }
 
                 btnLimit.imageTintList = ColorStateList.valueOf(AccentColor.getAccentColorInt(this@ManageBlockedWebsitesActivity))
-                btnLimit.isEnabled = !readOnly
+                btnLimit.isEnabled = true
                 btnLimit.alpha = if (readOnly) 0.45f else 1f
                 btnLimit.setOnClickListener {
                     if (websiteEditingLocked()) {
+                        EditingLockGuard.showLockedDialog(this@ManageBlockedWebsitesActivity, R.string.rules_tighten_only_active_message)
                         return@setOnClickListener
                     }
                     onEdit(rule.domain)
                 }
 
                 itemView.setOnLongClickListener {
-                    if (websiteEditingLocked()) {
-                        return@setOnLongClickListener true
-                    }
+                    if (!canSelectForDelete) return@setOnLongClickListener true
                     if (!isSelectionMode()) {
                         enterSelectionMode(rule.domain)
                         true
@@ -730,8 +809,17 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
                 }
 
                 itemView.setOnClickListener {
-                    if (websiteEditingLocked()) return@setOnClickListener
-                    if (isSelectionMode()) onToggleSelection(rule.domain) else onEdit(rule.domain)
+                    if (isSelectionMode()) {
+                        if (canSelectForDelete) {
+                            onToggleSelection(rule.domain)
+                        } else {
+                            EditingLockGuard.showLockedDialog(this@ManageBlockedWebsitesActivity, R.string.rules_tighten_only_active_message)
+                        }
+                    } else if (!readOnly) {
+                        onEdit(rule.domain)
+                    } else {
+                        EditingLockGuard.showLockedDialog(this@ManageBlockedWebsitesActivity, R.string.rules_tighten_only_active_message)
+                    }
                 }
             }
         }

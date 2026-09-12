@@ -19,7 +19,7 @@
     <string name="blocked_websites_empty_body">Add a website this profile should block.</string>
     <string name="empty_action_add_first_website">Add first website</string>
     <string name="website_rules_info_title">Website rules</string>
-    <string name="website_rules_info_body">Website rules apply only to the selected profile.\n\nChoose a mode:\n• Block selected: Enabled domains are blocked.\n• Allow selected: Enabled domains stay available; other detected websites are blocked.\n\nUse the checkbox next to a domain to pause or resume its rule without deleting it. Switchly detects visible URLs in supported browsers using Accessibility. Browser updates and privacy features can affect detection.\n\nThe current compatibility list and troubleshooting steps are available in Help.</string>
+    <string name="website_rules_info_body">Website rules apply only to the selected profile.\n\nChoose a mode:\n• Block selected: Enabled domains or paths are blocked.\n• Allow selected: Enabled domains stay available; other detected websites are blocked.\n\nBlock selected also supports path rules such as youtube.com/shorts/*; * matches any path text and ? matches one character. Path rules are hard-block rules only and require the browser to expose the visible page path. Domain-only rules keep the existing compatibility fallbacks.\n\nUse the checkbox next to a rule to pause or resume it without deleting it. Switchly detects visible URLs in supported browsers using Accessibility. Browser updates and privacy features can affect detection.\n\nThe current compatibility list and troubleshooting steps are available in Help.</string>
     <string name="website_rule_mode_title">Website rule mode</string>
     <string name="website_rule_mode_block_summary">Selected enabled websites are blocked while this profile is active.</string>
     <string name="website_rule_mode_allow_summary">Selected enabled websites are allowed. Other websites are blocked while this profile is active.</string>
@@ -29,7 +29,9 @@
     <!-- Rule editor -->
     <!-- ====================================================== -->
     <string name="add_website_rule_title">Add website rule</string>
-    <string name="domain_rule_hint_example">example.com</string>
+    <string name="domain_rule_hint_example">example.com or youtube.com/shorts/*</string>
+    <string name="website_path_rules_block_mode_only">Path rules are available only in Block selected mode.</string>
+    <string name="website_path_rules_hard_block_only">Path rules currently support Block always only.</string>
     <string name="domain_required">Please enter a domain.</string>
     <string name="rule_type">Rule type</string>
     <string name="rule_block_always">Block always</string>

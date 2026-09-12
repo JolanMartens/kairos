@@ -38,6 +38,7 @@ import at.saltyy.switchly.util.AdvancedProtectionCompat
 import at.saltyy.switchly.util.FrameworkApi34Compat
 import at.saltyy.switchly.util.ManagedDevicePolicyHelper
 import at.saltyy.switchly.util.PersistentStatusNotifier
+import at.saltyy.switchly.util.ProtectionChangeGate
 import com.google.firebase.FirebaseApp
 import java.util.concurrent.Executors
 
@@ -96,6 +97,9 @@ class SwitchlyApp : Application() {
         // Startup work below can touch system services, Google Play services or disk.
         // Do it after Application.onCreate() returns so Android/Samsung cold starts do not get stuck in finishAttachApplication or slow binder calls.
         startupExecutor.execute {
+            // Apply any protection-weakening changes whose configured delay expired while the app was not running, then restore the next pending alarm if one remains.
+            runCatching { ProtectionChangeGate.applyDueChanges(appContext) }
+
             // Initialize the durable statistics archive before monitors can emit new counters.
             runCatching { StatsPersistence.initialize(appContext) }
 

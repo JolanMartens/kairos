@@ -39,6 +39,7 @@ import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.util.Patterns
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -75,6 +76,7 @@ import at.saltyy.switchly.data.prefs.AppLogStore
 import at.saltyy.switchly.data.prefs.AutomationModeStore
 import at.saltyy.switchly.data.prefs.BlockingToggleKeys
 import at.saltyy.switchly.data.prefs.EmergencyBypassStore
+import at.saltyy.switchly.data.prefs.EmergencyPinStore
 import at.saltyy.switchly.data.prefs.ProfileStore
 import at.saltyy.switchly.data.prefs.SchedulePlanner
 import at.saltyy.switchly.data.prefs.SwitchModeStore
@@ -107,6 +109,8 @@ import at.saltyy.switchly.ui.dialog.showAccented
 import at.saltyy.switchly.ui.dialog.SwitchlyDialogOption
 import at.saltyy.switchly.ui.dialog.showSwitchlyOptionDialog
 import at.saltyy.switchly.ui.dialog.showSwitchlyMultiChoiceDialog
+import at.saltyy.switchly.ui.dialog.createSecureInputContainer
+import at.saltyy.switchly.ui.dialog.createSecureInputField
 import at.saltyy.switchly.ui.dialog.styleSwitchlyDialogButtons
 import at.saltyy.switchly.util.BatteryOptimizationRequest
 import at.saltyy.switchly.util.EditingLockGuard
@@ -1593,24 +1597,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
         val ctx = requireContext()
         val user = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull() ?: return
         val email = user.email?.trim().orEmpty()
-        val density = resources.displayMetrics.density
-        val margin = (24 * density).toInt()
-
-        val passwordInput = EditText(ctx).apply {
-            hint = getString(R.string.settings_account_password_hint)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            backgroundTintList = AccentColor.getActiveColor(ctx)
-        }
-        val container = FrameLayout(ctx).apply {
-            setPadding(margin, 0, margin, 0)
-            addView(
-                passwordInput,
-                FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ),
-            )
-        }
+        val passwordField = ctx.createSecureInputField(
+            hintText = getString(R.string.settings_account_password_hint),
+        )
+        val container = ctx.createSecureInputContainer(passwordField)
 
         val message = if (email.isBlank()) {
             getString(R.string.account_delete_verify_password_message)
@@ -1628,7 +1618,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         dialog.setOnShowListener {
             dialog.styleSwitchlyDialogButtons()
             dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
-                val password = passwordInput.text?.toString().orEmpty()
+                val password = passwordField.input.text?.toString().orEmpty()
                 if (password.isBlank()) {
                     Toast.makeText(ctx, R.string.settings_account_password_required, Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
@@ -1782,10 +1772,15 @@ class SettingsFragment : PreferenceFragmentCompat() {
             backgroundTintList = AccentColor.getActiveColor(ctx)
         }
 
-        val passwordInput = EditText(ctx).apply {
-            hint = getString(R.string.settings_account_password_hint)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            backgroundTintList = AccentColor.getActiveColor(ctx)
+        val passwordField = ctx.createSecureInputField(
+            hintText = getString(R.string.settings_account_password_hint),
+        )
+        val confirmPasswordField = if (createAccount) {
+            ctx.createSecureInputField(
+                hintText = getString(R.string.settings_account_password_confirm_hint),
+            )
+        } else {
+            null
         }
 
         val container = LinearLayout(ctx).apply {
@@ -1799,14 +1794,42 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 )
             )
             addView(
-                passwordInput,
+                passwordField.layout,
                 LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    topMargin = spacing
-                }
+                ).apply { topMargin = spacing }
             )
+            confirmPasswordField?.let { field ->
+                addView(
+                    field.layout,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = spacing }
+                )
+            }
+        }
+
+        val resetPasswordLink = if (!createAccount) {
+            TextView(ctx).apply {
+                text = getString(R.string.settings_account_action_reset_password)
+                setTextColor(AccentColor.getAccentColorInt(ctx))
+                textSize = 14f
+                isClickable = true
+                isFocusable = true
+                setPadding(0, spacing, 0, 0)
+            }.also { link ->
+                container.addView(
+                    link,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ),
+                )
+            }
+        } else {
+            null
         }
 
         val titleRes = if (createAccount) {
@@ -1817,32 +1840,49 @@ class SettingsFragment : PreferenceFragmentCompat() {
         val positiveRes = if (createAccount) {
             R.string.settings_account_create_email
         } else {
-            R.string.settings_account_sign_in_email
+            R.string.settings_account_action_sign_in
         }
 
-        val builder = AlertDialog.Builder(ctx)
-            .setTitle(getString(titleRes))
+        val titleRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(margin, (8 * density).toInt(), (12 * density).toInt(), 0)
+        }
+        titleRow.addView(TextView(ctx).apply {
+            text = getString(titleRes)
+            textSize = 20f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(MaterialColors.getColor(ctx, com.google.android.material.R.attr.colorOnSurface, Color.BLACK))
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val closeButton = ImageView(ctx).apply {
+            setImageResource(R.drawable.close_24)
+            imageTintList = AccentColor.getActiveColor(ctx)
+            contentDescription = getString(R.string.close)
+            isClickable = true
+            isFocusable = true
+            setPadding((12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt())
+        }
+        titleRow.addView(
+            closeButton,
+            LinearLayout.LayoutParams((48 * density).toInt(), (48 * density).toInt()),
+        )
+
+        val dialog = AlertDialog.Builder(ctx)
+            .setCustomTitle(titleRow)
             .setView(container)
-            .setNegativeButton(getString(R.string.cancel), null)
             .setPositiveButton(getString(positiveRes), null)
-
-        if (!createAccount) {
-            builder.setNeutralButton(getString(R.string.settings_account_action_reset_password), null)
-        }
-
-        val dialog = builder.create()
+            .create()
 
         dialog.setOnShowListener {
             dialog.styleSwitchlyDialogButtons()
-            if (!createAccount) {
-                dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
-                    dialog.dismiss()
-                    showPasswordResetDialog()
-                }
+            closeButton.setOnClickListener { dialog.dismiss() }
+            resetPasswordLink?.setOnClickListener {
+                dialog.dismiss()
+                showPasswordResetDialog()
             }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
                 val email = emailInput.text?.toString()?.trim().orEmpty()
-                val password = passwordInput.text?.toString().orEmpty()
+                val password = passwordField.input.text?.toString().orEmpty()
 
                 if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
                     Toast.makeText(ctx, getString(R.string.settings_account_invalid_email), Toast.LENGTH_SHORT).show()
@@ -1854,6 +1894,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 }
                 if (createAccount && password.length < 8) {
                     Toast.makeText(ctx, resources.getQuantityString(R.plurals.settings_account_password_min_length, 8, 8), Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                if (createAccount && password != confirmPasswordField?.input?.text?.toString().orEmpty()) {
+                    Toast.makeText(ctx, R.string.settings_account_password_mismatch, Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
 
@@ -2542,7 +2586,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
      */
     private fun showChangeEmergencyPinFlow() {
         val ctx = requireContext()
-        val storedPin = getStoredEmergencyPin(ctx)
+        val storedPin = EmergencyPinStore.getPin(ctx)
 
         if (storedPin.isNullOrEmpty()) {
             showSetEmergencyPinDialog {
@@ -2552,11 +2596,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
 
         // Verify current PIN first.
-        showEnterEmergencyPinDialog(storedPin) {
-            showSetEmergencyPinDialog {
-                Toast.makeText(ctx, R.string.emergency_pin_changed, Toast.LENGTH_SHORT).show()
-            }
-        }
+        // When Switchly is genuinely fully disabled, also offer a recovery reset so migrated/stale legacy PIN values cannot permanently lock a user out.
+        showEnterEmergencyPinForChange(storedPin)
     }
 
     fun openEmergencyUnlockDirect() {
@@ -2712,101 +2753,140 @@ class SettingsFragment : PreferenceFragmentCompat() {
         refreshEmergencyPref()
     }
 
-    private fun getStoredEmergencyPin(ctx: Context): String? {
-        val appPrefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val defaultPrefs = PreferenceManager.getDefaultSharedPreferences(ctx)
+    private fun getStoredEmergencyPin(ctx: Context): String? = EmergencyPinStore.getPin(ctx)
 
-        val candidates = listOf(
-            appPrefs.getString(KEY_EMERGENCY_PIN, null),
-            defaultPrefs.getString(KEY_EMERGENCY_PIN, null),
-            appPrefs.getString("emergency_pin", null),
-            defaultPrefs.getString("emergency_pin", null),
-            appPrefs.getString("pref_emergency_unlock_pin", null),
-            defaultPrefs.getString("pref_emergency_unlock_pin", null),
-            appPrefs.getString("emergency_unlock_pin", null),
-            defaultPrefs.getString("emergency_unlock_pin", null),
-        )
-
-        val resolved = candidates.firstOrNull { !it.isNullOrBlank() }?.trim()
-        if (!resolved.isNullOrEmpty() && appPrefs.getString(KEY_EMERGENCY_PIN, null) != resolved) {
-            appPrefs.edit { putString(KEY_EMERGENCY_PIN, resolved) }
-        }
-        return resolved
-    }
-
-    private fun showSetEmergencyPinDialog(onSuccess: () -> Unit) {
+    private fun showSetEmergencyPinDialog(resetWithoutCurrentPin: Boolean = false, onSuccess: () -> Unit) {
         val ctx = requireContext()
-        val input = EditText(ctx).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            hint = getString(R.string.emergency_pin_choose_hint)
-            backgroundTintList = AccentColor.getActiveColor(ctx)
-        }
-
-        val container = FrameLayout(ctx).apply {
-            val margin = (24 * resources.displayMetrics.density).toInt()
-            setPadding(margin, 0, margin, 0)
-            addView(
-                input,
-                FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-            )
-        }
-
+        val pinField = ctx.createSecureInputField(
+            hintText = getString(R.string.emergency_pin_choose_hint),
+            numeric = true,
+        )
+        val confirmField = ctx.createSecureInputField(
+            hintText = getString(R.string.emergency_pin_confirm_hint),
+            numeric = true,
+        )
         val dialog = AlertDialog.Builder(ctx)
             .setTitle(getString(R.string.emergency_pin_title))
             .setMessage(getString(R.string.emergency_pin_message))
-            .setView(container)
-            .setPositiveButton(getString(R.string.ok)) { _, _ ->
-                val pin = input.text.toString().trim()
-                if (pin.length < 4) {
-                    Toast.makeText(ctx, getString(R.string.emergency_pin_too_short), Toast.LENGTH_SHORT).show()
-                } else {
-                    ctx.getSharedPreferences(PREFS, 0).edit { putString(KEY_EMERGENCY_PIN, pin) }
-                    onSuccess()
-                }
-            }
+            .setView(ctx.createSecureInputContainer(pinField, confirmField))
+            .setPositiveButton(getString(R.string.ok), null)
             .setNegativeButton(getString(R.string.cancel), null)
             .create()
 
+        dialog.setOnShowListener {
+            dialog.styleSwitchlyDialogButtons()
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val pin = pinField.input.text?.toString()?.trim().orEmpty()
+                val confirmPin = confirmField.input.text?.toString()?.trim().orEmpty()
+                if (pin.length < 4) {
+                    Toast.makeText(ctx, R.string.emergency_pin_too_short, Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                if (pin != confirmPin) {
+                    Toast.makeText(ctx, R.string.emergency_pin_mismatch, Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                if (resetWithoutCurrentPin) {
+                    if (!EmergencyPinStore.resetPinWhenFullyDisabled(ctx, pin)) {
+                        Toast.makeText(ctx, R.string.emergency_pin_reset_requires_disabled, Toast.LENGTH_LONG).show()
+                        return@setOnClickListener
+                    }
+                } else {
+                    EmergencyPinStore.setPin(ctx, pin)
+                }
+                dialog.dismiss()
+                onSuccess()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showEnterEmergencyPinForChange(expectedPin: String) {
+        val ctx = requireContext()
+        val currentField = ctx.createSecureInputField(
+            hintText = getString(R.string.emergency_pin_enter_current_hint),
+            numeric = true,
+        )
+        val builder = AlertDialog.Builder(ctx)
+            .setTitle(getString(R.string.emergency_pin_enter_current_title))
+            .setMessage(getString(R.string.emergency_pin_change_verify_message))
+            .setView(ctx.createSecureInputContainer(currentField))
+            .setPositiveButton(getString(R.string.continue_label), null)
+            .setNegativeButton(getString(R.string.cancel), null)
+
+        if (EmergencyPinStore.canResetWithoutCurrentPin(ctx)) {
+            builder.setNeutralButton(getString(R.string.emergency_pin_reset_action), null)
+        }
+
+        val dialog = builder.create()
+        dialog.setOnShowListener {
+            dialog.styleSwitchlyDialogButtons()
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val pin = currentField.input.text?.toString()?.trim().orEmpty()
+                if (pin != expectedPin) {
+                    Toast.makeText(ctx, R.string.emergency_pin_incorrect, Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                dialog.dismiss()
+                showSetEmergencyPinDialog {
+                    Toast.makeText(ctx, R.string.emergency_pin_changed, Toast.LENGTH_SHORT).show()
+                }
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
+                dialog.dismiss()
+                showResetEmergencyPinConfirmation()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showResetEmergencyPinConfirmation() {
+        val ctx = requireContext()
+        if (!EmergencyPinStore.canResetWithoutCurrentPin(ctx)) {
+            Toast.makeText(ctx, R.string.emergency_pin_reset_requires_disabled, Toast.LENGTH_LONG).show()
+            return
+        }
+
+        val dialog = AlertDialog.Builder(ctx)
+            .setTitle(getString(R.string.emergency_pin_reset_title))
+            .setMessage(getString(R.string.emergency_pin_reset_message))
+            .setNegativeButton(getString(R.string.cancel), null)
+            .setPositiveButton(getString(R.string.emergency_pin_reset_action)) { _, _ ->
+                showSetEmergencyPinDialog(resetWithoutCurrentPin = true) {
+                    Toast.makeText(ctx, R.string.emergency_pin_reset_done, Toast.LENGTH_SHORT).show()
+                }
+            }
+            .create()
         dialog.setOnShowListener { dialog.styleSwitchlyDialogButtons() }
         dialog.show()
     }
 
     private fun showEnterEmergencyPinDialog(expectedPin: String, onSuccess: () -> Unit) {
         val ctx = requireContext()
-        val input = EditText(ctx).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            hint = getString(R.string.emergency_pin_enter_current_hint)
-            backgroundTintList = AccentColor.getActiveColor(ctx)
-        }
-
-        val container = FrameLayout(ctx).apply {
-            val margin = (24 * resources.displayMetrics.density).toInt()
-            setPadding(margin, 0, margin, 0)
-            addView(
-                input,
-                FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-            )
-        }
-
+        val currentField = ctx.createSecureInputField(
+            hintText = getString(R.string.emergency_pin_enter_current_hint),
+            numeric = true,
+        )
         val dialog = AlertDialog.Builder(ctx)
             .setTitle(getString(R.string.emergency_pin_enter_current_title))
             .setMessage(getString(R.string.emergency_pin_enter_current_message))
-            .setView(container)
-            .setPositiveButton(getString(R.string.ok)) { _, _ ->
-                val pin = input.text.toString().trim()
-                if (pin == expectedPin) onSuccess()
-                else Toast.makeText(ctx, getString(R.string.emergency_pin_incorrect), Toast.LENGTH_SHORT).show()
-            }
+            .setView(ctx.createSecureInputContainer(currentField))
+            .setPositiveButton(getString(R.string.ok), null)
             .setNegativeButton(getString(R.string.cancel), null)
             .create()
 
-        dialog.setOnShowListener { dialog.styleSwitchlyDialogButtons() }
+        dialog.setOnShowListener {
+            dialog.styleSwitchlyDialogButtons()
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val pin = currentField.input.text?.toString()?.trim().orEmpty()
+                if (pin != expectedPin) {
+                    Toast.makeText(ctx, R.string.emergency_pin_incorrect, Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                dialog.dismiss()
+                onSuccess()
+            }
+        }
         dialog.show()
     }
 
@@ -2943,6 +3023,5 @@ class SettingsFragment : PreferenceFragmentCompat() {
         private const val ARG_PREFERENCE_ROOT = "androidx.preference.PreferenceFragmentCompat.PREFERENCE_ROOT"
         private const val PREFS = "switchly_prefs"
         private const val KEY_DEV_UNLOCKED = "pref_dev_unlocked"
-        private const val KEY_EMERGENCY_PIN = "pref_emergency_pin"
     }
 }

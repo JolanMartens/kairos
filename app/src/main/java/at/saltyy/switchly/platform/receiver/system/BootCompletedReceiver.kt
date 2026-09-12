@@ -33,6 +33,7 @@ import at.saltyy.switchly.platform.receiver.location.LocationTriggerMonitor
 import at.saltyy.switchly.platform.receiver.schedule.ScheduleReceiver
 import at.saltyy.switchly.platform.receiver.wifi.WifiTriggerMonitor
 import at.saltyy.switchly.util.ProtectionStatusNotifier
+import at.saltyy.switchly.util.ProtectionChangeGate
 
 // Receives system boot events and restores Switchly runtime state.
 class BootCompletedReceiver : BroadcastReceiver() {
@@ -44,6 +45,9 @@ class BootCompletedReceiver : BroadcastReceiver() {
         }
 
         val ctx = context.applicationContext
+
+        // AlarmManager alarms do not survive a reboot. Apply anything already due and restore the next pending change.
+        runCatching { ProtectionChangeGate.applyDueChanges(ctx) }
 
         // Restore trigger monitors.
         // Wi-Fi/Bluetooth defer and coalesce their FGS sync until this receiver callback has returned, so Android can create the service immediately.

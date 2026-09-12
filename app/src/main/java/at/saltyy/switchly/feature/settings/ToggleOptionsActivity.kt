@@ -61,6 +61,7 @@ import at.saltyy.switchly.data.prefs.BlockingToggleKeys
 import at.saltyy.switchly.data.prefs.EmergencyBypassStore
 import at.saltyy.switchly.data.prefs.NotificationBlockStore
 import at.saltyy.switchly.data.prefs.SwitchModeStore
+import at.saltyy.switchly.data.prefs.TemporaryPauseProtectionEditStore
 import at.saltyy.switchly.feature.faq.FaqActivity
 import at.saltyy.switchly.feature.onboarding.QuickTileHelper
 import at.saltyy.switchly.theme.AccentColor
@@ -72,7 +73,9 @@ import at.saltyy.switchly.ui.dialog.SwitchlyDialogOption
 import at.saltyy.switchly.ui.dialog.showSwitchlyOptionDialog
 import at.saltyy.switchly.ui.dialog.styleSwitchlyDialogButtons
 import at.saltyy.switchly.util.LocaleHelper
+import at.saltyy.switchly.util.EditingLockGuard
 import at.saltyy.switchly.util.PersistentStatusNotifier
+import at.saltyy.switchly.util.ProtectionChangeGate
 import at.saltyy.switchly.util.SwitchlyAppAccessGuard
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
@@ -164,6 +167,7 @@ open class ToggleOptionsActivity : AppCompatActivity() {
         val switchMixedAllowQr = findViewById<SwitchMaterial>(R.id.switchMixedAllowQr)
         val switchMixedAllowBarcode = findViewById<SwitchMaterial>(R.id.switchMixedAllowBarcode)
         val switchMixedAllowButton = findViewById<SwitchMaterial>(R.id.switchMixedAllowButton)
+        val btnDisableManualControls = findViewById<MaterialButton>(R.id.btnDisableManualControls)
         val switchMixedAllowAppPicking = findViewById<SwitchMaterial>(R.id.switchMixedAllowAppPicking)
         val switchMixedAllowProfileSwitching = findViewById<SwitchMaterial>(R.id.switchMixedAllowProfileSwitching)
         val switchMixedAllowScheduleEditing = findViewById<SwitchMaterial>(R.id.switchMixedAllowScheduleEditing)
@@ -178,6 +182,7 @@ open class ToggleOptionsActivity : AppCompatActivity() {
 
         // Switches (UI & Info)
         val switchEmergency = findViewById<SwitchMaterial>(R.id.switchEmergency)
+        val switchAllowTemporaryPauseProtectionChanges = findViewById<SwitchMaterial>(R.id.switchAllowTemporaryPauseProtectionChanges)
         val switchShowQuickActions = findViewById<SwitchMaterial>(R.id.switchShowQuickActions)
         val switchShowTemporaryMode = findViewById<SwitchMaterial>(R.id.switchShowTemporaryMode)
         val switchLockActiveTemporaryTimer = findViewById<SwitchMaterial>(R.id.switchLockActiveTemporaryTimer)
@@ -223,6 +228,7 @@ open class ToggleOptionsActivity : AppCompatActivity() {
 
         val rowEmergency = findViewById<View>(R.id.rowEmergency)
         val dividerBeforeEmergency = findViewById<View>(R.id.dividerAfterAutostart)
+        val rowAllowTemporaryPauseProtectionChanges = findViewById<View>(R.id.rowAllowTemporaryPauseProtectionChanges)
         val rowShowQuickActions = findViewById<View>(R.id.rowShowQuickActions)
         val rowShowTemporaryMode = findViewById<View>(R.id.rowShowTemporaryMode)
         val rowLockActiveTemporaryTimer = findViewById<View>(R.id.rowLockActiveTemporaryTimer)
@@ -268,6 +274,7 @@ open class ToggleOptionsActivity : AppCompatActivity() {
         tintLeadingIcon(rowBlockNotifs, accent)
         tintLeadingIcon(rowAutostart, accent)
         tintLeadingIcon(rowEmergency, accent)
+        tintLeadingIcon(rowAllowTemporaryPauseProtectionChanges, accent)
         tintLeadingIcon(rowShowQuickActions, accent)
         tintLeadingIcon(rowShowTemporaryMode, accent)
         tintLeadingIcon(rowLockActiveTemporaryTimer, accent)
@@ -411,6 +418,13 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             detailsRes = R.string.toggle_detail_emergency
         )
         addInlineDetailsAction(
+            row = rowAllowTemporaryPauseProtectionChanges,
+            switchView = switchAllowTemporaryPauseProtectionChanges,
+            titleRes = R.string.pref_allow_temporary_pause_protection_changes_title,
+            summaryRes = R.string.pref_allow_temporary_pause_protection_changes_summary,
+            detailsRes = R.string.toggle_detail_allow_temporary_pause_protection_changes
+        )
+        addInlineDetailsAction(
             row = rowShowQuickActions,
             switchView = switchShowQuickActions,
             titleRes = R.string.pref_show_quick_actions_title,
@@ -459,6 +473,7 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             switchBlockNotifications,
             switchAutostart,
             switchEmergency,
+            switchAllowTemporaryPauseProtectionChanges,
             switchShowQuickActions,
             switchShowTemporaryMode,
             switchLockActiveTemporaryTimer,
@@ -479,6 +494,16 @@ open class ToggleOptionsActivity : AppCompatActivity() {
         switchMixedAllowQr.isChecked = AutomationModeStore.isMixedAllowQr(ctx)
         switchMixedAllowBarcode.isChecked = AutomationModeStore.isMixedAllowBarcode(ctx)
         switchMixedAllowButton.isChecked = AutomationModeStore.isMixedAllowButton(ctx)
+        btnDisableManualControls.setOnClickListener {
+            if (!canEditMixedChannels()) {
+                return@setOnClickListener
+            }
+            if (switchMixedAllowButton.isChecked) {
+                switchMixedAllowButton.isChecked = false
+            } else {
+                refreshManualControlWarning()
+            }
+        }
         switchMixedAllowAppPicking.isChecked = AutomationModeStore.isMixedAllowAppPicking(ctx)
         switchMixedAllowProfileSwitching.isChecked = AutomationModeStore.isMixedAllowProfileSwitching(ctx)
         rowMixedAllowScheduleEditing.visibility = View.GONE
@@ -489,6 +514,7 @@ open class ToggleOptionsActivity : AppCompatActivity() {
         switchAutostart.isChecked = AutostartStore.isEnabled(ctx)
 
         switchEmergency.isChecked = EmergencyBypassStore.isFeatureEnabled(ctx)
+        switchAllowTemporaryPauseProtectionChanges.isChecked = TemporaryPauseProtectionEditStore.isEnabled(ctx)
         switchShowQuickActions.isChecked = sp.getBoolean(KEY_SHOW_QUICK_ACTIONS, true)
         switchShowTemporaryMode.isChecked = sp.getBoolean(KEY_SHOW_TEMPORARY_MODE, true)
         switchLockActiveTemporaryTimer.isChecked = sp.getBoolean(KEY_LOCK_ACTIVE_TEMPORARY_TIMER, true)
@@ -612,20 +638,16 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             AutomationModeStore.Mode.MIXED -> getString(R.string.pref_mode_mixed_title)
         }
 
-        fun canChangeControlMode(showToast: Boolean = true): Boolean {
-            val allowed = !SwitchlyAppAccessGuard.isControlSettingsLocked(ctx)
-            if (!allowed && showToast) {
-                Toast.makeText(
-                    ctx,
-                    getString(R.string.mode_switch_requires_switchly_disabled),
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-            return allowed
-        }
-
         fun applyControlModeSelection(mode: AutomationModeStore.Mode, userInitiated: Boolean) {
-            AutomationModeStore.setMode(ctx, mode)
+            if (userInitiated) {
+                when (ProtectionChangeGate.requestControlMode(ctx, mode)) {
+                    ProtectionChangeGate.Result.APPLIED -> Unit
+                    ProtectionChangeGate.Result.QUEUED,
+                    ProtectionChangeGate.Result.DENIED -> {
+                        EditingLockGuard.showLockedDialog(ctx, R.string.control_settings_requires_switchly_disabled)
+                    }
+                }
+            }
             val appliedMode = AutomationModeStore.getMode(ctx)
 
             ignoreControlModeListener = true
@@ -683,6 +705,9 @@ open class ToggleOptionsActivity : AppCompatActivity() {
                 if (showAccessWhileActive && (isNfc || showMixedOnly)) View.VISIBLE else View.GONE
 
             refreshMixedChannelInteractivity()
+            if (activeSectionFilter == SECTION_BLOCKING) {
+                updateControlModeSectionOrder(appliedMode)
+            }
         }
 
         fun onControlModeRowClicked(target: AutomationModeStore.Mode) {
@@ -705,15 +730,6 @@ open class ToggleOptionsActivity : AppCompatActivity() {
                 return
             }
 
-            if (!canChangeControlMode()) {
-                return
-            }
-
-            Toast.makeText(
-                ctx,
-                getString(R.string.mode_switch_info_toast),
-                Toast.LENGTH_SHORT
-            ).show()
             applyControlModeSelection(target, userInitiated = true)
         }
 
@@ -746,12 +762,6 @@ open class ToggleOptionsActivity : AppCompatActivity() {
                             getString(R.string.mode_not_supported_on_device),
                             Toast.LENGTH_SHORT
                         ).show()
-                        return@setOnCheckedChangeListener
-                    }
-                    if (!canChangeControlMode()) {
-                        ignoreControlModeListener = true
-                        applyControlModeSelection(active, userInitiated = false)
-                        ignoreControlModeListener = false
                         return@setOnCheckedChangeListener
                     }
                     applyControlModeSelection(mode, userInitiated = true)
@@ -904,6 +914,9 @@ open class ToggleOptionsActivity : AppCompatActivity() {
         }
         rowEmergency.setOnClickListener {
             if (canEditActiveAccess()) switchEmergency.toggle()
+        }
+        rowAllowTemporaryPauseProtectionChanges.setOnClickListener {
+            switchAllowTemporaryPauseProtectionChanges.toggle()
         }
         rowShowQuickActions.setOnClickListener { switchShowQuickActions.toggle() }
         rowShowTemporaryMode.setOnClickListener {
@@ -1086,6 +1099,47 @@ open class ToggleOptionsActivity : AppCompatActivity() {
                 return@setOnCheckedChangeListener
             }
             EmergencyBypassStore.setFeatureEnabled(ctx, isChecked)
+        }
+
+        // Optional edit access during an active Temporary Disable/Emergency Unlock pause.
+        // Enabling it is itself a weakening protection change, so it may only be configured while Switchly is genuinely fully disabled.
+        // Turning it off is always safe.
+        switchAllowTemporaryPauseProtectionChanges.setOnCheckedChangeListener { buttonView, isChecked ->
+            if (updatingUi) return@setOnCheckedChangeListener
+
+            if (!isChecked) {
+                TemporaryPauseProtectionEditStore.setEnabled(ctx, false)
+                refreshLiveLockUi()
+                return@setOnCheckedChangeListener
+            }
+
+            if (!TemporaryPauseProtectionEditStore.canEnableWhileFullyDisabled(ctx)) {
+                updatingUi = true
+                buttonView.isChecked = false
+                updatingUi = false
+                EditingLockGuard.showLockedDialog(
+                    ctx,
+                    R.string.pref_allow_temporary_pause_protection_changes_requires_disabled
+                )
+                return@setOnCheckedChangeListener
+            }
+
+            // Keep it off until the user explicitly confirms the weaker recovery policy.
+            updatingUi = true
+            buttonView.isChecked = false
+            updatingUi = false
+            MaterialAlertDialogBuilder(ctx)
+                .setTitle(R.string.pref_allow_temporary_pause_protection_changes_confirm_title)
+                .setMessage(R.string.pref_allow_temporary_pause_protection_changes_confirm_message)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.pref_allow_temporary_pause_protection_changes_confirm_action) { _, _ ->
+                    TemporaryPauseProtectionEditStore.setEnabled(ctx, true)
+                    updatingUi = true
+                    buttonView.isChecked = true
+                    updatingUi = false
+                    refreshLiveLockUi()
+                }
+                .show()
         }
 
         // Blocking master toggles
@@ -1397,6 +1451,22 @@ open class ToggleOptionsActivity : AppCompatActivity() {
         return (value * resources.displayMetrics.density).toInt()
     }
 
+    private fun refreshManualControlWarning() {
+        val mode = AutomationModeStore.getMode(this)
+        val physicalControlMode = mode == AutomationModeStore.Mode.NFC ||
+            mode == AutomationModeStore.Mode.QR ||
+            mode == AutomationModeStore.Mode.BARCODE
+        val showControlMethods = activeSectionFilter == null || activeSectionFilter == SECTION_BLOCKING
+        val manualDisableAllowed = AutomationModeStore.isButtonAllowed(this)
+
+        findViewById<View>(R.id.cardManualControlWarning)?.visibility =
+            if (showControlMethods && physicalControlMode && manualDisableAllowed) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
+    }
+
     private fun refreshNfcLockedHint() {
         val locked = AutomationModeStore.isNfcAllowed(this) &&
             SwitchModeStore.isEnabled(this) &&
@@ -1637,6 +1707,7 @@ open class ToggleOptionsActivity : AppCompatActivity() {
             findViewById<View>(it)?.alpha = 1f
         }
         refreshQuickSettingsTileRows()
+        refreshManualControlWarning()
 
         if (activeSectionFilter != null && activeSectionFilter != SECTION_BLOCKING && activeSectionFilter != SECTION_OTHER) {
             findViewById<View>(R.id.cardMixedChannels)?.visibility = View.GONE
@@ -1943,8 +2014,18 @@ open class ToggleOptionsActivity : AppCompatActivity() {
                 if (showIds.contains(viewId)) View.VISIBLE else View.GONE
         }
 
+        // On the dedicated Control modes screen, keep the compact Manual controls section first for normal modes.
+        // Mixed mode keeps its larger channel list below the mode selector.
+        if (normalized == SECTION_BLOCKING) {
+            updateControlModeSectionOrder(AutomationModeStore.getMode(this))
+        }
+
         val topHeaderId = when (normalized) {
-            SECTION_BLOCKING -> R.id.tvControlModeSection
+            SECTION_BLOCKING -> if (AutomationModeStore.getMode(this) == AutomationModeStore.Mode.MIXED) {
+                R.id.tvControlModeSection
+            } else {
+                R.id.tvMixedChannelsSection
+            }
             SECTION_FEATURES -> R.id.tvAdditionalFeaturesSection
             SECTION_SAFETY -> R.id.tvSafetyControlsSection
             SECTION_DISPLAY -> R.id.tvDisplayTilesSection
@@ -1963,6 +2044,38 @@ open class ToggleOptionsActivity : AppCompatActivity() {
         val scrollView = findViewById<ScrollView>(R.id.scrollToggleOptions)
         scrollView?.post {
             scrollView.scrollTo(0, 0)
+        }
+    }
+
+    private fun updateControlModeSectionOrder(mode: AutomationModeStore.Mode) {
+        val controlHeader = findViewById<View>(R.id.tvControlModeSection) ?: return
+        val controlCard = findViewById<View>(R.id.cardControlMode) ?: return
+        val manualHeader = findViewById<View>(R.id.tvMixedChannelsSection) ?: return
+        val parent = controlHeader.parent as? ViewGroup ?: return
+        val manualViews = listOfNotNull(
+            manualHeader,
+            findViewById<View>(R.id.tvMixedChannelsSectionSummary),
+            findViewById<View>(R.id.cardManualControlWarning),
+            findViewById<View>(R.id.cardMixedChannels),
+        )
+
+        if (manualViews.any { it.parent !== parent } || controlCard.parent !== parent) return
+
+        manualViews.forEach(parent::removeView)
+        val insertAt = if (mode == AutomationModeStore.Mode.MIXED) {
+            parent.indexOfChild(controlCard) + 1
+        } else {
+            parent.indexOfChild(controlHeader)
+        }
+        manualViews.forEachIndexed { index, view ->
+            parent.addView(view, insertAt + index)
+        }
+
+        // Manual controls is the first section for normal modes, but remains a spaced follow-up section in Mixed mode where the channel card is intentionally larger.
+        val params = manualHeader.layoutParams as? ViewGroup.MarginLayoutParams
+        if (params != null) {
+            params.topMargin = if (mode == AutomationModeStore.Mode.MIXED) dp(14) else 0
+            manualHeader.layoutParams = params
         }
     }
 

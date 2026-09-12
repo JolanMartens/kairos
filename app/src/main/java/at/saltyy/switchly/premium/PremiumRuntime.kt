@@ -26,6 +26,7 @@ import at.saltyy.switchly.BuildConfig
 import at.saltyy.switchly.R
 import at.saltyy.switchly.data.prefs.AppLogStore
 import at.saltyy.switchly.security.PlayIntegrityRuntime
+import at.saltyy.switchly.util.ReleaseDiagnostics
 import com.android.billingclient.api.AcknowledgePurchaseParams
 import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClientStateListener
@@ -89,7 +90,7 @@ object PremiumRuntime : PurchasesUpdatedListener {
 
     private const val AUTO_REFRESH_MIN_INTERVAL_MS = 15 * 60_000L
     private const val BILLING_FAILURE_LOG_WINDOW_MS = 6 * 60 * 60_000L
-    private const val PURCHASE_LAUNCH_STALE_AFTER_MS = 30_000L
+    private const val PURCHASE_LAUNCH_STALE_AFTER_MS = 60_000L
 
     // Setup & connection
     private fun ensureClient(
@@ -228,8 +229,11 @@ object PremiumRuntime : PurchasesUpdatedListener {
         }
     }
 
-    fun cancelPendingPurchaseLaunch() {
+    fun cancelPendingPurchaseLaunch(resetConnection: Boolean = false) {
         clearPurchaseLaunch()
+        if (resetConnection) {
+            resetClient()
+        }
     }
 
     // Refreshes the premium state by querying existing purchases. Typically called on app start.
@@ -425,15 +429,20 @@ object PremiumRuntime : PurchasesUpdatedListener {
         activity: Activity,
         productId: String,
         retryAfterDisconnect: Boolean,
+        existingLaunchGeneration: Long? = null,
         onResult: ((started: Boolean, message: String?) -> Unit)? = null,
     ) {
-        AppLogStore.append(
-            activity.applicationContext,
-            "Billing",
-            "Purchase requested product=$productId playBilling=${BuildConfig.SWITCHLY_PLAY_BILLING_ENABLED} variant=${BuildConfig.SWITCHLY_APK_VARIANT}"
-        )
+        if (existingLaunchGeneration == null) {
+            val installer = ReleaseDiagnostics.snapshot(activity).installerPackage
+            AppLogStore.append(
+                activity.applicationContext,
+                "Billing",
+                "Purchase requested product=$productId playBilling=${BuildConfig.SWITCHLY_PLAY_BILLING_ENABLED} " +
+                    "variant=${BuildConfig.SWITCHLY_APK_VARIANT} installer=${installer ?: "-"}"
+            )
 
-        PlayIntegrityRuntime.requestSoftCheck(activity, "play_purchase_requested", force = true)
+            PlayIntegrityRuntime.requestSoftCheck(activity, "play_purchase_requested", force = true)
+        }
 
         if (!BuildConfig.SWITCHLY_PLAY_BILLING_ENABLED) {
             val diagnostic =
@@ -444,7 +453,7 @@ object PremiumRuntime : PurchasesUpdatedListener {
             return
         }
 
-        val launchGeneration = beginPurchaseLaunch()
+        val launchGeneration = existingLaunchGeneration ?: beginPurchaseLaunch()
         if (launchGeneration == null) {
             AppLogStore.append(
                 activity.applicationContext,
@@ -454,6 +463,10 @@ object PremiumRuntime : PurchasesUpdatedListener {
             activity.runOnUiThread {
                 onResult?.invoke(false, activity.getString(R.string.premium_purchase_already_opening))
             }
+            return
+        }
+
+        if (existingLaunchGeneration != null && !isCurrentPurchaseLaunch(launchGeneration)) {
             return
         }
 
@@ -487,14 +500,16 @@ object PremiumRuntime : PurchasesUpdatedListener {
             AppLogStore.append(
                 activity.applicationContext,
                 "Billing",
-                "Purchase stage=$stage disconnected; resetting Billing client and retrying once"
+                "Purchase stage=$stage disconnected; creating a fresh Billing client and retrying once after setup"
             )
             resetClient()
-            clearPurchaseLaunch(launchGeneration)
+            // Keep the same purchase generation while reconnecting.
+            // This prevents a gap where the UI/runtime can treat the retry as a second independent purchase, and ensureClient() waits for Billing setup to complete before the queries and launchBillingFlow() are attempted again.
             launchPurchaseInternal(
                 activity,
                 productId,
                 retryAfterDisconnect = false,
+                existingLaunchGeneration = launchGeneration,
                 onResult = onResult,
             )
         }
@@ -641,11 +656,13 @@ object PremiumRuntime : PurchasesUpdatedListener {
 
                                     runCatching {
                                         val response = client.launchBillingFlow(activity, flowParams)
+                                        val installer = ReleaseDiagnostics.snapshot(activity).installerPackage
                                         AppLogStore.append(
                                             activity.applicationContext,
                                             "Billing",
                                             "Purchase flow launch code=${response.responseCode} " +
-                                                "message=${response.debugMessage.ifBlank { "-" }}"
+                                                "message=${response.debugMessage.ifBlank { "-" }} " +
+                                                "clientReady=${client.isReady} installer=${installer ?: "-"}"
                                         )
                                         if (BuildConfig.DEBUG) {
                                             Log.d(
@@ -701,6 +718,9 @@ object PremiumRuntime : PurchasesUpdatedListener {
                 }
             },
             onError = { failure ->
+                if (!isCurrentPurchaseLaunch(launchGeneration)) {
+                    return@ensureClient
+                }
                 val diagnostic =
                     "Google Play Billing setup failed code=${failure.responseCode} " +
                         "message=${failure.debugMessage.ifBlank { "-" }}"

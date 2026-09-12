@@ -24,10 +24,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.text.InputType
 import android.view.View
-import android.widget.EditText
-import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -44,6 +41,8 @@ import at.saltyy.switchly.theme.AccentColor
 import at.saltyy.switchly.theme.CustomAccentApplier
 import at.saltyy.switchly.ui.EdgeToEdgeUtils
 import at.saltyy.switchly.ui.ThemeUtils
+import at.saltyy.switchly.ui.dialog.createSecureInputContainer
+import at.saltyy.switchly.ui.dialog.createSecureInputField
 import at.saltyy.switchly.ui.dialog.styleSwitchlyDialogButtons
 import at.saltyy.switchly.util.LocaleHelper
 import at.saltyy.switchly.util.ManagedDevicePolicyHelper
@@ -295,26 +294,14 @@ class AppLockSettingsActivity : AppCompatActivity() {
     }
 
     private fun showPinConfirmationForProtectionDisable() {
-        val input = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            hint = getString(R.string.app_lock_pin_hint_enter)
-            backgroundTintList = AccentColor.getActiveColor(this@AppLockSettingsActivity)
-        }
-        val container = FrameLayout(this).apply {
-            val margin = (24 * resources.displayMetrics.density).toInt()
-            setPadding(margin, 0, margin, 0)
-            addView(
-                input,
-                FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.WRAP_CONTENT
-                )
-            )
-        }
+        val pinField = createSecureInputField(
+            hintText = getString(R.string.app_lock_pin_hint_enter),
+            numeric = true,
+        )
         val dialog = AlertDialog.Builder(this)
             .setTitle(getString(R.string.app_lock_uninstall_disable_auth_title))
             .setMessage(getString(R.string.app_lock_uninstall_disable_auth_message))
-            .setView(container)
+            .setView(createSecureInputContainer(pinField))
             .setPositiveButton(getString(R.string.app_lock_uninstall_disable_action), null)
             .setNegativeButton(getString(R.string.cancel), null)
             .create()
@@ -322,7 +309,7 @@ class AppLockSettingsActivity : AppCompatActivity() {
         dialog.setOnShowListener {
             dialog.styleSwitchlyDialogButtons()
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                if (!AppLockStore.matchesPin(this, input.text?.toString().orEmpty())) {
+                if (!AppLockStore.matchesPin(this, pinField.input.text?.toString().orEmpty())) {
                     Toast.makeText(this, R.string.app_lock_pin_incorrect, Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
@@ -361,25 +348,58 @@ class AppLockSettingsActivity : AppCompatActivity() {
         enableAfter: Boolean = false,
         enableUninstallProtectionAfter: Boolean = false,
     ) {
-        val input = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            hint = getString(R.string.app_lock_pin_hint_new)
-            backgroundTintList = AccentColor.getActiveColor(this@AppLockSettingsActivity)
+        if (AppLockStore.hasPin(this)) {
+            showCurrentAppPinForChange {
+                showNewAppPinDialog(enableAfter, enableUninstallProtectionAfter)
+            }
+        } else {
+            showNewAppPinDialog(enableAfter, enableUninstallProtectionAfter)
         }
+    }
 
-        val container = FrameLayout(this).apply {
-            val margin = (24 * resources.displayMetrics.density).toInt()
-            setPadding(margin, 0, margin, 0)
-            addView(input, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT
-            ))
-        }
-
+    private fun showCurrentAppPinForChange(onVerified: () -> Unit) {
+        val currentField = createSecureInputField(
+            hintText = getString(R.string.app_lock_pin_hint_enter),
+            numeric = true,
+        )
         val dialog = AlertDialog.Builder(this)
-            .setTitle(getString(R.string.app_lock_pin_title))
+            .setTitle(getString(R.string.app_lock_change_pin_title))
+            .setMessage(getString(R.string.app_lock_change_pin_verify_message))
+            .setView(createSecureInputContainer(currentField))
+            .setPositiveButton(getString(R.string.continue_label), null)
+            .setNegativeButton(getString(R.string.cancel), null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.styleSwitchlyDialogButtons()
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (!AppLockStore.matchesPin(this, currentField.input.text?.toString().orEmpty())) {
+                    Toast.makeText(this, R.string.app_lock_pin_incorrect, Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                dialog.dismiss()
+                onVerified()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showNewAppPinDialog(
+        enableAfter: Boolean,
+        enableUninstallProtectionAfter: Boolean,
+    ) {
+        val pinField = createSecureInputField(
+            hintText = getString(R.string.app_lock_pin_hint_new),
+            numeric = true,
+        )
+        val confirmField = createSecureInputField(
+            hintText = getString(R.string.app_lock_pin_hint_confirm),
+            numeric = true,
+        )
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(getString(if (AppLockStore.hasPin(this)) R.string.app_lock_change_pin_title else R.string.app_lock_set_pin_title))
             .setMessage(getString(R.string.app_lock_pin_message))
-            .setView(container)
+            .setView(createSecureInputContainer(pinField, confirmField))
             .setPositiveButton(getString(R.string.save), null)
             .setNegativeButton(getString(R.string.cancel), null)
             .create()
@@ -387,46 +407,102 @@ class AppLockSettingsActivity : AppCompatActivity() {
         dialog.setOnShowListener {
             dialog.styleSwitchlyDialogButtons()
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val pin = input.text?.toString()?.trim().orEmpty()
+                val pin = pinField.input.text?.toString()?.trim().orEmpty()
+                val confirmPin = confirmField.input.text?.toString()?.trim().orEmpty()
                 if (pin.length < 4) {
                     Toast.makeText(this, R.string.app_lock_pin_too_short, Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
-                AppLockStore.setPin(this, pin)
-                if (enableAfter) {
-                    AppLockStore.setEnabled(this, true)
+                if (pin != confirmPin) {
+                    Toast.makeText(this, R.string.app_lock_pin_mismatch, Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
                 }
+                AppLockStore.setPin(this, pin)
+                if (enableAfter) AppLockStore.setEnabled(this, true)
                 Toast.makeText(this, R.string.app_lock_pin_set, Toast.LENGTH_SHORT).show()
                 dialog.dismiss()
                 refreshUi()
-                if (enableUninstallProtectionAfter) {
-                    enableStrictProtection()
-                }
+                if (enableUninstallProtectionAfter) enableStrictProtection()
             }
         }
         dialog.show()
     }
 
     private fun showEmergencyPinDialog() {
-        val input = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            hint = getString(R.string.emergency_pin_choose_hint)
-            backgroundTintList = AccentColor.getActiveColor(this@AppLockSettingsActivity)
+        if (EmergencyPinStore.hasPin(this)) {
+            showCurrentEmergencyPinForChange { showNewEmergencyPinDialog() }
+        } else {
+            showNewEmergencyPinDialog()
+        }
+    }
+
+    private fun showCurrentEmergencyPinForChange(onVerified: () -> Unit) {
+        val currentField = createSecureInputField(
+            hintText = getString(R.string.emergency_pin_enter_current_hint),
+            numeric = true,
+        )
+        val builder = AlertDialog.Builder(this)
+            .setTitle(getString(R.string.emergency_pin_enter_current_title))
+            .setMessage(getString(R.string.emergency_pin_change_verify_message))
+            .setView(createSecureInputContainer(currentField))
+            .setPositiveButton(getString(R.string.continue_label), null)
+            .setNegativeButton(getString(R.string.cancel), null)
+
+        if (EmergencyPinStore.canResetWithoutCurrentPin(this)) {
+            builder.setNeutralButton(getString(R.string.emergency_pin_reset_action), null)
         }
 
-        val container = FrameLayout(this).apply {
-            val margin = (24 * resources.displayMetrics.density).toInt()
-            setPadding(margin, 0, margin, 0)
-            addView(input, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT
-            ))
+        val dialog = builder.create()
+
+        dialog.setOnShowListener {
+            dialog.styleSwitchlyDialogButtons()
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (!EmergencyPinStore.matchesPin(this, currentField.input.text?.toString().orEmpty())) {
+                    Toast.makeText(this, R.string.emergency_pin_incorrect, Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                dialog.dismiss()
+                onVerified()
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
+                dialog.dismiss()
+                showResetEmergencyPinConfirmation()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showResetEmergencyPinConfirmation() {
+        if (!EmergencyPinStore.canResetWithoutCurrentPin(this)) {
+            Toast.makeText(this, R.string.emergency_pin_reset_requires_disabled, Toast.LENGTH_LONG).show()
+            return
         }
 
         val dialog = AlertDialog.Builder(this)
+            .setTitle(getString(R.string.emergency_pin_reset_title))
+            .setMessage(getString(R.string.emergency_pin_reset_message))
+            .setNegativeButton(getString(R.string.cancel), null)
+            .setPositiveButton(getString(R.string.emergency_pin_reset_action)) { _, _ ->
+                showNewEmergencyPinDialog(resetWithoutCurrentPin = true)
+            }
+            .create()
+        dialog.setOnShowListener { dialog.styleSwitchlyDialogButtons() }
+        dialog.show()
+    }
+
+    private fun showNewEmergencyPinDialog(resetWithoutCurrentPin: Boolean = false) {
+        val pinField = createSecureInputField(
+            hintText = getString(R.string.emergency_pin_choose_hint),
+            numeric = true,
+        )
+        val confirmField = createSecureInputField(
+            hintText = getString(R.string.emergency_pin_confirm_hint),
+            numeric = true,
+        )
+        val dialog = AlertDialog.Builder(this)
             .setTitle(getString(R.string.emergency_pin_title))
             .setMessage(getString(R.string.emergency_pin_message))
-            .setView(container)
+            .setView(createSecureInputContainer(pinField, confirmField))
             .setPositiveButton(getString(R.string.save), null)
             .setNegativeButton(getString(R.string.cancel), null)
             .create()
@@ -434,13 +510,26 @@ class AppLockSettingsActivity : AppCompatActivity() {
         dialog.setOnShowListener {
             dialog.styleSwitchlyDialogButtons()
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val pin = input.text?.toString()?.trim().orEmpty()
+                val pin = pinField.input.text?.toString()?.trim().orEmpty()
+                val confirmPin = confirmField.input.text?.toString()?.trim().orEmpty()
                 if (pin.length < 4) {
                     Toast.makeText(this, R.string.emergency_pin_too_short, Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
-                EmergencyPinStore.setPin(this, pin)
-                Toast.makeText(this, R.string.emergency_pin_changed, Toast.LENGTH_SHORT).show()
+                if (pin != confirmPin) {
+                    Toast.makeText(this, R.string.emergency_pin_mismatch, Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                if (resetWithoutCurrentPin) {
+                    if (!EmergencyPinStore.resetPinWhenFullyDisabled(this, pin)) {
+                        Toast.makeText(this, R.string.emergency_pin_reset_requires_disabled, Toast.LENGTH_LONG).show()
+                        return@setOnClickListener
+                    }
+                    Toast.makeText(this, R.string.emergency_pin_reset_done, Toast.LENGTH_SHORT).show()
+                } else {
+                    EmergencyPinStore.setPin(this, pin)
+                    Toast.makeText(this, R.string.emergency_pin_changed, Toast.LENGTH_SHORT).show()
+                }
                 dialog.dismiss()
             }
         }

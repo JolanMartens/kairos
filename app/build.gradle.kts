@@ -12,8 +12,8 @@ plugins {
     id("com.google.firebase.crashlytics") apply false
 }
 
-val switchlyVersionCode = 228
-val switchlyVersionName = "2.2.8"
+val switchlyVersionCode = 229
+val switchlyVersionName = "2.2.9"
 
 val switchlySecretPropertiesFile = rootProject.file("signing.properties")
 val switchlySecretProperties = Properties().apply {
@@ -207,8 +207,12 @@ android {
         create("offline") {
             dimension = "services"
 
-            configure<CrashlyticsExtension> {
-                mappingFileUploadEnabled = false
+            // Crashlytics is intentionally not applied in public/offline builds without google-services.json.
+            // Configure the flavor extension only when the plugin is actually present, while still disabling mapping uploads for official offline builds that are configured with Firebase inputs.
+            if (googleServicesJsonExists) {
+                configure<CrashlyticsExtension> {
+                    mappingFileUploadEnabled = false
+                }
             }
 
             buildConfigField("Boolean", "SWITCHLY_FIREBASE_ENABLED", "false")
@@ -234,6 +238,7 @@ android {
     buildFeatures {
         buildConfig = true
         viewBinding = true
+        resValues = true
     }
 
     signingConfigs {
@@ -334,7 +339,11 @@ dependencies {
     add("implementation", "com.google.guava:guava:33.5.0-android")
 
     // Barcode scanning and QR generation
-    add("implementation", "com.google.android.gms:play-services-mlkit-barcode-scanning:18.3.1")
+    // full/firebaseEmail target devices that have Play Services, so they use the unbundled scanner whose model is hosted by Play Services (smaller APK).
+    // offline must work with no Play Services present, so it bundles the model.
+    add("fullImplementation", "com.google.android.gms:play-services-mlkit-barcode-scanning:18.3.1")
+    add("firebaseEmailImplementation", "com.google.android.gms:play-services-mlkit-barcode-scanning:18.3.1")
+    add("offlineImplementation", "com.google.mlkit:barcode-scanning:17.3.0")
     add("implementation", "com.google.zxing:core:3.5.4")
 }
 

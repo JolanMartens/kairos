@@ -473,6 +473,58 @@
                 android:text="@string/toggle_section_mixed_channels_summary" />
 
             <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardManualControlWarning"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:visibility="gone"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/info_24"
+                            app:tint="?attr/colorOnSurface" />
+
+                        <Space
+                            android:layout_width="10dp"
+                            android:layout_height="1dp" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/manual_controls_physical_mode_warning"
+                            android:textAppearance="?attr/textAppearanceBody2" />
+                    </LinearLayout>
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnDisableManualControls"
+                        style="@style/Switchly.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="30dp"
+                        android:layout_marginTop="4dp"
+                        android:text="@string/manual_controls_disable_action" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardMixedChannels"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -1601,6 +1653,61 @@
                             android:textOn=""
                             app:showText="false" />
                     </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="?attr/colorOnSurface"
+                        android:alpha="0.12" />
+
+                    <LinearLayout
+                        android:id="@+id/rowAllowTemporaryPauseProtectionChanges"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:padding="14dp"
+                        android:background="?attr/selectableItemBackground">
+
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/lock_open_24"
+                            app:tint="?attr/colorOnSurface" />
+
+                        <Space
+                            android:layout_width="14dp"
+                            android:layout_height="1dp" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:textAppearance="?attr/textAppearanceBody1"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/pref_allow_temporary_pause_protection_changes_title" />
+
+                            <TextView
+                                android:textAppearance="?attr/textAppearanceBody2"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/pref_allow_temporary_pause_protection_changes_summary" />
+                        </LinearLayout>
+
+                        <com.google.android.material.switchmaterial.SwitchMaterial
+                            android:id="@+id/switchAllowTemporaryPauseProtectionChanges"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textOff=""
+                            android:textOn=""
+                            app:showText="false" />
+                    </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
@@ -1697,7 +1804,6 @@
                                 android:text="@string/pref_home_layout_mode_title" />
 
                             <TextView
-                                android:id="@+id/tvHomeLayoutModeSummary"
                                 android:textAppearance="?attr/textAppearanceBody2"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
@@ -1838,7 +1944,6 @@
                     </LinearLayout>
 
                     <View
-                        android:id="@+id/dividerAfterShowQuickActions"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
                         android:background="?attr/colorOnSurface"
@@ -1894,7 +1999,6 @@
                     </LinearLayout>
 
                     <View
-                        android:id="@+id/dividerAfterShowTemporaryMode"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
                         android:background="?attr/colorOnSurface"
@@ -1950,7 +2054,6 @@
                     </LinearLayout>
 
                     <View
-                        android:id="@+id/dividerAfterLockActiveTemporaryTimer"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
                         android:background="?attr/colorOnSurface"
@@ -2006,7 +2109,6 @@
                     </LinearLayout>
 
                     <View
-                        android:id="@+id/dividerAfterShowActiveDuration"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
                         android:background="?attr/colorOnSurface"
@@ -2354,7 +2456,6 @@
                         </LinearLayout>
 
                         <ImageView
-                            android:id="@+id/ivWidgetBarcodeChevron"
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:alpha="0.55"
@@ -2364,7 +2465,6 @@
                     </LinearLayout>
 
                     <View
-                        android:id="@+id/dividerAfterWidgetBarcode"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
                         android:background="?attr/colorOnSurface"
@@ -2411,7 +2511,6 @@
                         </LinearLayout>
 
                         <ImageView
-                            android:id="@+id/ivWidgetQrChevron"
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:alpha="0.55"
@@ -2421,7 +2520,6 @@
                     </LinearLayout>
 
                     <View
-                        android:id="@+id/dividerAfterWidgetQr"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
                         android:background="?attr/colorOnSurface"
@@ -2468,7 +2566,6 @@
                         </LinearLayout>
 
                         <ImageView
-                            android:id="@+id/ivWidgetNextScheduleChevron"
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:alpha="0.55"
@@ -2478,7 +2575,6 @@
                     </LinearLayout>
 
                     <View
-                        android:id="@+id/dividerAfterWidgetNextSchedule"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
                         android:background="?attr/colorOnSurface"
@@ -2525,7 +2621,6 @@
                         </LinearLayout>
 
                         <ImageView
-                            android:id="@+id/ivWidgetActiveTimerChevron"
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:alpha="0.55"
@@ -2535,7 +2630,6 @@
                     </LinearLayout>
 
                     <View
-                        android:id="@+id/dividerAfterWidgetActiveTimer"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
                         android:background="?attr/colorOnSurface"
@@ -2582,7 +2676,6 @@
                         </LinearLayout>
 
                         <ImageView
-                            android:id="@+id/ivWidgetBlockedNotificationsChevron"
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:alpha="0.55"

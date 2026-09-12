@@ -351,6 +351,7 @@ class FaqActivity : AppCompatActivity() {
                     item(R.string.faq_q_blocked_websites, R.string.faq_a_blocked_websites, R.drawable.language_24),
                     item(R.string.faq_q_website_rule_modes, R.string.faq_a_website_rule_modes, R.drawable.language_24),
                     item(R.string.faq_q_in_app_blocking, R.string.faq_a_in_app_blocking, R.drawable.security_24),
+                    item(R.string.faq_q_whole_app_vs_in_app, R.string.faq_a_whole_app_vs_in_app, R.drawable.apps_24),
                     item(R.string.faq_q_in_app_supported_apps, R.string.faq_a_in_app_supported_apps, R.drawable.apps_24),
                     item(R.string.faq_q_usage_access, R.string.faq_a_usage_access, R.drawable.security_24),
                     item(R.string.faq_q_overlay, R.string.faq_a_overlay, R.drawable.info_24),
@@ -406,6 +407,7 @@ class FaqActivity : AppCompatActivity() {
                     item(R.string.faq_q_schedules_location, R.string.faq_a_schedules_location, R.drawable.location_on_24),
                     item(R.string.faq_q_usage_limit_what, R.string.faq_a_usage_limit_what, R.drawable.info_24),
                     item(R.string.faq_q_usage_limit_set, R.string.faq_a_usage_limit_set, R.drawable.schedule_24),
+                    item(R.string.faq_q_active_session_limit, R.string.faq_a_active_session_limit, R.drawable.schedule_24),
                     item(R.string.faq_q_usage_limit_remove, R.string.faq_a_usage_limit_remove, R.drawable.delete_24)
                 )
             ),
@@ -415,6 +417,11 @@ class FaqActivity : AppCompatActivity() {
                 subtitle = R.string.faq_category_advanced_summary,
                 iconRes = R.drawable.lock_24,
                 items = listOf(
+                    item(R.string.faq_q_switchly_advanced_protection, R.string.faq_a_switchly_advanced_protection, R.drawable.security_24),
+                    item(R.string.faq_q_protection_change_delay, R.string.faq_a_protection_change_delay, R.drawable.schedule_24),
+                    item(R.string.faq_q_pending_protection_changes, R.string.faq_a_pending_protection_changes, R.drawable.info_24),
+                    item(R.string.faq_q_temporary_pause_protection_changes, R.string.faq_a_temporary_pause_protection_changes, R.drawable.lock_open_24),
+                    item(R.string.faq_q_profile_switch_temp_disabled, R.string.faq_a_profile_switch_temp_disabled, R.drawable.switch_account_24),
                     item(R.string.faq_q_uninstall_friction, R.string.faq_a_uninstall_friction, R.drawable.lock_24),
                     item(R.string.faq_q_advanced_mode_open, R.string.faq_a_advanced_mode_open, R.drawable.info_24),
                     item(R.string.faq_q_advanced_mode_device_admin, R.string.faq_a_advanced_mode_device_admin, R.drawable.security_24),

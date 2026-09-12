@@ -24,13 +24,19 @@ import android.content.Context
 import androidx.annotation.StringRes
 import at.saltyy.switchly.R
 import at.saltyy.switchly.data.prefs.SwitchModeStore
+import at.saltyy.switchly.data.prefs.TemporaryPauseProtectionEditStore
 import at.saltyy.switchly.ui.dialog.showAccented
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 object EditingLockGuard {
     fun isLocked(ctx: Context): Boolean {
-        // Emergency Unlock temporarily pauses blocking, but it must not allow permanent changes to protection rules or settings.
-        // Editing becomes available only after Switchly is fully disabled.
+        // Safety default: a temporary pause does not unlock protection configuration.
+        // Users may explicitly opt into edit access during an ACTIVE Temporary Disable or
+        // Emergency Unlock, but that option itself can only be enabled while fully disabled.
+        if (TemporaryPauseProtectionEditStore.allowsProtectionChanges(ctx)) {
+            return false
+        }
+
         return SwitchModeStore.isEnabled(ctx) ||
             SwitchModeStore.isBaseEnabled(ctx) ||
             SwitchModeStore.hasActiveTemporaryOverride(ctx)

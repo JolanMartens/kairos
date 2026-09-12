@@ -18,10 +18,12 @@
     <string name="app_lock_change_pin_summary">Update the PIN used for app access and uninstall-protection changes.</string>
     <string name="app_lock_pin_set">App PIN saved.</string>
     <string name="app_lock_pin_hint_new">New PIN (min. 4 digits)</string>
+    <string name="app_lock_pin_hint_confirm">Confirm new PIN</string>
     <string name="app_lock_pin_hint_enter">Enter app PIN</string>
-    <string name="app_lock_pin_title">Switchly PIN</string>
     <string name="app_lock_pin_message">This PIN can protect Switchly app access and changes to uninstall protection.</string>
     <string name="app_lock_pin_incorrect">Incorrect PIN.</string>
+    <string name="app_lock_pin_mismatch">PINs do not match.</string>
+    <string name="app_lock_change_pin_verify_message">Enter your current App PIN before choosing a new one.</string>
     <string name="app_lock_pin_too_short">PIN must be at least 4 digits.</string>
     <string name="app_lock_unlock_title">Unlock Switchly</string>
     <string name="app_lock_unlock_message">Enter your app PIN or use biometrics to continue.</string>
@@ -44,7 +46,7 @@
     <!-- Emergency PIN and screen title -->
     <!-- ====================================================== -->
     <string name="app_lock_emergency_pin_title">Change emergency PIN</string>
-    <string name="app_lock_emergency_pin_summary">Set the separate PIN used for Emergency Unlock when you need a safe fallback.</string>
+    <string name="app_lock_emergency_pin_summary">Set the separate PIN used only for Emergency Unlock. This is different from your App PIN.</string>
     <string name="app_lock_screen_title">App lock</string>
     <string name="app_lock_strict_protection_title">Uninstall protection</string>
     <string name="app_lock_strict_protection_summary">Uses Android Device Admin for removal protection. On standard Android, an active Device Admin also disables Force Stop; manufacturer behavior can differ. Turning this protection off in Switchly requires your PIN or biometrics.</string>

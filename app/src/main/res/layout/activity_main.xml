@@ -26,7 +26,6 @@
 
     <!-- Content -->
     <androidx.core.widget.NestedScrollView
-        android:id="@+id/scrollMain"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:paddingStart="14dp"
@@ -402,7 +401,6 @@
                         android:orientation="vertical">
 
                         <TextView
-                            android:id="@+id/tvNextScheduleTitle"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="@string/schedules_next_title"

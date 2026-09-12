@@ -183,7 +183,7 @@ To verify locally:
 | Target SDK  | 36                       |
 | JDK         | 17                       |
 | Kotlin      | 2.2+                     |
-| AGP         | 8.9+                     |
+| AGP         | 9.0.1                    |
 
 ---
 
@@ -240,3 +240,4 @@ See:
 ---
 
 **Made with ♥️ and 🍪 by saltyy**
+

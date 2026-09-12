@@ -50,7 +50,7 @@
     <!-- Combined app limit editor -->
     <!-- ====================================================== -->
     <string name="app_limit_editor_subtitle_fmt">%1$s\n%2$s</string>
-    <string name="app_limit_editor_summary">Set any combination here. For example, 4 opens per day with 8 minutes per visit.</string>
+    <string name="app_limit_editor_summary">Set any combination here. Reset mode applies only to Overall time; Minutes per visit always starts fresh when you leave and reopen the app.</string>
     <string name="app_limit_time_hint">Overall time limit (minutes)</string>
     <string name="app_limit_attempts_hint">Opens per day</string>
     <string name="app_limit_per_visit_hint">Minutes per visit</string>
@@ -76,7 +76,7 @@
     <string name="app_usage_detail_subtitle">Usage, limits, and activity</string>
     <string name="website_usage_detail_title">Website usage details</string>
     <string name="website_usage_detail_subtitle">Usage, limit, and rule state</string>
-    <string name="usage_details_info_body">The summary chips show:\n• Usage time\n• App opens\n• Blocks\n\nTap the limits action or a limit card to edit limits. Daily limits reset each day. Session limits reset when Switchly or the active profile starts a new active session.</string>
+    <string name="usage_details_info_body">The summary chips show:\n• Usage time\n• App opens\n• Blocks\n\nTap the limits action or a limit card to edit limits. Daily limits reset each day. Session limits reset only when a new Switchly protection session starts after Switchly was fully disabled. Profile switching, temporary pauses, screen lock and service restarts keep the current session usage.</string>
     <string name="usage_details_limits_section">Limits</string>
     <string name="usage_details_activity_section">Usage over time</string>
     <string name="website_usage_info_title">Website usage details</string>

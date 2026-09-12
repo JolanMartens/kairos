@@ -31,6 +31,7 @@ import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
@@ -57,6 +58,8 @@ import at.saltyy.switchly.util.RelativeTimeFormatter
 import at.saltyy.switchly.util.EditingLockGuard
 import at.saltyy.switchly.util.PackageLaunchIntentCompat
 import at.saltyy.switchly.util.ProtectionEditPolicy
+import at.saltyy.switchly.util.ProtectionChangeGate
+import at.saltyy.switchly.util.ProtectionFeedback
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
@@ -512,10 +515,12 @@ class InAppRulesActivity : AppCompatActivity() {
             requestedSelected = !currentChecked,
         )
         val sw = SwitchCompat(this).apply {
-            isEnabled = prefKey != null && (!readOnly || canToggleWhileLocked)
+            // Keep protected rules tappable while visually greyed so a denied weakening edit can explain the active protection state instead of behaving like a dead control.
+            isEnabled = prefKey != null
             alpha = when {
                 prefKey == null -> 0.52f
                 readOnly && !canToggleWhileLocked -> 0.45f
+                readOnly -> 0.68f
                 else -> 1f
             }
             if (prefKey != null) {
@@ -525,27 +530,39 @@ class InAppRulesActivity : AppCompatActivity() {
                 }
                 setOnCheckedChangeListener { button, checked ->
                     val before = readProfileBool(prefKey)
-                    if (!ProtectionEditPolicy.canChangeSelection(
+                    when (
+                        ProtectionChangeGate.requestInAppSelection(
                             context = this@InAppRulesActivity,
                             profile = currentProfile(),
+                            packageName = packageName,
+                            baseKey = prefKey,
+                            surfaceKey = surface.surfaceKey,
                             allowMode = isInAppAllowMode(),
-                            currentlySelected = before,
+                            currentSelected = before,
                             requestedSelected = checked,
                         )
                     ) {
-                        button.setOnCheckedChangeListener(null)
-                        button.isChecked = before
-                        button.post { render() }
-                        return@setOnCheckedChangeListener
-                    }
-                    writeProfileBool(prefKey, checked)
-                    surface.surfaceKey?.let { surfaceKey ->
-                        setSurfaceRuleForMode(surfaceKey, checked)
-                    }
-                    keepAppAllowedForInAppRule(packageName, prefKey, checked)
-                    BlockingRuntime.ensureRunning(this@InAppRulesActivity)
-                    if (EditingLockGuard.isLocked(this@InAppRulesActivity)) {
-                        button.post { render() }
+                        ProtectionChangeGate.Result.APPLIED -> {
+                            BlockingRuntime.ensureRunning(this@InAppRulesActivity)
+                            if (EditingLockGuard.isLocked(this@InAppRulesActivity)) {
+                                button.post { render() }
+                            }
+                        }
+                        ProtectionChangeGate.Result.QUEUED -> {
+                            button.setOnCheckedChangeListener(null)
+                            button.isChecked = before
+                            ProtectionFeedback.showQueued(this@InAppRulesActivity)
+                            button.post { render() }
+                        }
+                        ProtectionChangeGate.Result.DENIED -> {
+                            button.setOnCheckedChangeListener(null)
+                            button.isChecked = before
+                            EditingLockGuard.showLockedDialog(
+                                this@InAppRulesActivity,
+                                R.string.rules_tighten_only_active_message,
+                            )
+                            button.post { render() }
+                        }
                     }
                 }
             }

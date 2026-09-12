@@ -37,6 +37,7 @@ import android.widget.Button
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -313,10 +314,12 @@ class BlockerActivity : ComponentActivity() {
         if (pkg == "com.google.android.youtube" && (postAckYoutubeHome || postAckYoutubeClose || postAckYoutubeCleanupShorts)) {
             pauseActiveMediaPlayback()
             queuePendingYouTubeHomeRedirect(pkg, postAckYoutubeCleanupShorts, postAckYoutubeCleanupMini)
-            if (postAckYoutubeHome) {
-                // Let the AccessibilityService redirect the currently visible YouTube task.
-                // Launching YouTube from here can restore the last Shorts task on some builds.
-            } else {
+
+            // Do not rely on a future Accessibility event to enforce the redirect.
+            // When the blocker is simply dismissed, some YouTube builds emit no new event and leave the blocked Shorts/Subscriptions surface fully usable underneath.
+            // Open YouTube's Home entry explicitly now; the queued Accessibility cleanup remains as a second layer.
+            val openedHome = bringYouTubeHomeToFront(this)
+            if (!openedHome) {
                 bringPackageToFront(this, pkg)
             }
             BlockingRuntime.ensureRunning(this)
@@ -602,6 +605,33 @@ class BlockerActivity : ComponentActivity() {
                 if (!label.isNullOrEmpty()) putExtra(EXTRA_LABEL, label)
             }
             context.startActivity(i)
+        }
+
+        private fun bringYouTubeHomeToFront(context: Context): Boolean {
+            val flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                Intent.FLAG_ACTIVITY_NO_ANIMATION
+            val candidates = listOf(
+                Intent(Intent.ACTION_VIEW, "https://www.youtube.com/".toUri()).apply {
+                    setPackage("com.google.android.youtube")
+                    addFlags(flags)
+                },
+                Intent(Intent.ACTION_VIEW, "vnd.youtube://www.youtube.com/".toUri()).apply {
+                    setPackage("com.google.android.youtube")
+                    addFlags(flags)
+                },
+            )
+            for (candidate in candidates) {
+                if (runCatching {
+                        context.startActivity(candidate)
+                        true
+                    }.getOrDefault(false)
+                ) {
+                    return true
+                }
+            }
+            return false
         }
 
         private fun bringPackageToFront(context: Context, pkg: String) {

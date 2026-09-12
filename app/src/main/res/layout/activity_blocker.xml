@@ -24,7 +24,6 @@
         app:layout_constraintWidth_max="340dp">
 
         <LinearLayout
-            android:id="@+id/blocker_title_row"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:orientation="horizontal"

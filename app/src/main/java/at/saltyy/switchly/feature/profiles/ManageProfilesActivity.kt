@@ -58,6 +58,7 @@ import at.saltyy.switchly.ui.dialog.showSwitchlyOptionDialog
 import at.saltyy.switchly.ui.dialog.styleSwitchlyDialogButtons
 import at.saltyy.switchly.util.LocaleHelper
 import at.saltyy.switchly.util.EditingLockGuard
+import at.saltyy.switchly.util.ProtectionChangeGate
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -71,6 +72,10 @@ class ManageProfilesActivity : AppCompatActivity() {
     private fun isProfileLockActive(): Boolean {
         return EditingLockGuard.isLocked(this)
     }
+
+    private fun canChangeProfileStructure(): Boolean =
+        ProtectionChangeGate.decision(this, ProtectionChangeGate.Direction.PROTECTED_STRUCTURAL) ==
+            ProtectionChangeGate.Decision.APPLY_NOW
 
     private fun snackRoot(): View {
         return findViewById(android.R.id.content) ?: window.decorView
@@ -213,7 +218,7 @@ class ManageProfilesActivity : AppCompatActivity() {
                 title = getString(R.string.action_set_active_profile),
                 summary = getString(R.string.profile_action_set_active_summary),
                 icon = R.drawable.switch_account_24,
-                enabled = !locked,
+                enabled = canChangeProfileStructure(),
                 perform = { setActiveProfile(name) }
             )
         }
@@ -223,7 +228,7 @@ class ManageProfilesActivity : AppCompatActivity() {
             summary = getString(R.string.destructive_cannot_be_undone),
             icon = R.drawable.delete_24,
             destructive = true,
-            enabled = !locked,
+            enabled = canChangeProfileStructure(),
             perform = { deleteProfile(name) }
         )
 
@@ -362,14 +367,14 @@ class ManageProfilesActivity : AppCompatActivity() {
     }
 
     private fun deleteProfile(name: String) {
-        if (isProfileLockActive()) {
+        if (!canChangeProfileStructure()) {
             return
         }
         AlertDialog.Builder(this)
             .setTitle(R.string.action_delete_profile)
             .setMessage(getString(R.string.delete_profile_confirm, name) + "\n\n" + getString(R.string.destructive_cannot_be_undone))
             .setPositiveButton(R.string.delete) { _, _ ->
-                if (isProfileLockActive()) {
+                if (!canChangeProfileStructure()) {
                     syncProfileLockUi()
                     return@setPositiveButton
                 }
@@ -416,7 +421,7 @@ class ManageProfilesActivity : AppCompatActivity() {
     }
 
     private fun setActiveProfile(name: String) {
-        if (isProfileLockActive()) {
+        if (!canChangeProfileStructure()) {
             return
         }
 

@@ -15,6 +15,17 @@
         <item quantity="other">%d will remain available</item>
     </plurals>
     <string name="app_allow_mode_preview_action">Use mode</string>
+    <string name="app_block_mode_preview_title">Use Block selected?</string>
+    <string name="app_block_mode_preview_body">With the saved Block selected list, %1$s and %2$s.</string>
+    <plurals name="app_block_mode_preview_blocked_count">
+        <item quantity="one">%d app will be blocked</item>
+        <item quantity="other">%d apps will be blocked</item>
+    </plurals>
+    <plurals name="app_block_mode_preview_available_count">
+        <item quantity="one">%d app will remain available</item>
+        <item quantity="other">%d apps will remain available</item>
+    </plurals>
+    <string name="app_block_mode_preview_action">Use mode</string>
 
     <!-- ====================================================== -->
     <!-- List basics -->
@@ -144,6 +155,10 @@
     <string name="app_picker_in_app_rules_chip">In-app</string>
     <string name="app_picker_in_app_rules_pinned_hint">Remove in-app rules first.</string>
     <string name="app_picker_in_app_rules_pinned_toast">Remove in-app rules first.</string>
+    <string name="app_picker_in_app_rules_replace_title">Block entire %1$s?</string>
+    <string name="app_picker_in_app_rules_replace_message">%1$s has active in-app rules in this profile. To block the entire app, Switchly will remove those in-app rules from this profile first.</string>
+    <string name="app_picker_in_app_rules_replace_confirm">Block entire app</string>
+    <string name="app_picker_in_app_rules_replace_done">%1$s is now blocked as a complete app. Its in-app rules were removed from this profile.</string>
 
     <!-- ====================================================== -->
     <!-- Picker row action menu -->

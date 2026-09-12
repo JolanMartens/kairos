@@ -126,6 +126,8 @@ import at.saltyy.switchly.premium.PremiumManager
 import at.saltyy.switchly.theme.AccentColor
 import at.saltyy.switchly.ui.dialog.Dialogs
 import at.saltyy.switchly.ui.dialog.showAccented
+import at.saltyy.switchly.ui.dialog.createSecureInputContainer
+import at.saltyy.switchly.ui.dialog.createSecureInputField
 import at.saltyy.switchly.ui.dialog.styleSwitchlyDialogButtons
 import at.saltyy.switchly.ui.dialog.SwitchlyDialogOption
 import at.saltyy.switchly.ui.dialog.showSwitchlyOptionDialog
@@ -1052,24 +1054,28 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun isProfileSwitchLockedWhileEnabled(): Boolean {
+        // The central editing guard also carries the opt-in policy for active Temporary Disable/Emergency Unlock pauses.
+        // If it says editing is unlocked, profile switching follows.
+        if (!EditingLockGuard.isLocked(this)) {
+            return false
+        }
+
         val enabled = SwitchModeStore.isEnabled(this)
         val temporaryOverrideActive = SwitchModeStore.hasActiveTemporaryOverride(this)
         val emergencyActive = EmergencyBypassStore.isActive(this)
         val emergencyPaused = EmergencyBypassStore.isPaused(this)
-        if (!enabled && !temporaryOverrideActive && !emergencyActive) {
+        if (!enabled && !temporaryOverrideActive && !emergencyActive && !emergencyPaused) {
             return false
         }
 
-        if (temporaryOverrideActive) {
+        // Temporary states keep structural profile changes locked by default.
+        // The optional temporary-pause edit policy is handled above through EditingLockGuard.
+        if (temporaryOverrideActive || emergencyActive || emergencyPaused) {
             return true
         }
 
-        if (emergencyActive) {
-            return false
-        }
-
         val requireNfc = SwitchModeStore.isNfcRequiredForDisable(this)
-        if (requireNfc || (enabled && emergencyPaused)) {
+        if (requireNfc) {
             return true
         }
 
@@ -2649,11 +2655,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showSetEmergencyPinDialog(onSuccess: () -> Unit) {
-        val input = emergencyPinInput(getString(R.string.emergency_pin_choose_hint))
+        val pinField = createSecureInputField(
+            hintText = getString(R.string.emergency_pin_choose_hint),
+            numeric = true,
+        )
+        val confirmField = createSecureInputField(
+            hintText = getString(R.string.emergency_pin_confirm_hint),
+            numeric = true,
+        )
         val dialog = AlertDialog.Builder(this)
             .setTitle(getString(R.string.emergency_pin_title))
             .setMessage(getString(R.string.emergency_pin_message))
-            .setView(emergencyPinContainer(input))
+            .setView(createSecureInputContainer(pinField, confirmField))
             .setPositiveButton(getString(R.string.ok), null)
             .setNegativeButton(getString(R.string.cancel), null)
             .create()
@@ -2661,9 +2674,14 @@ class MainActivity : AppCompatActivity() {
         dialog.setOnShowListener {
             dialog.styleSwitchlyDialogButtons()
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val pin = input.text?.toString()?.trim().orEmpty()
+                val pin = pinField.input.text?.toString()?.trim().orEmpty()
+                val confirmPin = confirmField.input.text?.toString()?.trim().orEmpty()
                 if (pin.length < 4) {
                     Toast.makeText(this, R.string.emergency_pin_too_short, Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                if (pin != confirmPin) {
+                    Toast.makeText(this, R.string.emergency_pin_mismatch, Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
                 EmergencyPinStore.setPin(this, pin)
@@ -2676,11 +2694,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showEnterEmergencyPinDialog(onSuccess: () -> Unit) {
-        val input = emergencyPinInput(getString(R.string.emergency_pin_enter_current_hint))
+        val currentField = createSecureInputField(
+            hintText = getString(R.string.emergency_pin_enter_current_hint),
+            numeric = true,
+        )
         val dialog = AlertDialog.Builder(this)
             .setTitle(getString(R.string.emergency_pin_enter_current_title))
             .setMessage(getString(R.string.emergency_pin_enter_current_message))
-            .setView(emergencyPinContainer(input))
+            .setView(createSecureInputContainer(currentField))
             .setPositiveButton(getString(R.string.ok), null)
             .setNegativeButton(getString(R.string.cancel), null)
             .create()
@@ -2688,7 +2709,7 @@ class MainActivity : AppCompatActivity() {
         dialog.setOnShowListener {
             dialog.styleSwitchlyDialogButtons()
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val pin = input.text?.toString()?.trim().orEmpty()
+                val pin = currentField.input.text?.toString()?.trim().orEmpty()
                 if (!EmergencyPinStore.matchesPin(this, pin)) {
                     Toast.makeText(this, R.string.emergency_pin_incorrect, Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
@@ -2698,28 +2719,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
         dialog.show()
-    }
-
-    private fun emergencyPinInput(hintText: String): EditText {
-        return EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            hint = hintText
-            backgroundTintList = AccentColor.getActiveColor(this@MainActivity)
-        }
-    }
-
-    private fun emergencyPinContainer(input: EditText): FrameLayout {
-        return FrameLayout(this).apply {
-            val margin = (24 * resources.displayMetrics.density).toInt()
-            setPadding(margin, 0, margin, 0)
-            addView(
-                input,
-                FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-            )
-        }
     }
 
     private fun showEmergencyUnlockStartDialog() {
@@ -2893,7 +2892,8 @@ class MainActivity : AppCompatActivity() {
         // Keep locked profile controls clickable so they can show the explanatory dialog instead of silently disabling the dropdown/end icon.
         profileDropdown.isEnabled = true
         rowActiveProfile.isEnabled = true
-        btnPickApps.isEnabled = !appPickingLocked
+        // Keep the locked Rules/App selection entry tappable so openAppPickerIfUnlocked() can show the standard protection dialog instead of making the grey button dead.
+        btnPickApps.isEnabled = true
 
         val profileAlpha = if (profileLocked) 0.5f else 1f
         val appPickingAlpha = if (appPickingLocked) 0.5f else 1f

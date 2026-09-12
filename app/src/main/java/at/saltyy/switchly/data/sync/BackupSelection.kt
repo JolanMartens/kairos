@@ -359,11 +359,16 @@ object BackupCategoryFilter {
     private fun isStrictProtectionPrefsKey(key: String): Boolean =
         key.startsWith("pref_app_lock_") ||
             key == "pref_uninstall_friction" ||
+            key == "pref_allow_protection_changes_during_temporary_pauses" ||
+            key == "protection_change_delay_minutes" ||
             key.startsWith("settings_bypass") ||
             key.startsWith("strict_") ||
             key.startsWith("uninstall_friction")
 
     private fun categoriesForDefaultPrefsKey(key: String): Set<BackupCategory> = when {
+        // Pending delayed mutations are runtime state and must never move to another device/restore.
+        key == "protection_pending_changes_json" -> emptySet()
+
         key.startsWith("usage_limit_reset__") ||
             key.startsWith("usage_limit_min__") ||
             key.startsWith("usage_limit_ever__") ||

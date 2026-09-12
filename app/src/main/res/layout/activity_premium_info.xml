@@ -39,7 +39,6 @@
 
             <!-- Hero -->
             <com.google.android.material.card.MaterialCardView
-                android:id="@+id/cardPremiumHero"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
@@ -137,6 +136,17 @@
                             android:ellipsize="end" />
                     </LinearLayout>
 
+                    <TextView
+                        android:id="@+id/tvPremiumMessage"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:accessibilityLiveRegion="polite"
+                        android:lineSpacingExtra="2dp"
+                        android:textColor="?attr/colorError"
+                        android:textSize="13sp"
+                        android:visibility="gone" />
+
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnRedeemPremiumCode"
                         style="@style/Switchly.OutlinedButton"
@@ -150,7 +160,6 @@
 
             <!-- Included in Premium header -->
             <TextView
-                android:id="@+id/tvActiveHeader"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
@@ -161,7 +170,6 @@
 
             <!-- NFC -->
             <com.google.android.material.card.MaterialCardView
-                android:id="@+id/cardNfc"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
@@ -179,7 +187,6 @@
                     android:padding="12dp">
 
                     <TextView
-                        android:id="@+id/tvNfcTitle"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/premium_nfc_title"
@@ -190,7 +197,6 @@
                         app:drawableStartCompat="@drawable/nfc_24" />
 
                     <TextView
-                        android:id="@+id/tvNfcDesc"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
@@ -203,7 +209,6 @@
 
             <!-- Themes -->
             <com.google.android.material.card.MaterialCardView
-                android:id="@+id/cardThemes"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
@@ -221,7 +226,6 @@
                     android:padding="12dp">
 
                     <TextView
-                        android:id="@+id/tvOtherTitle2"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/premium_unlock_title"
@@ -232,7 +236,6 @@
                         app:drawableStartCompat="@drawable/palette_24" />
 
                     <TextView
-                        android:id="@+id/tvOtherDesc2"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
@@ -263,7 +266,6 @@
                     android:padding="12dp">
 
                     <TextView
-                        android:id="@+id/tvOtherTitle3"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/premium_automation_title"
@@ -274,7 +276,6 @@
                         app:drawableStartCompat="@drawable/schedule_24" />
 
                     <TextView
-                        android:id="@+id/tvOtherDesc3"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
@@ -287,7 +288,6 @@
 
             <!-- Statistics & Insights (Premium) -->
             <com.google.android.material.card.MaterialCardView
-                android:id="@+id/cardIncludedStats"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
@@ -305,7 +305,6 @@
                     android:padding="12dp">
 
                     <TextView
-                        android:id="@+id/tvOtherTitle1"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/premium_stats_title"
@@ -316,7 +315,6 @@
                         app:drawableStartCompat="@drawable/bar_chart_24" />
 
                     <TextView
-                        android:id="@+id/tvOtherDesc1"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"

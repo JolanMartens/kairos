@@ -1,11 +1,13 @@
 # Switchly APK variants
 Switchly currently uses one Android app module with product flavors for service/payment behavior.
 
-| Flavor | Firebase | Google Sign-In | Play Billing | External/direct payment | Redeem codes | Intended use |
-| --- | --- | --- | --- | --- | --- | --- |
-| `full` | Yes | Yes | Yes | No | Hidden | Google Play/official full build |
-| `firebaseEmail` | Yes | No | No | Yes | Online Switchly redeem codes | Direct/Firebase build |
-| `offline` | No | No | No | No | Optional private local allowlist | Offline/file-backup-only build |
+| Flavor | Firebase | Google Sign-In | Play Billing | Scanner model | External/direct payment | Redeem codes | Intended use |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `full` | Yes | Yes | Yes | Play Services-backed ML Kit | No | Hidden | Google Play/official full build |
+| `firebaseEmail` | Yes | No | No | Play Services-backed ML Kit | Yes | Online Switchly redeem codes | Direct/Firebase build |
+| `offline` | No | No | No | Bundled ML Kit model | No | Optional private local allowlist | Offline/file-backup-only build |
+
+The `offline` flavor bundles the ML Kit barcode/QR scanning model in the APK so scanning works without Google Play Services. The `full` and `firebaseEmail` flavors keep the smaller Play Services-backed scanner artifact.
 
 Public/offline validation without Firebase or signing secrets:
 ```bash

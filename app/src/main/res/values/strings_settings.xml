@@ -21,7 +21,6 @@
     <string name="settings_section_reliability">Permissions &amp; reliability</string>
     <string name="settings_section_data">Account &amp; data</string>
     <string name="settings_section_help">Help &amp; about</string>
-    <string name="settings_section_developer">Developer</string>
 
     <!-- ====================================================== -->
     <!-- Controls -->
@@ -81,5 +80,7 @@
     <string name="pref_reset_app_data_confirm_title">Delete all Switchly data?</string>
     <string name="pref_reset_app_data_confirm_message">This will remove all local profiles, rules, statistics, paired tags and settings on this device. Cloud backups are not deleted automatically.</string>
     <string name="pref_reset_app_data_done">All local data was cleared.</string>
+
+    <string name="protection_change_queued">This protection-reducing change is queued and will apply after the configured delay.</string>
 
 </resources>

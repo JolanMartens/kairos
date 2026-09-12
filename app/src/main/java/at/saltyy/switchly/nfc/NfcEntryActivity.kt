@@ -139,13 +139,9 @@ class NfcEntryActivity : Activity() {
             return
         }
 
-        // Respect user-selected control mode.
-        if (fromNfc && !AutomationModeStore.isNfcAllowed(this)) {
-            NfcDiagnosticsStore.recordFailure(this, "nfc_channel_disabled")
-            ScanFeedback.error(this, "NFC", "control_mode_blocked", getString(R.string.mode_blocked_nfc_action))
-            finish()
-            return
-        }
+        // QR/barcode are trusted internal scans, so their control-mode gate can run immediately.
+        // NFC is different: Android may dispatch unrelated contactless cards and other tags to this activity.
+        // Resolve a real Switchly action or paired UID first so those foreign tags stay silent instead of producing a misleading control-mode warning.
         if (fromBarcode && !AutomationModeStore.isBarcodeAllowed(this)) {
             ScanFeedback.error(this, "Barcode", "control_mode_blocked", getString(R.string.mode_blocked_barcode_action))
             finish()
@@ -182,6 +178,12 @@ class NfcEntryActivity : Activity() {
                 if (pairedUidsEnabled && pairedUids.isNotEmpty() && seenUid.isNotBlank() &&
                     pairedUids.any { it.equals(seenUid, ignoreCase = true) } &&
                     NfcUidPairingStore.supportsUidOnlyAction(this, seenUid)) {
+                    if (!AutomationModeStore.isNfcAllowed(this)) {
+                        NfcDiagnosticsStore.recordFailure(this, "nfc_channel_disabled")
+                        ScanFeedback.error(this, "NFC", "control_mode_blocked", getString(R.string.mode_blocked_nfc_action))
+                        finish()
+                        return
+                    }
                     NfcScanCountStore.incrementToday(this)
                     val finishAfterHandling = handlePairedUidAction(tag, seenUid)
                     if (finishAfterHandling) {
@@ -198,7 +200,7 @@ class NfcEntryActivity : Activity() {
                     else -> "no_switchly_action_uid_action_disabled"
                 }
                 NfcDiagnosticsStore.recordFailure(this, reason)
-                ScanFeedback.error(this, "NFC", "not_linked", getString(R.string.scan_error_nfc_not_linked))
+                AppLogStore.append(this, "NFC", "Ignored unrelated/unpaired NFC tag: $reason")
                 finish()
                 return
             }
@@ -223,6 +225,14 @@ class NfcEntryActivity : Activity() {
         }
 
         if (fromNfc) {
+            // At this point NFC has been positively identified as a Switchly action.
+            // Only now should the selected control mode be allowed to reject it with user-visible feedback.
+            if (!AutomationModeStore.isNfcAllowed(this)) {
+                NfcDiagnosticsStore.recordFailure(this, "nfc_channel_disabled")
+                ScanFeedback.error(this, "NFC", "control_mode_blocked", getString(R.string.mode_blocked_nfc_action))
+                finish()
+                return
+            }
             NfcScanCountStore.incrementToday(this)
         }
 

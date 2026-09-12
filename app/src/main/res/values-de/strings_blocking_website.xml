@@ -19,7 +19,7 @@
     <string name="blocked_websites_empty_body">Füge eine Website hinzu, die dieses Profil blockieren soll.</string>
     <string name="empty_action_add_first_website">Erste Website hinzufügen</string>
     <string name="website_rules_info_title">Website-Regeln</string>
-    <string name="website_rules_info_body">Website-Regeln gelten nur für das ausgewählte Profil.\n\nWähle einen Modus:\n• Ausgewählte blockieren: Aktivierte Domains werden blockiert.\n• Ausgewählte erlauben: Aktivierte Domains bleiben verfügbar; andere erkannte Websites werden blockiert.\n\nMit der Checkbox neben einer Domain kannst du ihre Regel pausieren oder fortsetzen, ohne sie zu löschen. Switchly erkennt sichtbare URLs in unterstützten Browsern mithilfe der Bedienungshilfe. Browser-Updates und Datenschutzfunktionen können die Erkennung beeinflussen.\n\nDie aktuelle Kompatibilitätsliste und Hilfe zur Fehlerbehebung findest du im Hilfebereich.</string>
+    <string name="website_rules_info_body">Website-Regeln gelten nur für das ausgewählte Profil.\n\nWähle einen Modus:\n• Ausgewählte blockieren: Aktivierte Domains oder Pfade werden blockiert.\n• Ausgewählte erlauben: Aktivierte Domains bleiben verfügbar; andere erkannte Websites werden blockiert.\n\n„Ausgewählte blockieren“ unterstützt auch Pfadregeln wie youtube.com/shorts/*; * steht für beliebigen Pfadtext und ? für genau ein Zeichen. Pfadregeln gelten derzeit nur für „Immer blockieren“ und benötigen einen Browser, der den sichtbaren Seitenpfad bereitstellt. Reine Domain-Regeln behalten die bisherigen Kompatibilitäts-Fallbacks.\n\nMit der Checkbox neben einer Regel kannst du sie pausieren oder fortsetzen, ohne sie zu löschen. Switchly erkennt sichtbare URLs in unterstützten Browsern mithilfe der Bedienungshilfe. Browser-Updates und Datenschutzfunktionen können die Erkennung beeinflussen.\n\nDie aktuelle Kompatibilitätsliste und Hilfe zur Fehlerbehebung findest du im Hilfebereich.</string>
     <string name="website_rule_mode_title">Website-Regelmodus</string>
     <string name="website_rule_mode_block_summary">Ausgewählte aktivierte Websites werden blockiert, solange dieses Profil aktiv ist.</string>
     <string name="website_rule_mode_allow_summary">Ausgewählte aktivierte Websites sind erlaubt. Andere Websites werden blockiert, solange dieses Profil aktiv ist.</string>
@@ -29,7 +29,9 @@
     <!-- Rule editor -->
     <!-- ====================================================== -->
     <string name="add_website_rule_title">Website-Regel hinzufügen</string>
-    <string name="domain_rule_hint_example">example.com</string>
+    <string name="domain_rule_hint_example">example.com oder youtube.com/shorts/*</string>
+    <string name="website_path_rules_block_mode_only">Pfadregeln sind nur im Modus „Ausgewählte blockieren“ verfügbar.</string>
+    <string name="website_path_rules_hard_block_only">Pfadregeln unterstützen derzeit nur „Immer blockieren“.</string>
     <string name="domain_required">Bitte gib eine Domain ein.</string>
     <string name="rule_type">Regeltyp</string>
     <string name="rule_block_always">Immer blockieren</string>

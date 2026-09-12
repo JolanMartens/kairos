@@ -52,13 +52,6 @@
     <!-- ====================================================== -->
     <!-- Developer mode -->
     <!-- ====================================================== -->
-    <string name="developer_mode_title">Developer-Tools</string>
     <string name="developer_mode_unlocked_toast">Developer-Modus freigeschaltet</string>
-    <string name="developer_mode_settings_summary">Öffnet ADB- und Device-Owner-Tools, solange der Developer-Modus aktiviert ist.</string>
-    <string name="developer_mode_enabled_short">Ein</string>
-    <string name="developer_mode_disabled_short">Aus</string>
-    <string name="developer_mode_enable_action">Developer-Modus einschalten</string>
-    <string name="developer_mode_disable_action">Developer-Modus ausschalten</string>
-    <string name="developer_mode_disabled_toast">Developer-Modus ausgeschaltet</string>
 
 </resources>

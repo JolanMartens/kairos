@@ -44,6 +44,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import at.saltyy.switchly.R
@@ -55,6 +56,7 @@ import at.saltyy.switchly.data.prefs.InAppRuleStore
 import at.saltyy.switchly.data.prefs.ProfileRuleModeStore
 import at.saltyy.switchly.data.prefs.SessionLimitStore
 import at.saltyy.switchly.data.prefs.UsageLimitStore
+import at.saltyy.switchly.data.prefs.UsageLimitResetStore
 import at.saltyy.switchly.feature.settings.ManageBlockedWebsitesActivity
 import at.saltyy.switchly.feature.settings.InAppRulesActivity
 import at.saltyy.switchly.feature.usage.QuickLimitDialogs
@@ -74,10 +76,11 @@ import at.saltyy.switchly.util.EditingLockGuard
 import at.saltyy.switchly.util.LocaleHelper
 import at.saltyy.switchly.util.PackageLaunchIntentCompat
 import at.saltyy.switchly.util.ProtectionEditPolicy
+import at.saltyy.switchly.util.ProtectionChangeGate
+import at.saltyy.switchly.util.ProtectionFeedback
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
-import com.google.android.material.color.MaterialColors
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputLayout
@@ -273,6 +276,7 @@ class AppPickerActivity : AppCompatActivity() {
             },
             onWebsiteRulesClicked = { app -> openWebsiteRulesFromPicker(app) },
             onInAppRulesClicked = { app -> openInAppRulesFromPicker(app) },
+            onPinnedInAppRulesClicked = { app -> showReplaceInAppRulesWithWholeAppBlockDialog(app) },
             onRowActionsClicked = { app, hasWebsiteRules, hasInAppRules ->
                 showPickerRowActions(app, hasWebsiteRules, hasInAppRules)
             },
@@ -330,6 +334,7 @@ class AppPickerActivity : AppCompatActivity() {
                     },
                     onWebsiteRulesClicked = { app -> openWebsiteRulesFromPicker(app) },
                     onInAppRulesClicked = { app -> openInAppRulesFromPicker(app) },
+                    onPinnedInAppRulesClicked = { app -> showReplaceInAppRulesWithWholeAppBlockDialog(app) },
                     onRowActionsClicked = { app, hasWebsiteRules, hasInAppRules ->
                         showPickerRowActions(app, hasWebsiteRules, hasInAppRules)
                     },
@@ -595,7 +600,29 @@ class AppPickerActivity : AppCompatActivity() {
                     .setPositiveButton(R.string.app_allow_mode_preview_action) { _, _ -> applyRequestedMode() }
                     .showAccented()
             } else {
-                applyRequestedMode()
+                group.check(R.id.btnAllowSelectedMode)
+                val blockedCount = ProfileStore.getBlockedForProfile(this, activeProfile).size
+                val availableCount = (adapter.itemCount - blockedCount).coerceAtLeast(0)
+                AlertDialog.Builder(this)
+                    .setTitle(R.string.app_block_mode_preview_title)
+                    .setMessage(
+                        getString(
+                            R.string.app_block_mode_preview_body,
+                            resources.getQuantityString(
+                                R.plurals.app_block_mode_preview_blocked_count,
+                                blockedCount,
+                                blockedCount,
+                            ),
+                            resources.getQuantityString(
+                                R.plurals.app_block_mode_preview_available_count,
+                                availableCount,
+                                availableCount,
+                            ),
+                        )
+                    )
+                    .setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.app_block_mode_preview_action) { _, _ -> applyRequestedMode() }
+                    .showAccented()
             }
         }
 
@@ -650,6 +677,111 @@ class AppPickerActivity : AppCompatActivity() {
             showCancelButton = false
         ) { index ->
             actions.getOrNull(index)?.second?.invoke()
+        }
+    }
+
+    private fun showReplaceInAppRulesWithWholeAppBlockDialog(app: AppEntry) {
+        val profile = currentProfile?.takeIf { it.isNotBlank() }
+        if (profile == null) {
+            Toast.makeText(this, R.string.select_profile_first, Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        if (!InAppRuleStore.hasEnabledRulesForPackage(this, profile, app.packageName)) {
+            adapter.notifyPkgChanged(app.packageName)
+            return
+        }
+
+        // Keep this confirmation deliberately simple.
+        // The previous custom form layout duplicated dialog-button styling inside the content area and could wrap/stack badly on smaller screens.
+        // Use the native Material dialog button bar: primary action on the left, Cancel on the right, with no third action competing for space.
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(getString(R.string.app_picker_in_app_rules_replace_title, app.label))
+            .setMessage(getString(R.string.app_picker_in_app_rules_replace_message, app.label))
+            .setNeutralButton(R.string.app_picker_in_app_rules_replace_confirm, null)
+            .setNegativeButton(R.string.cancel, null)
+            .showAccented()
+
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.let { blockEntireButton ->
+            val accent = AccentColor.getAccentColorInt(this)
+            val onAccent = if (ColorUtils.calculateLuminance(accent) > 0.5) Color.BLACK else Color.WHITE
+            blockEntireButton.setTextColor(onAccent)
+            blockEntireButton.backgroundTintList = ColorStateList.valueOf(accent)
+            blockEntireButton.setOnClickListener {
+                dialog.dismiss()
+                ensureAppCanBeManaged(app) {
+                    replaceInAppRulesWithWholeAppBlock(app)
+                }
+            }
+        }
+    }
+
+    private fun replaceInAppRulesWithWholeAppBlock(app: AppEntry) {
+        val profile = currentProfile?.takeIf { it.isNotBlank() }
+        if (profile == null) {
+            Toast.makeText(this, R.string.select_profile_first, Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        if (!InAppRuleStore.hasEnabledRulesForPackage(this, profile, app.packageName)) {
+            adapter.notifyPkgChanged(app.packageName)
+            return
+        }
+
+        val allowMode = currentRuleMode == ProfileRuleModeStore.MODE_ALLOW_SELECTED
+        val original = AppBlockSafety.sanitizeManagedPackages(this, selectedPackagesForCurrentMode(profile))
+        val requested = if (allowMode) {
+            original - app.packageName
+        } else {
+            original + app.packageName
+        }
+
+        val canApplyNow = ProtectionEditPolicy.canSaveSelection(
+            context = this,
+            profile = profile,
+            allowMode = allowMode,
+            original = original,
+            requested = requested,
+            allowInactiveProfile = allowLockedProfileStrictEdits,
+        ) && ProtectionChangeGate.appSelectionDecision(
+            context = this,
+            allowMode = allowMode,
+            original = original,
+            requested = requested,
+        ) == ProtectionChangeGate.Decision.APPLY_NOW
+
+        if (!canApplyNow) {
+            EditingLockGuard.showLockedDialog(this, R.string.rules_tighten_only_active_message)
+            syncReadOnlyUi()
+            return
+        }
+
+        when (
+            ProtectionChangeGate.requestAppSelection(
+                context = this,
+                profile = profile,
+                allowMode = allowMode,
+                original = original,
+                requested = requested,
+            )
+        ) {
+            ProtectionChangeGate.Result.APPLIED -> {
+                InAppRuleStore.clearRulesForPackage(this, profile, app.packageName)
+                originalManagedPackages = AppBlockSafety.sanitizeManagedPackages(this, selectedPackagesForCurrentMode(profile))
+                adapter.setManagedPackage(app.packageName, selected = !allowMode)
+                BlockingRuntime.ensureRunning(this)
+                Toast.makeText(
+                    this,
+                    getString(R.string.app_picker_in_app_rules_replace_done, app.label),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+
+            ProtectionChangeGate.Result.QUEUED,
+            ProtectionChangeGate.Result.DENIED -> {
+                EditingLockGuard.showLockedDialog(this, R.string.rules_tighten_only_active_message)
+                syncReadOnlyUi()
+            }
         }
     }
 
@@ -881,13 +1013,28 @@ class AppPickerActivity : AppCompatActivity() {
             syncReadOnlyUi()
             return
         }
-        if (allowMode) {
-            ProfileStore.setAllowedForProfile(this, profile, managed)
-        } else {
-            ProfileStore.setBlockedForProfile(this, profile, managed)
+        when (
+            ProtectionChangeGate.requestAppSelection(
+                context = this,
+                profile = profile,
+                allowMode = allowMode,
+                original = originalManagedPackages,
+                requested = managed,
+            )
+        ) {
+            ProtectionChangeGate.Result.APPLIED -> {
+                BlockingRuntime.ensureRunning(this)
+                finish()
+            }
+            ProtectionChangeGate.Result.QUEUED -> {
+                BlockingRuntime.ensureRunning(this)
+                ProtectionFeedback.showQueued(this, afterDismiss = ::finish)
+            }
+            ProtectionChangeGate.Result.DENIED -> {
+                EditingLockGuard.showLockedDialog(this, R.string.rules_tighten_only_active_message)
+                syncReadOnlyUi()
+            }
         }
-        BlockingRuntime.ensureRunning(this)
-        finish()
     }
 
     private fun ensureAppCanBeManaged(app: AppEntry, onAllowed: () -> Unit) {
@@ -949,10 +1096,6 @@ class AppPickerActivity : AppCompatActivity() {
                 return@ensureAppCanBeManaged
             }
 
-            if (EditingLockGuard.isLocked(this)) {
-                return@ensureAppCanBeManaged
-            }
-
             val presets = listOf(0, 3, 5, 10, 15, 30, 45, 60, 90, 120)
             val labels = presets.map { m ->
                 if (m == 0) {
@@ -979,10 +1122,9 @@ class AppPickerActivity : AppCompatActivity() {
             ) { which ->
                 if (which < presets.size) {
                     val chosen = presets[which]
-                    SessionLimitStore.setLimitMinutes(this, profile, app.packageName, chosen)
-
-                    BlockingRuntime.ensureRunning(this)
-                    adapter.notifyPkgChanged(app.packageName)
+                    applySessionLimitChange(profile, app.packageName, chosen) {
+                        adapter.notifyPkgChanged(app.packageName)
+                    }
                 } else {
                     showCustomSessionMinutesInput(app)
                 }
@@ -1024,16 +1166,39 @@ class AppPickerActivity : AppCompatActivity() {
                         return@setPositiveButton
                     }
 
-                    if (EditingLockGuard.isLocked(this)) {
-                        return@setPositiveButton
+                    applySessionLimitChange(profile, app.packageName, m) {
+                        adapter.notifyPkgChanged(app.packageName)
                     }
-
-                    SessionLimitStore.setLimitMinutes(this, profile, app.packageName, m)
-
-                    BlockingRuntime.ensureRunning(this)
-                    adapter.notifyPkgChanged(app.packageName)
                 }
                 .showAccented()
+        }
+    }
+
+    private fun applySessionLimitChange(
+        profile: String,
+        packageName: String,
+        minutes: Int,
+        onChanged: () -> Unit,
+    ) {
+        when (
+            ProtectionChangeGate.requestAppLimits(
+                context = this,
+                profile = profile,
+                packageName = packageName,
+                requestedTimeMinutes = UsageLimitStore.getLimitMinutes(this, profile, packageName),
+                requestedAttempts = AttemptLimitStore.getLimitAttempts(this, profile, packageName),
+                requestedPerVisitMinutes = minutes.coerceAtLeast(0),
+                requestedResetMode = UsageLimitResetStore.getMode(this, profile, packageName),
+            )
+        ) {
+            ProtectionChangeGate.Result.APPLIED -> onChanged()
+            ProtectionChangeGate.Result.QUEUED -> {
+                ProtectionFeedback.showQueued(this)
+                onChanged()
+            }
+            ProtectionChangeGate.Result.DENIED -> {
+                EditingLockGuard.showLockedDialog(this, R.string.toast_disable_switchly_to_edit_app_limits)
+            }
         }
     }
 

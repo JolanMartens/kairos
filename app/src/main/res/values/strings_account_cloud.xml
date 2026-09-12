@@ -137,8 +137,10 @@
     <string name="settings_account_send_reset_email">Send reset email</string>
     <string name="settings_account_email_hint">Email address</string>
     <string name="settings_account_password_hint">Password</string>
+    <string name="settings_account_password_confirm_hint">Confirm password</string>
     <string name="settings_account_invalid_email">Enter a valid email address</string>
     <string name="settings_account_password_required">Enter your password</string>
+    <string name="settings_account_password_mismatch">Passwords do not match.</string>
     <plurals name="settings_account_password_min_length">
         <item quantity="one">Password must be at least %1$d character</item>
         <item quantity="other">Password must be at least %1$d characters</item>

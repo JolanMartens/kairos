@@ -50,7 +50,7 @@
     <!-- Combined app limit editor -->
     <!-- ====================================================== -->
     <string name="app_limit_editor_subtitle_fmt">%1$s\n%2$s</string>
-    <string name="app_limit_editor_summary">Hier kannst du Limits kombinieren, z. B. 4 Öffnungen pro Tag mit 8 Minuten pro Besuch.</string>
+    <string name="app_limit_editor_summary">Du kannst die Limits kombinieren. Der Reset-Modus gilt nur für Gesamtzeit; Minuten pro Besuch starten nach Verlassen und erneutem Öffnen der App immer neu.</string>
     <string name="app_limit_time_hint">Gesamt-Zeitlimit (Minuten)</string>
     <string name="app_limit_attempts_hint">Öffnungen pro Tag</string>
     <string name="app_limit_per_visit_hint">Minuten pro Besuch</string>
@@ -76,7 +76,7 @@
     <string name="app_usage_detail_subtitle">Nutzung, Limits und Aktivität</string>
     <string name="website_usage_detail_title">Website-Nutzungsdetails</string>
     <string name="website_usage_detail_subtitle">Nutzung, Limit und Regelstatus</string>
-    <string name="usage_details_info_body">Die Zusammenfassung zeigt:\n• Nutzungszeit\n• App-Öffnungen\n• Blockierungen\n\nNutze die Limit-Aktion oder eine Limit-Karte, um Limits zu bearbeiten. Tageslimits werden täglich zurückgesetzt. Sitzungslimits beginnen mit einer neuen aktiven Sitzung von Switchly oder dem Profil neu.</string>
+    <string name="usage_details_info_body">Die Zusammenfassung zeigt:\n• Nutzungszeit\n• App-Öffnungen\n• Blockierungen\n\nNutze die Limit-Aktion oder eine Limit-Karte, um Limits zu bearbeiten. Tageslimits werden täglich zurückgesetzt. Sitzungslimits werden nur zurückgesetzt, wenn nach einer vollständigen Deaktivierung eine neue Switchly-Schutzsitzung beginnt. Profilwechsel, temporäre Pausen, Bildschirmsperre und Dienst-Neustarts behalten die aktuelle Sitzungsnutzung bei.</string>
     <string name="usage_details_limits_section">Limits</string>
     <string name="usage_details_activity_section">Nutzung im Zeitverlauf</string>
     <string name="website_usage_info_title">Website-Nutzungsdetails</string>

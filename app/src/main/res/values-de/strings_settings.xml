@@ -21,7 +21,6 @@
     <string name="settings_section_reliability">Berechtigungen &amp; Zuverlässigkeit</string>
     <string name="settings_section_data">Konto &amp; Daten</string>
     <string name="settings_section_help">Hilfe &amp; Info</string>
-    <string name="settings_section_developer">Entwickler</string>
 
     <!-- ====================================================== -->
     <!-- Controls -->
@@ -81,5 +80,7 @@
     <string name="pref_reset_app_data_confirm_title">Alle Switchly-Daten löschen?</string>
     <string name="pref_reset_app_data_confirm_message">Dadurch werden alle lokalen Profile, Regeln, Statistiken, gekoppelten Tags und Einstellungen auf diesem Gerät entfernt. Cloud-Backups werden nicht automatisch gelöscht.</string>
     <string name="pref_reset_app_data_done">Alle lokalen Daten wurden gelöscht.</string>
+
+    <string name="protection_change_queued">Diese abschwächende Schutzänderung wurde vorgemerkt und wird nach der eingestellten Verzögerung angewendet.</string>
 
 </resources>

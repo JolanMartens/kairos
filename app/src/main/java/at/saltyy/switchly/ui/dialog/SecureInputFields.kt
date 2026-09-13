@@ -50,7 +50,7 @@ fun Context.createSecureInputField(
         // Password input variations can switch to a monospace typeface on some Android builds.
         // Keep PIN/password dialogs visually consistent with the rest of Switchly.
         typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-        setSingleLine(true)
+        isSingleLine = true
     }
     layout.addView(
         input,

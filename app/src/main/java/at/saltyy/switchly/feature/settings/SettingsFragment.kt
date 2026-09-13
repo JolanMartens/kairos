@@ -1501,7 +1501,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
     private fun showGoogleAccountDialog() {
         val ctx = requireContext()
-        val loggedIn = at.saltyy.switchly.auth.Auth.uid() != null
+        val loggedIn = Auth.uid() != null
 
         if (!loggedIn) {
             ctx.showSwitchlyOptionDialog(
@@ -1554,7 +1554,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
                     message = getString(R.string.settings_confirm_sign_out_message),
                     positiveText = getString(R.string.sign_out),
                 ) {
-                    at.saltyy.switchly.auth.Auth.signOut(ctx) {
+                    Auth.signOut(ctx) {
                         PreferenceManager.getDefaultSharedPreferences(ctx).edit {
                             remove("pref_last_backup_epoch_ms")
                         }
@@ -1814,7 +1814,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
     private fun startGoogleAccountSignIn() {
         findPreference<Preference>("pref_google_account")?.summary =
             getString(R.string.settings_account_signing_in)
-        at.saltyy.switchly.auth.Auth.startSignIn(requireActivity()) { _, _ ->
+        Auth.startSignIn(requireActivity()) { _, _ ->
             if (!isAdded) return@startSignIn
             updateGooglePrefSummary()
             updateCloudPrefVisibility()
@@ -1975,9 +1975,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 }
 
                 if (createAccount) {
-                    at.saltyy.switchly.auth.Auth.createAccountWithEmail(ctx, email, password, onFinished)
+                    Auth.createAccountWithEmail(ctx, email, password, onFinished)
                 } else {
-                    at.saltyy.switchly.auth.Auth.signInWithEmail(ctx, email, password, onFinished)
+                    Auth.signInWithEmail(ctx, email, password, onFinished)
                 }
             }
         }
@@ -2022,7 +2022,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 }
                 val positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 positive?.isEnabled = false
-                at.saltyy.switchly.auth.Auth.sendPasswordResetEmail(ctx, email) { success, _ ->
+                Auth.sendPasswordResetEmail(ctx, email) { success, _ ->
                     if (!isAdded) return@sendPasswordResetEmail
                     positive?.isEnabled = true
                     if (success) {

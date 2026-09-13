@@ -158,8 +158,7 @@ object SurfaceLimitStore {
             // Fall through to migration path.
         }
 
-        val any = prefs.all[key]
-        val value = when (any) {
+        val value = when (val any = prefs.all[key]) {
             is Int -> any
             is Long -> any.toInt()
             is Number -> any.toInt()

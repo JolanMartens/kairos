@@ -37,7 +37,22 @@ object SettingsSchemaMigration {
     @Synchronized
     fun ensureCurrent(context: Context): Result {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val from = prefs.getInt(KEY_SCHEMA_VERSION, 0)
+        val raw = prefs.all[KEY_SCHEMA_VERSION]
+        val from = readSchemaVersion(raw)
+
+        // Some backup/import paths and older builds may have persisted this numeric marker as a Long.
+        // SharedPreferences#getInt throws ClassCastException in that case, which can crash Application.onCreate.
+        // Normalize any compatible numeric/string representation back to Int before continuing.
+        if (raw != null && raw !is Int) {
+            prefs.edit { putInt(KEY_SCHEMA_VERSION, from) }
+            DiagnosticsTimelineStore.record(
+                context,
+                "Migration",
+                "Settings schema type normalized",
+                "fromType=${raw.javaClass.simpleName} value=$from",
+            )
+        }
+
         if (from >= CURRENT_SCHEMA_VERSION) return Result(from, from, false)
 
         // 2.3.0 introduces the top-level schema marker. Existing per-feature migrations remain authoritative.
@@ -51,7 +66,16 @@ object SettingsSchemaMigration {
         return Result(from, CURRENT_SCHEMA_VERSION, true)
     }
 
-    fun currentStoredVersion(context: Context): Int =
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getInt(KEY_SCHEMA_VERSION, 0)
+    fun currentStoredVersion(context: Context): Int {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return readSchemaVersion(prefs.all[KEY_SCHEMA_VERSION])
+    }
+
+    private fun readSchemaVersion(raw: Any?): Int = when (raw) {
+        is Int -> raw
+        is Long -> raw.coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
+        is Number -> raw.toInt()
+        is String -> raw.toIntOrNull() ?: 0
+        else -> 0
+    }
 }

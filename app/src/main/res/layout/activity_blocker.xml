@@ -7,7 +7,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:padding="16dp"
-    android:background="?attr/colorSurface"
+    android:background="@color/switchly_bg"
     tools:ignore="Overdraw">
 
     <!-- Content -->
@@ -35,7 +35,7 @@
                 android:layout_height="wrap_content"
                 android:gravity="center"
                 android:text="@string/blocked_app_default"
-                android:textColor="?attr/colorOnSurface"
+                android:textColor="@color/switchly_text_primary"
                 android:textSize="20sp"
                 android:textStyle="bold" />
 
@@ -45,11 +45,11 @@
                 android:layout_height="40dp"
                 android:layout_marginStart="4dp"
                 android:padding="10dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="@android:color/transparent"
                 android:visibility="gone"
                 android:contentDescription="@string/block_reason_info_button_desc"
                 android:src="@drawable/info_24"
-                app:tint="?attr/colorPrimary" />
+                app:tint="@color/accent_default_green" />
         </LinearLayout>
 
         <TextView
@@ -59,7 +59,7 @@
             android:layout_marginTop="8dp"
             android:gravity="center"
             android:visibility="gone"
-            android:textColor="?attr/colorOnSurface"
+            android:textColor="@color/switchly_text_primary"
             android:textSize="16sp"
             android:textStyle="bold" />
 
@@ -70,7 +70,7 @@
             android:layout_marginTop="12dp"
             android:gravity="center"
             android:text="@string/blocked_message"
-            android:textColor="?attr/colorOnSurface"
+            android:textColor="@color/switchly_text_primary"
             android:textSize="14sp" />
 
         <TextView
@@ -79,13 +79,12 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:gravity="center"
-            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textColor="@color/switchly_text_secondary"
             android:textSize="12sp"
             android:visibility="gone" />
 
-        <com.google.android.material.button.MaterialButton
+        <Button
             android:id="@+id/btn_close"
-            style="@style/Switchly.Button"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
@@ -94,6 +93,6 @@
             android:paddingEnd="16dp"
             android:text="@android:string/ok"
             android:textColor="@android:color/white"
-            android:backgroundTint="?attr/colorPrimary" />
+            android:backgroundTint="@color/accent_default_green" />
     </LinearLayout>
 </androidx.constraintlayout.widget.ConstraintLayout>

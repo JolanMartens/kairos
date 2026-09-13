@@ -10,8 +10,8 @@ plugins {
     id("com.google.firebase.crashlytics") apply false
 }
 
-val switchlyVersionCode = 230
-val switchlyVersionName = "2.3.0"
+val switchlyVersionCode = 231
+val switchlyVersionName = "2.3.1"
 
 val switchlySecretPropertiesFile = rootProject.file("signing.properties")
 val switchlySecretProperties = Properties().apply {

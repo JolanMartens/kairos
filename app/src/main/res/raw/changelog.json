@@ -1,8 +1,19 @@
 {
     "releases": [
         {
+            "version": "v2.3.1",
+            "date": "September 13, 2026",
+            "releaseType": "public",
+            "body": [
+                "Hotfixed a production BlockerActivity theme-inflation crash that could restart the app process and make Accessibility appear enabled but disconnected after a blocked app was opened.",
+                "Made the blocker screen independent from Material theme attribute resolution and made edge-to-edge setup non-fatal so blocking can keep working across affected Android/OEM combinations.",
+                "Keeps the 2.3.0 BlockerActivity lifecycle-race fix that guards new intents while the blocker is finishing or its views are not initialized.",
+                "Fixed an app-start crash when the settings schema marker had been stored as a Long instead of an Int by safely reading and normalizing compatible stored numeric values."
+            ]
+        },
+        {
             "version": "v2.3.0",
-            "date": "September 10, 2026",
+            "date": "September 12, 2026",
             "releaseType": "public",
             "body": [
                 "Started the 2.3.x foundation with a versioned settings schema, staged feature flags, and a canonical protection-state provider for upcoming automation and trigger work.",

@@ -839,7 +839,7 @@ class SwitchlyAccessibilityService : AccessibilityService() {
 
     /**
      * Re-checks the currently visible surface when protection changes from disabled to enabled.
-     * Accessibility events are navigation-driven, so a browser can otherwise stay on a blocked website that was opened during a temporary disable window without emitting a fresh event when the timer expires. 
+     * Accessibility events are navigation-driven, so a browser can otherwise stay on a blocked website that was opened during a temporary disable window without emitting a fresh event when the timer expires.
      * The first probe re-runs normal app + website enforcement and the delayed browser-only probes give Chromium's stable-domain confirmation time to complete.
      */
     private fun observeProtectionState(enabledNow: Boolean) {
@@ -1020,7 +1020,7 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         if (cleanedFlags == current.flags) return
 
         current.flags = cleanedFlags
-        setServiceInfo(current)
+        serviceInfo = current
         AppLogStore.append(
             this,
             "Accessibility",

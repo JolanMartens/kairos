@@ -87,7 +87,8 @@ class BlockerActivity : ComponentActivity() {
         ThemeUtils.applyAccentTheme(this)
         super.onCreate(savedInstanceState)
         if (!FrameworkApi34Compat.needsWindowInsetsCrashShield()) {
-            WindowCompat.enableEdgeToEdge(window)
+            // The blocker is a safety-critical screen: a platform/theme-specific edge-to-edge failure must never take down the app process or Accessibility service.
+            runCatching { WindowCompat.enableEdgeToEdge(window) }
         }
         suppressOpenActivityTransition()
         suppressLegacyPendingTransition()

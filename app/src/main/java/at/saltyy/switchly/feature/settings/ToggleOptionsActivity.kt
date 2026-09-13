@@ -2121,8 +2121,7 @@ open class ToggleOptionsActivity : AppCompatActivity() {
         val group = row as? ViewGroup ?: return
         fun tintFirstImage(viewGroup: ViewGroup): Boolean {
             for (index in 0 until viewGroup.childCount) {
-                val child = viewGroup.getChildAt(index)
-                when (child) {
+                when (val child = viewGroup.getChildAt(index)) {
                     is ImageButton -> Unit
                     is ImageView -> {
                         ImageViewCompat.setImageTintList(child, ColorStateList.valueOf(color))

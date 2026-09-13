@@ -930,9 +930,9 @@ class MainActivity : AppCompatActivity() {
             bottomNavTourOriginalTextTint?.defaultColor ?: fallback,
         ) ?: ColorUtils.setAlphaComponent(fallback, 0x99)
 
-        // Drive the tour through BottomNavigationView's own checked state instead of directly tinting its internal ImageView/TextViews. 
+        // Drive the tour through BottomNavigationView's own checked state instead of directly tinting its internal ImageView/TextViews.
         // The old approach was fragile:
-        // Material could re-bind the child views while dialogs changed, which briefly made every destination accented (or every destination neutral). 
+        // Material could re-bind the child views while dialogs changed, which briefly made every destination accented (or every destination neutral).
         // A checked-state tint guarantees exactly one highlighted destination at a time.
         bottomNav.itemIconTintList = ColorStateList(
             arrayOf(
@@ -2241,7 +2241,7 @@ class MainActivity : AppCompatActivity() {
                     useCompatPadding = false
                     setCardBackgroundColor(if (item.checked) ColorUtils.setAlphaComponent(accent, 0x12) else surfaceVariant)
                     setStrokeWidth(dp(if (item.checked) 2 else 1))
-                    strokeColor = if (item.checked) accent else ColorUtils.setAlphaComponent(onSurface, 0x24)
+                    setStrokeColor(if (item.checked) accent else ColorUtils.setAlphaComponent(onSurface, 0x24))
                     isClickable = true
                     isFocusable = true
                 }
@@ -2290,7 +2290,7 @@ class MainActivity : AppCompatActivity() {
 
                 val box = MaterialCheckBox(this).apply {
                     isChecked = item.checked
-                    setUseMaterialThemeColors(false)
+                    isUseMaterialThemeColors = false
                     buttonTintList = checkBoxTint
                     contentDescription = item.label
                 }
@@ -2930,7 +2930,7 @@ class MainActivity : AppCompatActivity() {
             )
             runCatching {
                 val anchor = findViewById<View>(R.id.bottomNav)
-                if (anchor != null) snack.setAnchorView(anchor)
+                if (anchor != null) snack.anchorView = anchor
             }
             snack.applySwitchlyStyle().show()
         }
@@ -2953,7 +2953,7 @@ class MainActivity : AppCompatActivity() {
             )
             runCatching {
                 val anchor = findViewById<View>(R.id.bottomNav)
-                if (anchor != null) snack.setAnchorView(anchor)
+                if (anchor != null) snack.anchorView = anchor
             }
             snack.applySwitchlyStyle().show()
         }

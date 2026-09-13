@@ -220,7 +220,7 @@ class LocationMapPickerActivity : AppCompatActivity() {
     }
 
     private fun showMapUnavailableMessage() {
-        val root = findViewById<android.view.View>(R.id.locationMapPickerContent)
+        val root = findViewById<View>(R.id.locationMapPickerContent)
         Snackbar.make(
             root,
             R.string.schedules_location_map_picker_load_failed,

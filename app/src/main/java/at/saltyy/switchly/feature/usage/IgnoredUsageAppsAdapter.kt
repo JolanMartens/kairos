@@ -148,7 +148,7 @@ class IgnoredUsageAppsAdapter(
 
         fun bindSelection(selected: Boolean) {
             checkBox.setOnCheckedChangeListener(null)
-            checkBox.setUseMaterialThemeColors(false)
+            checkBox.isUseMaterialThemeColors = false
             val accent = AccentColor.getAccentColorInt(checkBox.context)
             val unchecked = MaterialColors.getColor(
                 checkBox.context,

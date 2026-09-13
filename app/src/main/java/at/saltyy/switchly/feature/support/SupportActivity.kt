@@ -238,7 +238,7 @@ class SupportActivity : AppCompatActivity() {
     }
 
     private fun openEmail(email: String) {
-        val uri = "mailto:$email?subject=${android.net.Uri.encode(getString(R.string.support_email_subject))}".toUri()
+        val uri = "mailto:$email?subject=${Uri.encode(getString(R.string.support_email_subject))}".toUri()
         runCatching { startActivity(Intent(Intent.ACTION_SENDTO, uri)) }
             .onFailure {
                 Toast.makeText(this, getString(R.string.support_no_email_app), Toast.LENGTH_SHORT).show()

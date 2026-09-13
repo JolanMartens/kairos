@@ -15,6 +15,17 @@
         <item quantity="other">%d will remain available</item>
     </plurals>
     <string name="app_allow_mode_preview_action">Use mode</string>
+    <string name="app_block_mode_preview_title">Use Block selected?</string>
+    <string name="app_block_mode_preview_body">With the saved Block selected list, %1$s and %2$s.</string>
+    <plurals name="app_block_mode_preview_blocked_count">
+        <item quantity="one">%d app will be blocked</item>
+        <item quantity="other">%d apps will be blocked</item>
+    </plurals>
+    <plurals name="app_block_mode_preview_available_count">
+        <item quantity="one">%d app will remain available</item>
+        <item quantity="other">%d apps will remain available</item>
+    </plurals>
+    <string name="app_block_mode_preview_action">Use mode</string>
 
     <!-- ====================================================== -->
     <!-- List basics -->
@@ -94,6 +105,10 @@
     <string name="app_picker_dialer_hint">Blocking your current phone app can make calls and emergency access harder.</string>
     <string name="app_picker_dialer_warning_title">Block this phone app anyway?</string>
     <string name="app_picker_dialer_warning_message">Blocking your current phone app can make regular calls and emergency access harder.</string>
+
+    <!-- ====================================================== -->
+    <!-- Sensitive system apps -->
+    <!-- ====================================================== -->
     <string name="app_picker_settings_hint">Blocking Settings can make troubleshooting and permission changes harder.</string>
     <string name="app_picker_settings_warning_title">Block Settings anyway?</string>
     <string name="app_picker_settings_warning_message">Blocking Settings can make troubleshooting and permission changes harder.</string>
@@ -113,6 +128,7 @@
     <!-- ====================================================== -->
     <string name="app_picker_settings_requirements_title">Emergency Unlock required</string>
     <string name="app_picker_settings_requirements_message">To block Settings, advanced protection must be enabled and Emergency Unlock with an Emergency PIN must already be configured.</string>
+    <string name="app_picker_settings_requirements_setup_action">Set up protection</string>
     <string name="app_picker_settings_second_warning_title">Are you absolutely sure?</string>
     <string name="app_picker_settings_second_warning_message">Blocking Settings can make your phone harder to recover if another issue occurs. This option is intended for advanced users only.</string>
     <string name="app_picker_settings_temporarily_allowed">Settings temporarily allowed to prevent a lockout.</string>
@@ -144,6 +160,10 @@
     <string name="app_picker_in_app_rules_chip">In-app</string>
     <string name="app_picker_in_app_rules_pinned_hint">Remove in-app rules first.</string>
     <string name="app_picker_in_app_rules_pinned_toast">Remove in-app rules first.</string>
+    <string name="app_picker_in_app_rules_replace_title">Block entire %1$s?</string>
+    <string name="app_picker_in_app_rules_replace_message">%1$s has active in-app rules in this profile. To block the entire app, Switchly will remove those in-app rules from this profile first.</string>
+    <string name="app_picker_in_app_rules_replace_confirm">Block entire app</string>
+    <string name="app_picker_in_app_rules_replace_done">%1$s is now blocked as a complete app. Its in-app rules were removed from this profile.</string>
 
     <!-- ====================================================== -->
     <!-- Picker row action menu -->

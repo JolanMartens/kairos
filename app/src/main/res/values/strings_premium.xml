@@ -6,7 +6,7 @@
     <!-- ====================================================== -->
     <string name="premium_title">Switchly Premium</string>
     <string name="premium_summary">Unlock premium features.</string>
-    <string name="premium_short_desc">Unlock custom time ranges, detailed statistics insights, Wi-Fi, Bluetooth and location schedules, and advanced automations.</string>
+    <string name="premium_short_desc">Unlock custom time ranges and Protection Change Delays, detailed statistics insights, Wi-Fi, Bluetooth and location schedules, and advanced automations.</string>
     <string name="premium_active_header">Active premium features</string>
     <string name="premium_status_active">Active</string>
     <string name="premium_source_note">Premium active via %1$s.</string>
@@ -23,7 +23,9 @@
     <string name="premium_purchase_error_generic">Could not open Google Play purchase. Please try again or contact support.</string>
     <string name="premium_purchase_already_opening">Google Play purchase is already opening. Please wait a moment.</string>
     <string name="premium_purchase_google_play_unavailable">Could not connect to Google Play. Please try again in a moment.</string>
-    <string name="premium_purchase_open_timeout">Google Play did not open the purchase screen. Please try again.</string>
+    <string name="premium_purchase_open_timeout">Google Play accepted the purchase request, but the purchase screen did not open. Please try again. If it keeps happening, open or update Google Play and retry once.</string>
+    <string name="premium_purchase_open_timeout_non_play_install">This installation was not installed by Google Play, which can prevent Premium purchases. Install or update Switchly from Google Play, then try again.</string>
+    <string name="premium_purchase_request_timeout">Google Play is taking too long to prepare the purchase. Please try again in a moment.</string>
     <string name="premium_button_opening">Opening Google Play…</string>
     <string name="premium_button_restore">Restore purchases</string>
     <string name="premium_button_thanks">Thanks for your support!</string>
@@ -45,7 +47,7 @@
     <string name="premium_external_checkout_not_opened">Could not open the external checkout. Please sign in, check your browser, or contact support.</string>
     <string name="premium_external_entitlement_active">Premium restored successfully.</string>
     <string name="premium_external_entitlement_missing">No external Premium entitlement was found for this account yet.</string>
-    <string name="premium_external_sign_in_to_buy">Sign in with E-mail/Password first, then buy Premium.</string>
+    <string name="premium_external_sign_in_to_buy">Sign in to your Switchly account to continue to checkout. After signing in, Switchly will open the purchase automatically.</string>
     <string name="premium_external_sign_in_to_restore">Sign in first, then try restoring your external purchase again.</string>
 
     <!-- ====================================================== -->

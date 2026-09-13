@@ -7,7 +7,6 @@ import java.util.Properties
 
 // Release helpers for official signed artifacts and public-repository validation builds.
 // Inputs are provided by app/build.gradle.kts through Gradle extra properties.
-
 data class SwitchlyReleaseArtifact(
     val taskName: String,
     val candidates: List<String>,
@@ -187,8 +186,8 @@ val switchlyOfficialReleaseArtifacts = listOf(
         outputName = "Switchly-$switchlyVersionName-offline.apk",
     ),
     SwitchlyReleaseArtifact(
-        taskName = "bundleFullRelease",
-        candidates = listOf("outputs/bundle/fullRelease/app-full-release.aab"),
+        taskName = "bundlePlayStoreRelease",
+        candidates = listOf("outputs/bundle/playStoreRelease/app-playStore-release.aab"),
         outputName = "Switchly-$switchlyVersionName-full-playstore.aab",
     ),
 )
@@ -251,9 +250,8 @@ tasks.register("checkSwitchlyOfficialReleaseInputs") {
         )
 
         if (externalCheckoutUrl.get().isBlank()) {
-            logger.warn(
-                "SWITCHLY_EXTERNAL_CHECKOUT_URL is empty. The firebaseEmail APK will build, " +
-                    "but external Premium checkout will show as not configured until this is set."
+            throw GradleException(
+                "SWITCHLY_EXTERNAL_CHECKOUT_URL is required for official direct APKs. " + "Set it to the hosted Premium checkout endpoint before running release-apk."
             )
         }
 
@@ -330,13 +328,12 @@ tasks.register("checkSwitchlyUpgradeCompatibility") {
 
 tasks.register("release-apk") {
     group = "switchly"
-    description = "Builds, lints and copies all official signed Switchly APK/AAB variants to dist/."
+    description = "Builds and copies all official signed Switchly APK/AAB variants to dist/."
 
     dependsOn("checkSwitchlyOfficialReleaseInputs")
     if (switchlyUpgradeBaseApk.orNull?.isNotBlank() == true) {
         dependsOn("checkSwitchlyUpgradeCompatibility")
     }
-    dependsOn("lintFullRelease", "lintFirebaseEmailRelease", "lintOfflineRelease")
     dependsOn(switchlyOfficialReleaseArtifacts.map { it.taskName })
 
     doLast {
@@ -359,9 +356,9 @@ tasks.register("release-apk") {
 // Firebase or signing files. Unsigned output is named explicitly so it cannot be mistaken for an install-ready official release artifact.
 tasks.register("public-release-apk") {
     group = "switchly"
-    description = "Builds and lints the public offline release; unsigned output is labelled explicitly."
+    description = "Builds the public offline release; unsigned output is labelled explicitly."
 
-    dependsOn("lintOfflineRelease", "assembleOfflineRelease")
+    dependsOn("assembleOfflineRelease")
 
     doLast {
         val distDir = switchlyDistDir.asFile

@@ -67,6 +67,7 @@ import androidx.core.graphics.drawable.toDrawable
 import androidx.core.net.toUri
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
+import androidx.core.view.isNotEmpty
 import androidx.core.view.iterator
 import androidx.core.widget.TextViewCompat
 import androidx.lifecycle.Lifecycle
@@ -101,6 +102,7 @@ import at.saltyy.switchly.data.prefs.SwitchModeStore
 import at.saltyy.switchly.data.prefs.UsageLimitStore
 import at.saltyy.switchly.data.prefs.UsageLimitResetStore
 import at.saltyy.switchly.data.prefs.UsageLimitSessionRuntimeStore
+import at.saltyy.switchly.feature.faq.FaqActivity
 import at.saltyy.switchly.feature.inbox.BlockedInboxActivity
 import at.saltyy.switchly.feature.onboarding.OnboardingActivity
 import at.saltyy.switchly.feature.picker.AppPickerActivity
@@ -112,6 +114,7 @@ import at.saltyy.switchly.feature.settings.ManageBarcodesActivity
 import at.saltyy.switchly.feature.settings.ManageBlockedWebsitesActivity
 import at.saltyy.switchly.feature.settings.PermissionsActivity
 import at.saltyy.switchly.feature.settings.InAppRulesActivity
+import at.saltyy.switchly.feature.settings.ControlModeGuidance
 import at.saltyy.switchly.feature.settings.SettingsActivity
 import at.saltyy.switchly.feature.settings.ToggleOptionsActivity
 import at.saltyy.switchly.feature.settings.HomeModeDialogHelper
@@ -126,6 +129,8 @@ import at.saltyy.switchly.premium.PremiumManager
 import at.saltyy.switchly.theme.AccentColor
 import at.saltyy.switchly.ui.dialog.Dialogs
 import at.saltyy.switchly.ui.dialog.showAccented
+import at.saltyy.switchly.ui.dialog.createSecureInputContainer
+import at.saltyy.switchly.ui.dialog.createSecureInputField
 import at.saltyy.switchly.ui.dialog.styleSwitchlyDialogButtons
 import at.saltyy.switchly.ui.dialog.SwitchlyDialogOption
 import at.saltyy.switchly.ui.dialog.showSwitchlyOptionDialog
@@ -342,6 +347,7 @@ class MainActivity : AppCompatActivity() {
 
         val toolbar = findViewById<MaterialToolbar>(R.id.toolbar)
         val bottomNav = findViewById<BottomNavigationView>(R.id.bottomNav)
+        ensureBottomNavMenu(bottomNav)
 
         // Classic system-bars for the main screen:
         // - Bottom nav sits flush (no extra inset padding)
@@ -554,6 +560,9 @@ class MainActivity : AppCompatActivity() {
         }
         rvBlocked.isNestedScrollingEnabled = false
         rvBlocked.setHasFixedSize(false)
+        // This list is refreshed frequently and lives inside the parent scroll container.
+        // Disabling change/add/remove animations avoids RecyclerView's temporary-detach race on some OEM builds while keeping the list visually stable.
+        rvBlocked.itemAnimator = null
         rvBlocked.adapter = blockedAdapter
 
         // React to global enable/disable state
@@ -699,6 +708,35 @@ class MainActivity : AppCompatActivity() {
             }
         }
         livePrefsListener = null
+    }
+
+    private fun ensureBottomNavMenu(bottomNav: BottomNavigationView) {
+        if (bottomNav.menu.isNotEmpty()) return
+
+        val inflated = runCatching {
+            bottomNav.inflateMenu(R.menu.menu_bottom_main)
+        }.isSuccess
+
+        if (inflated) return
+
+        // A navigation icon/menu resource should never prevent MainActivity from starting.
+        // Keep a text-first fallback so navigation remains usable even if an OEM/resource shrinker combination fails to resolve one of the normal menu drawables.
+        bottomNav.menu.clear()
+        addBottomNavFallbackItem(bottomNav, R.id.nav_home, 0, R.string.nav_home, R.drawable.dashboard_24)
+        addBottomNavFallbackItem(bottomNav, R.id.nav_rules, 1, R.string.nav_rules, R.drawable.apps_24)
+        addBottomNavFallbackItem(bottomNav, R.id.nav_activity, 2, R.string.nav_activity, R.drawable.bar_chart_24)
+        addBottomNavFallbackItem(bottomNav, R.id.nav_settings, 3, R.string.nav_settings, R.drawable.tune_24)
+    }
+
+    private fun addBottomNavFallbackItem(
+        bottomNav: BottomNavigationView,
+        itemId: Int,
+        order: Int,
+        @StringRes titleRes: Int,
+        @DrawableRes iconRes: Int
+    ) {
+        val item = bottomNav.menu.add(Menu.NONE, itemId, order, titleRes)
+        runCatching { item.setIcon(iconRes) }
     }
 
     private fun setupBottomNav(bottomNav: BottomNavigationView) {
@@ -892,9 +930,9 @@ class MainActivity : AppCompatActivity() {
             bottomNavTourOriginalTextTint?.defaultColor ?: fallback,
         ) ?: ColorUtils.setAlphaComponent(fallback, 0x99)
 
-        // Drive the tour through BottomNavigationView's own checked state instead of directly tinting its internal ImageView/TextViews. 
+        // Drive the tour through BottomNavigationView's own checked state instead of directly tinting its internal ImageView/TextViews.
         // The old approach was fragile:
-        // Material could re-bind the child views while dialogs changed, which briefly made every destination accented (or every destination neutral). 
+        // Material could re-bind the child views while dialogs changed, which briefly made every destination accented (or every destination neutral).
         // A checked-state tint guarantees exactly one highlighted destination at a time.
         bottomNav.itemIconTintList = ColorStateList(
             arrayOf(
@@ -1052,24 +1090,28 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun isProfileSwitchLockedWhileEnabled(): Boolean {
+        // The central editing guard also carries the opt-in policy for active Temporary Disable/Emergency Unlock pauses.
+        // If it says editing is unlocked, profile switching follows.
+        if (!EditingLockGuard.isLocked(this)) {
+            return false
+        }
+
         val enabled = SwitchModeStore.isEnabled(this)
         val temporaryOverrideActive = SwitchModeStore.hasActiveTemporaryOverride(this)
         val emergencyActive = EmergencyBypassStore.isActive(this)
         val emergencyPaused = EmergencyBypassStore.isPaused(this)
-        if (!enabled && !temporaryOverrideActive && !emergencyActive) {
+        if (!enabled && !temporaryOverrideActive && !emergencyActive && !emergencyPaused) {
             return false
         }
 
-        if (temporaryOverrideActive) {
+        // Temporary states keep structural profile changes locked by default.
+        // The optional temporary-pause edit policy is handled above through EditingLockGuard.
+        if (temporaryOverrideActive || emergencyActive || emergencyPaused) {
             return true
         }
 
-        if (emergencyActive) {
-            return false
-        }
-
         val requireNfc = SwitchModeStore.isNfcRequiredForDisable(this)
-        if (requireNfc || (enabled && emergencyPaused)) {
+        if (requireNfc) {
             return true
         }
 
@@ -1121,7 +1163,11 @@ class MainActivity : AppCompatActivity() {
             } else {
                 R.string.mode_blocked_button_action
             }
-            Toast.makeText(this, getString(msg), Toast.LENGTH_SHORT).show()
+            ControlModeGuidance.show(
+                activity = this,
+                source = "Home",
+                blockedMessageRes = msg,
+            )
             return
         }
 
@@ -1148,6 +1194,40 @@ class MainActivity : AppCompatActivity() {
         updateSwitchState()
     }
 
+    private fun showBlockedTemporaryPauseGuidance() {
+        val qrAllowed = AutomationModeStore.isQrAllowed(this)
+        val nfcAllowed = AutomationModeStore.isNfcAllowed(this)
+
+        val messageRes = when {
+            qrAllowed && nfcAllowed -> R.string.mode_blocked_temp_pause_message_qr_nfc
+            qrAllowed -> R.string.mode_blocked_temp_pause_message_qr
+            nfcAllowed -> R.string.mode_blocked_temp_pause_message_nfc
+            else -> R.string.mode_blocked_temp_pause_message_other
+        }
+
+        val builder = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.mode_blocked_temp_pause_title)
+            .setMessage(messageRes)
+            .setNegativeButton(R.string.close, null)
+            .setNeutralButton(R.string.mode_blocked_temp_pause_setup_help) { _, _ ->
+                startActivity(
+                    FaqActivity.intent(
+                        this,
+                        category = FaqActivity.CATEGORY_NFC_QR,
+                        questionResId = R.string.faq_q_temp_pause_control_mode
+                    )
+                )
+            }
+
+        if (qrAllowed) {
+            builder.setPositiveButton(R.string.mode_blocked_temp_pause_scan_qr) { _, _ ->
+                openQrScannerDirectly()
+            }
+        }
+
+        builder.showAccented()
+    }
+
     private enum class TempSheetMode { DISABLE, ENABLE }
     private data class PauseUntilOption(
         val label: String,
@@ -1166,11 +1246,15 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (!canUseTemporaryAction) {
-            Toast.makeText(
-                this,
-                getString(R.string.mode_blocked_button_action),
-                Toast.LENGTH_SHORT
-            ).show()
+            if (enabledNow && tempDisableRemaining <= 0L) {
+                showBlockedTemporaryPauseGuidance()
+            } else {
+                ControlModeGuidance.show(
+                    activity = this,
+                    source = "Home",
+                    blockedMessageRes = R.string.mode_blocked_button_action,
+                )
+            }
             return false
         }
 
@@ -2157,7 +2241,7 @@ class MainActivity : AppCompatActivity() {
                     useCompatPadding = false
                     setCardBackgroundColor(if (item.checked) ColorUtils.setAlphaComponent(accent, 0x12) else surfaceVariant)
                     setStrokeWidth(dp(if (item.checked) 2 else 1))
-                    strokeColor = if (item.checked) accent else ColorUtils.setAlphaComponent(onSurface, 0x24)
+                    setStrokeColor(if (item.checked) accent else ColorUtils.setAlphaComponent(onSurface, 0x24))
                     isClickable = true
                     isFocusable = true
                 }
@@ -2206,7 +2290,7 @@ class MainActivity : AppCompatActivity() {
 
                 val box = MaterialCheckBox(this).apply {
                     isChecked = item.checked
-                    setUseMaterialThemeColors(false)
+                    isUseMaterialThemeColors = false
                     buttonTintList = checkBoxTint
                     contentDescription = item.label
                 }
@@ -2649,11 +2733,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showSetEmergencyPinDialog(onSuccess: () -> Unit) {
-        val input = emergencyPinInput(getString(R.string.emergency_pin_choose_hint))
+        val pinField = createSecureInputField(
+            hintText = getString(R.string.emergency_pin_choose_hint),
+            numeric = true,
+        )
+        val confirmField = createSecureInputField(
+            hintText = getString(R.string.emergency_pin_confirm_hint),
+            numeric = true,
+        )
         val dialog = AlertDialog.Builder(this)
             .setTitle(getString(R.string.emergency_pin_title))
             .setMessage(getString(R.string.emergency_pin_message))
-            .setView(emergencyPinContainer(input))
+            .setView(createSecureInputContainer(pinField, confirmField))
             .setPositiveButton(getString(R.string.ok), null)
             .setNegativeButton(getString(R.string.cancel), null)
             .create()
@@ -2661,9 +2752,14 @@ class MainActivity : AppCompatActivity() {
         dialog.setOnShowListener {
             dialog.styleSwitchlyDialogButtons()
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val pin = input.text?.toString()?.trim().orEmpty()
+                val pin = pinField.input.text?.toString()?.trim().orEmpty()
+                val confirmPin = confirmField.input.text?.toString()?.trim().orEmpty()
                 if (pin.length < 4) {
                     Toast.makeText(this, R.string.emergency_pin_too_short, Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                if (pin != confirmPin) {
+                    Toast.makeText(this, R.string.emergency_pin_mismatch, Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
                 EmergencyPinStore.setPin(this, pin)
@@ -2676,11 +2772,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showEnterEmergencyPinDialog(onSuccess: () -> Unit) {
-        val input = emergencyPinInput(getString(R.string.emergency_pin_enter_current_hint))
+        val currentField = createSecureInputField(
+            hintText = getString(R.string.emergency_pin_enter_current_hint),
+            numeric = true,
+        )
         val dialog = AlertDialog.Builder(this)
             .setTitle(getString(R.string.emergency_pin_enter_current_title))
             .setMessage(getString(R.string.emergency_pin_enter_current_message))
-            .setView(emergencyPinContainer(input))
+            .setView(createSecureInputContainer(currentField))
             .setPositiveButton(getString(R.string.ok), null)
             .setNegativeButton(getString(R.string.cancel), null)
             .create()
@@ -2688,7 +2787,7 @@ class MainActivity : AppCompatActivity() {
         dialog.setOnShowListener {
             dialog.styleSwitchlyDialogButtons()
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val pin = input.text?.toString()?.trim().orEmpty()
+                val pin = currentField.input.text?.toString()?.trim().orEmpty()
                 if (!EmergencyPinStore.matchesPin(this, pin)) {
                     Toast.makeText(this, R.string.emergency_pin_incorrect, Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
@@ -2698,28 +2797,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
         dialog.show()
-    }
-
-    private fun emergencyPinInput(hintText: String): EditText {
-        return EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            hint = hintText
-            backgroundTintList = AccentColor.getActiveColor(this@MainActivity)
-        }
-    }
-
-    private fun emergencyPinContainer(input: EditText): FrameLayout {
-        return FrameLayout(this).apply {
-            val margin = (24 * resources.displayMetrics.density).toInt()
-            setPadding(margin, 0, margin, 0)
-            addView(
-                input,
-                FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-            )
-        }
     }
 
     private fun showEmergencyUnlockStartDialog() {
@@ -2853,7 +2930,7 @@ class MainActivity : AppCompatActivity() {
             )
             runCatching {
                 val anchor = findViewById<View>(R.id.bottomNav)
-                if (anchor != null) snack.setAnchorView(anchor)
+                if (anchor != null) snack.anchorView = anchor
             }
             snack.applySwitchlyStyle().show()
         }
@@ -2876,7 +2953,7 @@ class MainActivity : AppCompatActivity() {
             )
             runCatching {
                 val anchor = findViewById<View>(R.id.bottomNav)
-                if (anchor != null) snack.setAnchorView(anchor)
+                if (anchor != null) snack.anchorView = anchor
             }
             snack.applySwitchlyStyle().show()
         }
@@ -2893,7 +2970,8 @@ class MainActivity : AppCompatActivity() {
         // Keep locked profile controls clickable so they can show the explanatory dialog instead of silently disabling the dropdown/end icon.
         profileDropdown.isEnabled = true
         rowActiveProfile.isEnabled = true
-        btnPickApps.isEnabled = !appPickingLocked
+        // Keep the locked Rules/App selection entry tappable so openAppPickerIfUnlocked() can show the standard protection dialog instead of making the grey button dead.
+        btnPickApps.isEnabled = true
 
         val profileAlpha = if (profileLocked) 0.5f else 1f
         val appPickingAlpha = if (appPickingLocked) 0.5f else 1f

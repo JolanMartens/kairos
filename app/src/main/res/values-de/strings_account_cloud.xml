@@ -65,12 +65,26 @@
     <string name="cloud_error_not_logged_in">Nicht angemeldet</string>
     <string name="cloud_error_stats_chunks_permission">Das vollständige Backup konnte sein Statistikarchiv nicht hochladen, weil der Cloud-Zugriff dafür nicht konfiguriert ist. Aktualisiere Switchly oder kontaktiere den Support.</string>
     <string name="cloud_backup_ok_cleanup_warning">Backup erstellt, ältere Cloud-Backups konnten aber nicht entfernt werden. Switchly versucht die Bereinigung beim nächsten Backup erneut.</string>
+
+    <!-- ====================================================== -->
+    <!-- Cloud backup settings -->
+    <!-- ====================================================== -->
     <string name="pref_cloud_backup_title">In der Cloud sichern</string>
     <string name="pref_cloud_backup_summary">Sichere deine Einstellungen und Profile manuell</string>
+    <string name="pref_cloud_backup_summary_signed_out">Melde dich an, um Einstellungen und Profile in der Cloud zu sichern</string>
     <string name="pref_cloud_restore_title">Aus der Cloud wiederherstellen</string>
     <string name="pref_cloud_restore_summary">Lade ein Backup und überschreibe lokale Einstellungen</string>
+    <string name="pref_cloud_restore_summary_signed_out">Melde dich an, um ein Cloud-Backup auszuwählen und wiederherzustellen</string>
     <string name="pref_cloud_delete_backups_title">Cloud-Backups löschen</string>
     <string name="pref_cloud_delete_backups_summary">Ausgewählte Backups aus dem Cloud-Verlauf entfernen</string>
+    <string name="pref_cloud_delete_backups_summary_signed_out">Melde dich an, um deinen Cloud-Backup-Verlauf zu verwalten</string>
+
+    <!-- ====================================================== -->
+    <!-- Anmeldung und direkt fortfahren -->
+    <!-- ====================================================== -->
+    <string name="cloud_sign_in_to_backup">Melde dich an, um fortzufahren. Switchly kehrt danach direkt zum Erstellen deines Cloud-Backups zurück.</string>
+    <string name="cloud_sign_in_to_restore">Melde dich an, um fortzufahren. Switchly kehrt danach direkt zu deinen Cloud-Backups zurück.</string>
+    <string name="cloud_sign_in_to_manage">Melde dich an, um fortzufahren. Switchly kehrt danach direkt zur Cloud-Backup-Verwaltung zurück.</string>
 
     <!-- ====================================================== -->
     <!-- File backup and restore -->
@@ -131,14 +145,24 @@
     <string name="settings_account_google_summary">Nutze dein Google-Konto für eine schnellere Anmeldung.</string>
     <string name="settings_account_email_sign_in_summary">Melde dich mit E-Mail-Adresse und Passwort an.</string>
     <string name="settings_account_email_create_summary">Erstelle ein Konto mit E-Mail-Adresse und Passwort.</string>
+
+    <!-- ====================================================== -->
+    <!-- Account sign-in methods -->
+    <!-- ====================================================== -->
     <string name="settings_account_continue_google">Mit Google fortfahren</string>
     <string name="settings_account_sign_in_email">Mit E-Mail anmelden</string>
     <string name="settings_account_create_email">Konto mit E-Mail erstellen</string>
     <string name="settings_account_send_reset_email">E-Mail zum Zurücksetzen senden</string>
+
+    <!-- ====================================================== -->
+    <!-- Account credentials and validation -->
+    <!-- ====================================================== -->
     <string name="settings_account_email_hint">E-Mail-Adresse</string>
     <string name="settings_account_password_hint">Passwort</string>
+    <string name="settings_account_password_confirm_hint">Passwort bestätigen</string>
     <string name="settings_account_invalid_email">Gib eine gültige E-Mail-Adresse ein</string>
     <string name="settings_account_password_required">Gib dein Passwort ein</string>
+    <string name="settings_account_password_mismatch">Die Passwörter stimmen nicht überein.</string>
     <plurals name="settings_account_password_min_length">
         <item quantity="one">Das Passwort muss mindestens %1$d Zeichen lang sein</item>
         <item quantity="other">Das Passwort muss mindestens %1$d Zeichen lang sein</item>

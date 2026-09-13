@@ -27,6 +27,7 @@ import at.saltyy.switchly.data.prefs.SwitchModeStore
 import at.saltyy.switchly.platform.receiver.location.LocationTriggerMonitor
 import at.saltyy.switchly.util.PersistentStatusNotifier
 import at.saltyy.switchly.util.ProtectionStatusNotifier
+import at.saltyy.switchly.util.ProtectionChangeGate
 
 /**
  * Triggered after an app update (ACTION_MY_PACKAGE_REPLACED).
@@ -40,6 +41,7 @@ class PostUpdateReceiver : BroadcastReceiver() {
         }
 
         val appContext = ctx.applicationContext
+        runCatching { ProtectionChangeGate.applyDueChanges(appContext) }
         runCatching { LocationTriggerMonitor.ensureStarted(appContext) }
         if (SwitchModeStore.isEnabled(appContext)) {
             runCatching { BlockingRuntime.ensureRunning(appContext) }

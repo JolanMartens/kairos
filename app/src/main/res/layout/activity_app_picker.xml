@@ -35,7 +35,6 @@
 
     <!-- Content -->
     <LinearLayout
-        android:id="@+id/content"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
@@ -46,7 +45,6 @@
 
         <!-- Rule options -->
         <com.google.android.material.card.MaterialCardView
-            android:id="@+id/cardRuleSettings"
             style="@style/Switchly.Card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -80,7 +78,6 @@
                         android:orientation="vertical">
 
                         <TextView
-                            android:id="@+id/tvProfileRuleModeTitle"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="@string/profile_rule_mode_title"
@@ -152,7 +149,6 @@
                     </com.google.android.material.button.MaterialButtonToggleGroup>
 
                     <LinearLayout
-                        android:id="@+id/bulkActionsRow"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"

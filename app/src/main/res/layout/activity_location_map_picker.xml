@@ -75,7 +75,6 @@
             android:layout_marginTop="12dp"
             android:layout_marginBottom="12dp"
             android:minHeight="280dp"
-            android:name="com.google.android.gms.maps.SupportMapFragment"
             app:layout_constraintBottom_toTopOf="@id/tvMapPickerSelection"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"

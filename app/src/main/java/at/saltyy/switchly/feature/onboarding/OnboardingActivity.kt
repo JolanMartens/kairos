@@ -658,18 +658,21 @@ class OnboardingActivity : ComponentActivity() {
 
     private fun openFirstMissingPermissionSetting() {
         when {
-            !UsageStatsRepo.hasUsageAccess(this) -> {
-                startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-            }
             !PermissionUtils.isAccessibilityServiceEnabled(this, SwitchlyAccessibilityService::class.java) &&
                 !AdvancedProtectionCompat.isEnabled(this) -> {
                 AccessibilityDisclosure.openSettingsWithDisclosure(this, forceShow = true)
             }
-            NotificationBlockStore.isEnabled(this) && !isNotificationBlockingSetupReady(this) -> {
-                openNotificationSetupFromOnboarding()
+            AutomationModeStore.isNfcAllowed(this) && !NfcLaunchAccessCompat.isLikelyAllowed(this) -> {
+                openNfcLaunchSetupFromOnboarding()
             }
             isSchedulePermissionRelevant(this) && !PermissionSetupChecks.batteryOptimizationReady(this) -> {
                 requestIgnoreBatteryOptimizationFromOnboarding()
+            }
+            !UsageStatsRepo.hasUsageAccess(this) -> {
+                startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            }
+            NotificationBlockStore.isEnabled(this) && !isNotificationBlockingSetupReady(this) -> {
+                openNotificationSetupFromOnboarding()
             }
             isSchedulePermissionRelevant(this) && !ExactAlarmPermissionSync.canScheduleExactAlarms(this) -> {
                 openExactAlarmSetupFromOnboarding()
@@ -686,6 +689,20 @@ class OnboardingActivity : ComponentActivity() {
                 })
             }
         }
+    }
+
+    private fun openNfcLaunchSetupFromOnboarding() {
+        for (intent in NfcLaunchAccessCompat.settingsIntents(this)) {
+            if (safeStart(intent)) {
+                return
+            }
+        }
+
+        // Keep the user inside Switchly's permission hub if an OEM does not expose any of the known NFC launch/settings intents.
+        startActivity(Intent(this, PermissionsActivity::class.java).apply {
+            putExtra(PermissionsActivity.EXTRA_FROM_ONBOARDING, true)
+            putExtra(PermissionsActivity.EXTRA_FOCUS_SECTION, PermissionsActivity.SECTION_TRIGGERS)
+        })
     }
 
     private fun openNotificationSetupFromOnboarding() {
@@ -752,11 +769,17 @@ class OnboardingActivity : ComponentActivity() {
     }
 
     private fun selectedKeyChannelLabels(ctx: Context): String {
-        val labels = mutableListOf<String>()
-        if (AutomationModeStore.isNfcAllowed(ctx)) labels += getString(R.string.pref_mode_nfc_title)
-        if (AutomationModeStore.isQrChannelAllowed(ctx)) labels += getString(R.string.pref_mode_qr_title)
-        if (AutomationModeStore.isBarcodeChannelAllowed(ctx)) labels += getString(R.string.pref_mode_barcode_title)
-        return labels.joinToString(" / ")
+        val labels = buildList {
+            if (AutomationModeStore.isNfcAllowed(ctx)) add(getString(R.string.onb_optional_keys_channel_nfc))
+            if (AutomationModeStore.isQrChannelAllowed(ctx)) add(getString(R.string.onb_optional_keys_channel_qr))
+            if (AutomationModeStore.isBarcodeChannelAllowed(ctx)) add(getString(R.string.onb_optional_keys_channel_barcode))
+        }
+        return when (labels.size) {
+            0 -> ""
+            1 -> labels.first()
+            2 -> getString(R.string.onb_optional_keys_join_two, labels[0], labels[1])
+            else -> getString(R.string.onb_optional_keys_join_three, labels[0], labels[1], labels[2])
+        }
     }
 
     private fun selectedControlModeLabel(ctx: Context): String {
@@ -989,58 +1012,6 @@ class OnboardingActivity : ComponentActivity() {
             )
         )
 
-        if (shouldOfferKeySetup(this)) {
-            val channels = selectedKeyChannelLabels(this)
-            result += OnboardingPage(
-                iconRes = R.drawable.qr_code_24,
-                title = getString(R.string.onb_keys_title_selected),
-                desc = getString(R.string.onb_keys_desc_selected, channels),
-                detailRows = listOf(
-                    getString(R.string.onb_keys_point_actions),
-                    getString(R.string.onb_keys_point_manage)
-                ),
-                level = OnboardingPage.Level.OPTIONAL,
-                actionLabel = getString(R.string.onb_keys_action),
-                action = { act ->
-                    act.startActivity(
-                        Intent(act, ManageKeysActivity::class.java)
-                            .putExtra(ManageKeysActivity.EXTRA_FILTER_FROM_ONBOARDING, true)
-                            .putExtra(ManageKeysActivity.EXTRA_SHOW_NFC, AutomationModeStore.isNfcAllowed(act))
-                            .putExtra(ManageKeysActivity.EXTRA_SHOW_QR, AutomationModeStore.isQrChannelAllowed(act))
-                            .putExtra(ManageKeysActivity.EXTRA_SHOW_BARCODE, AutomationModeStore.isBarcodeChannelAllowed(act))
-                    )
-                }
-            )
-        }
-
-        if (shouldOfferScheduleSetup(this)) {
-            result += OnboardingPage(
-                iconRes = R.drawable.schedule_24,
-                title = getString(R.string.onb_schedule_title_selected),
-                desc = getString(R.string.onb_schedule_desc_selected),
-                detailRows = listOf(
-                    getString(R.string.onb_schedule_point_actions),
-                    getString(R.string.onb_schedule_point_permissions)
-                ),
-                level = OnboardingPage.Level.RECOMMENDED,
-                actionLabel = getString(R.string.onb_schedule_action),
-                action = { act ->
-                    act.startActivity(Intent(act, SchedulesActivity::class.java))
-                },
-                completionCheck = { ctx -> hasAddedSchedule(ctx) },
-                completedLabel = getString(R.string.onb_schedule_added),
-                keepActionEnabledWhenCompleted = true
-            )
-        }
-
-        result += OnboardingPage(
-            type = OnboardingPage.Type.HOME_CUSTOMIZATION,
-            iconRes = R.drawable.dashboard_24,
-            title = getString(R.string.onb_home_customize_title),
-            desc = getString(R.string.onb_home_customize_desc),
-            level = OnboardingPage.Level.OPTIONAL
-        )
-
         result += OnboardingPage(
             type = OnboardingPage.Type.REVIEW,
             iconRes = R.drawable.play_arrow_24,
@@ -1049,26 +1020,27 @@ class OnboardingActivity : ComponentActivity() {
             level = OnboardingPage.Level.INFO
         )
 
+        // Keep protection-related access near the start of Optional Setup.
         result += OnboardingPage(
             type = OnboardingPage.Type.OPTIONAL_SETUP,
-            iconRes = R.drawable.visibility_off_24,
-            title = getString(R.string.onb_optional_hidden_apps_title),
-            desc = getString(R.string.onb_optional_hidden_apps_desc),
+            iconRes = R.drawable.security_24,
+            title = getString(R.string.onb_optional_feature_access_title),
+            desc = getString(R.string.onb_optional_feature_access_desc),
             level = OnboardingPage.Level.OPTIONAL,
-            optionalPreview = OnboardingPage.OptionalPreview.HIDDEN_APPS,
-            actionLabel = getString(R.string.onb_optional_manage_hidden_action),
-            action = { act -> act.startActivity(IgnoredUsageAppsActivity.intent(act)) }
+            optionalPreview = OnboardingPage.OptionalPreview.FEATURE_ACCESS,
+            actionLabel = getString(R.string.onb_optional_access_more_action),
+            action = { act -> act.startActivity(Intent(act, BlockingFeaturesActivity::class.java)) }
         )
 
         result += OnboardingPage(
             type = OnboardingPage.Type.OPTIONAL_SETUP,
-            iconRes = R.drawable.dashboard_24,
-            title = getString(R.string.onb_optional_home_modes_title),
-            desc = getString(R.string.onb_optional_home_modes_desc),
+            iconRes = R.drawable.lock_24,
+            title = getString(R.string.onb_optional_app_lock_title),
+            desc = getString(R.string.onb_optional_app_lock_desc),
             level = OnboardingPage.Level.OPTIONAL,
-            optionalPreview = OnboardingPage.OptionalPreview.HOME_MODES,
-            actionLabel = getString(R.string.onb_optional_home_settings_action),
-            action = { act -> HomeModeDialogHelper.showHomeLayoutModeDialog(act) }
+            optionalPreview = OnboardingPage.OptionalPreview.APP_LOCK,
+            actionLabel = getString(R.string.onb_optional_protection_settings_action),
+            action = { act -> act.startActivity(Intent(act, AppLockSettingsActivity::class.java)) }
         )
 
         result += OnboardingPage(
@@ -1090,27 +1062,60 @@ class OnboardingActivity : ComponentActivity() {
             }
         )
 
+        // Home uses Standard by default; advanced layout choice is optional.
         result += OnboardingPage(
             type = OnboardingPage.Type.OPTIONAL_SETUP,
-            iconRes = R.drawable.lock_24,
-            title = getString(R.string.onb_optional_app_lock_title),
-            desc = getString(R.string.onb_optional_app_lock_desc),
+            iconRes = R.drawable.dashboard_24,
+            title = getString(R.string.onb_home_customize_title),
+            desc = getString(R.string.onb_home_customize_desc),
             level = OnboardingPage.Level.OPTIONAL,
-            optionalPreview = OnboardingPage.OptionalPreview.APP_LOCK,
-            actionLabel = getString(R.string.onb_optional_protection_settings_action),
-            action = { act -> act.startActivity(Intent(act, AppLockSettingsActivity::class.java)) }
+            optionalPreview = OnboardingPage.OptionalPreview.HOME
         )
 
-        result += OnboardingPage(
-            type = OnboardingPage.Type.OPTIONAL_SETUP,
-            iconRes = R.drawable.security_24,
-            title = getString(R.string.onb_optional_feature_access_title),
-            desc = getString(R.string.onb_optional_feature_access_desc),
-            level = OnboardingPage.Level.OPTIONAL,
-            optionalPreview = OnboardingPage.OptionalPreview.FEATURE_ACCESS,
-            actionLabel = getString(R.string.onb_optional_access_more_action),
-            action = { act -> act.startActivity(Intent(act, BlockingFeaturesActivity::class.java)) }
-        )
+        // Control/automation setup comes after the general optional preferences.
+        // Each page is only present when the user selected that channel during setup.
+        if (shouldOfferKeySetup(this)) {
+            val channels = selectedKeyChannelLabels(this)
+            result += OnboardingPage(
+                type = OnboardingPage.Type.OPTIONAL_SETUP,
+                iconRes = R.drawable.qr_code_24,
+                title = getString(R.string.onb_optional_keys_title),
+                desc = getString(R.string.onb_optional_keys_desc, channels),
+                level = OnboardingPage.Level.OPTIONAL,
+                optionalPreview = OnboardingPage.OptionalPreview.KEYS,
+                actionLabel = getString(R.string.onb_keys_action),
+                action = { act ->
+                    act.startActivity(
+                        Intent(act, ManageKeysActivity::class.java)
+                            .putExtra(ManageKeysActivity.EXTRA_FILTER_FROM_ONBOARDING, true)
+                            .putExtra(ManageKeysActivity.EXTRA_SHOW_NFC, AutomationModeStore.isNfcAllowed(act))
+                            .putExtra(ManageKeysActivity.EXTRA_SHOW_QR, AutomationModeStore.isQrChannelAllowed(act))
+                            .putExtra(ManageKeysActivity.EXTRA_SHOW_BARCODE, AutomationModeStore.isBarcodeChannelAllowed(act))
+                    )
+                }
+            )
+        }
+
+        if (shouldOfferScheduleSetup(this)) {
+            result += OnboardingPage(
+                type = OnboardingPage.Type.OPTIONAL_SETUP,
+                iconRes = R.drawable.schedule_24,
+                title = getString(R.string.onb_schedule_title_selected),
+                desc = getString(R.string.onb_schedule_desc_selected),
+                detailRows = listOf(
+                    getString(R.string.onb_schedule_point_actions),
+                    getString(R.string.onb_schedule_point_permissions)
+                ),
+                level = OnboardingPage.Level.OPTIONAL,
+                actionLabel = getString(R.string.onb_schedule_action),
+                action = { act ->
+                    act.startActivity(Intent(act, SchedulesActivity::class.java))
+                },
+                completionCheck = { ctx -> hasAddedSchedule(ctx) },
+                completedLabel = getString(R.string.onb_schedule_added),
+                keepActionEnabledWhenCompleted = true
+            )
+        }
 
         result += OnboardingPage(
             type = OnboardingPage.Type.OPTIONAL_SETUP,
@@ -1121,6 +1126,18 @@ class OnboardingActivity : ComponentActivity() {
             optionalPreview = OnboardingPage.OptionalPreview.FAQ,
             actionLabel = getString(R.string.onb_optional_faq_open_action),
             action = { act -> act.startActivity(Intent(act, FaqActivity::class.java)) }
+        )
+
+        // Hidden-app filtering is useful, but not part of the core optional setup path.
+        result += OnboardingPage(
+            type = OnboardingPage.Type.OPTIONAL_SETUP,
+            iconRes = R.drawable.visibility_off_24,
+            title = getString(R.string.onb_optional_hidden_apps_title),
+            desc = getString(R.string.onb_optional_hidden_apps_desc),
+            level = OnboardingPage.Level.OPTIONAL,
+            optionalPreview = OnboardingPage.OptionalPreview.HIDDEN_APPS,
+            actionLabel = getString(R.string.onb_optional_manage_hidden_action),
+            action = { act -> act.startActivity(IgnoredUsageAppsActivity.intent(act)) }
         )
 
         result += OnboardingPage(
@@ -1304,7 +1321,6 @@ class OnboardingActivity : ComponentActivity() {
             .setTitle(R.string.onb_review_apps_dialog_title)
             .setMessage(R.string.onb_review_apps_dialog_desc)
             .setView(scroll)
-            .setNegativeButton(R.string.cancel, null)
             .setNeutralButton(R.string.onb_review_apps_change) { _, _ -> openOnboardingAppPicker() }
             .setPositiveButton(R.string.ok, null)
             .create()

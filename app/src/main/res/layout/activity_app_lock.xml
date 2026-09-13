@@ -42,7 +42,7 @@
                 android:layout_marginTop="16dp"
                 android:hint="@string/app_lock_pin_hint_enter"
                 app:boxStrokeColor="?attr/colorPrimary"
-                app:endIconMode="none"
+                app:endIconMode="password_toggle"
                 app:hintTextColor="?attr/colorPrimary">
 
                 <com.google.android.material.textfield.TextInputEditText

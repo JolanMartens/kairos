@@ -17,14 +17,6 @@
     <!-- ====================================================== -->
     <string name="advanced_mode_tile_status">Current setup</string>
     <string name="advanced_mode_tile_release_diagnostics">Release diagnostics</string>
-    <string name="advanced_mode_section_release_checks">Release checks</string>
-    <string name="advanced_mode_release_status_ok">signing OK</string>
-    <string name="advanced_mode_release_status_warning">signing warning</string>
-    <string name="advanced_mode_release_status_error">signing error</string>
-    <string name="advanced_mode_release_status_na">debug build</string>
-    <string name="advanced_mode_upgrade_status_observed">upgrade observed</string>
-    <string name="advanced_mode_upgrade_status_not_observed">no upgrade observed</string>
-    <string name="advanced_mode_release_diagnostics_summary">%1$s · %2$s</string>
     <string name="advanced_mode_tile_summary">Purpose</string>
     <string name="advanced_mode_tile_recommendation">Recommendation</string>
     <string name="advanced_mode_tile_receiver">Admin receiver component</string>
@@ -36,13 +28,29 @@
     <string name="advanced_mode_tile_docs">Official docs and reference</string>
 
     <!-- ====================================================== -->
-    <!-- Advanced mode status and commands -->
+    <!-- Release diagnostics -->
+    <!-- ====================================================== -->
+    <string name="advanced_mode_section_release_checks">Release checks</string>
+    <string name="advanced_mode_release_status_ok">Signing OK</string>
+    <string name="advanced_mode_release_status_warning">Signing warning</string>
+    <string name="advanced_mode_release_status_error">Signing error</string>
+    <string name="advanced_mode_release_status_na">Debug build</string>
+    <string name="advanced_mode_upgrade_status_observed">Upgrade observed</string>
+    <string name="advanced_mode_upgrade_status_not_observed">No upgrade observed</string>
+    <string name="advanced_mode_release_diagnostics_summary">%1$s · %2$s</string>
+
+    <!-- ====================================================== -->
+    <!-- Managed device status -->
     <!-- ====================================================== -->
     <string name="advanced_mode_status_standard">Standard app mode. No managed-device ownership is active.</string>
     <string name="advanced_mode_status_device_admin">Uninstall protection is active.</string>
     <string name="advanced_mode_status_profile_owner">Profile owner is active.</string>
     <string name="advanced_mode_status_device_owner">Device owner is active.</string>
     <string name="advanced_mode_status_updated_toast">Managed-device status updated</string>
+
+    <!-- ====================================================== -->
+    <!-- ADB actions and documentation -->
+    <!-- ====================================================== -->
     <string name="advanced_mode_add_admin_explanation">Enables Switchly Device Admin for uninstall protection. Direct uninstall attempts will fail while it is active, but Android still allows you to disable Device Admin in system settings.</string>
     <string name="advanced_mode_open_admin_failed">Could not open Android device admin screen</string>
     <string name="advanced_mode_command_copied">Command copied</string>
@@ -53,13 +61,27 @@
     <!-- ====================================================== -->
     <!-- Developer mode -->
     <!-- ====================================================== -->
-    <string name="developer_mode_title">Developer Tools</string>
     <string name="developer_mode_unlocked_toast">Developer mode unlocked</string>
-    <string name="developer_mode_settings_summary">Open ADB and Device Owner tools while Developer mode is enabled.</string>
-    <string name="developer_mode_enabled_short">On</string>
-    <string name="developer_mode_disabled_short">Off</string>
-    <string name="developer_mode_enable_action">Turn on Developer mode</string>
-    <string name="developer_mode_disable_action">Turn off Developer mode</string>
-    <string name="developer_mode_disabled_toast">Developer mode turned off</string>
+
+    <!-- ====================================================== -->
+    <!-- Experimental feature flags -->
+    <!-- ====================================================== -->
+    <string name="advanced_mode_section_feature_flags">Experimental 2.3 flags</string>
+    <string name="feature_flag_on">On</string>
+    <string name="feature_flag_off">Off</string>
+    <string name="feature_flag_state_summary">%1$s · %2$s</string>
+    <string name="feature_flag_scaffold_summary">%1$s · Scaffold only · %2$s</string>
+
+    <string name="feature_flag_diagnostic_timeline">Diagnostic event timeline</string>
+    <string name="feature_flag_diagnostic_timeline_summary">Adds local operational events to Support reports.</string>
+
+    <string name="feature_flag_automation_preview">Automation save preview</string>
+    <string name="feature_flag_automation_preview_summary">Shows a review dialog before schedules are saved.</string>
+
+    <string name="feature_flag_automation_v2">Automation engine v2</string>
+    <string name="feature_flag_automation_v2_summary">Prepared switch for staged 2.3.x automation engine work.</string>
+
+    <string name="feature_flag_continuous_usage">Continuous usage trigger</string>
+    <string name="feature_flag_continuous_usage_summary">Prepared switch for the upcoming continuous device-usage trigger.</string>
 
 </resources>

@@ -39,6 +39,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
 import at.saltyy.switchly.R
+import at.saltyy.switchly.ui.EdgeToEdgeUtils
 import at.saltyy.switchly.theme.AccentColor
 import at.saltyy.switchly.ui.ThemeUtils
 import at.saltyy.switchly.util.LocaleHelper
@@ -62,6 +63,7 @@ abstract class TilesInfoActivity : AppCompatActivity() {
         val copiedToast: String? = null,
         @param:ColorRes @field:ColorRes val subtitleColorRes: Int? = null,
         val subtitleAlpha: Float? = null,
+        val rowAlpha: Float = 1f,
         val tintIcon: Boolean = true
     )
 
@@ -79,6 +81,7 @@ abstract class TilesInfoActivity : AppCompatActivity() {
         ThemeUtils.applyAccentTheme(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_tiles_info)
+        EdgeToEdgeUtils.setupClassic(activity = this, toolbar = findViewById(R.id.toolbar))
 
         setupToolbar()
         setupContent()
@@ -166,6 +169,7 @@ abstract class TilesInfoActivity : AppCompatActivity() {
     private fun createTileRow(inflater: LayoutInflater, tile: Tile): View {
         val row = inflater.inflate(R.layout.item_info_tile, rowsContainer, false)
         val root = row.findViewById<View>(R.id.root)
+        root.alpha = tile.rowAlpha
         val iconView = row.findViewById<ImageView>(R.id.ivIcon)
         val titleView = row.findViewById<TextView>(R.id.tvTitle)
         val subtitleView = row.findViewById<TextView>(R.id.tvSubtitle)

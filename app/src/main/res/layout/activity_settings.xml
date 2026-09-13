@@ -36,7 +36,6 @@
         app:layout_behavior="@string/appbar_scrolling_view_behavior">
 
         <LinearLayout
-            android:id="@+id/settingsRootContent"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical">
@@ -709,24 +708,21 @@
             </com.google.android.material.card.MaterialCardView>
 
             <TextView
-                android:id="@+id/tvSettingsDeveloperSection"
                 style="@style/Switchly.SectionHeader"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="24dp"
-                android:visibility="gone"
-                android:text="@string/settings_section_developer" />
+                android:text="@string/advanced_protection_section_title" />
 
             <com.google.android.material.card.MaterialCardView
-                android:id="@+id/cardSettingsDeveloper"
+                android:id="@+id/cardSettingsAdvancedProtection"
                 style="@style/Switchly.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:foreground="?attr/selectableItemBackground"
                 android:clickable="true"
-                android:focusable="true"
-                android:visibility="gone">
+                android:focusable="true">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -739,7 +735,7 @@
                     <ImageView
                         android:layout_width="24dp"
                         android:layout_height="24dp"
-                        android:contentDescription="@string/developer_mode_title"
+                        android:contentDescription="@string/advanced_protection_title"
                         android:src="@drawable/tune_24"
                         app:tint="?attr/colorPrimary" />
 
@@ -753,7 +749,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="@string/developer_mode_title"
+                            android:text="@string/advanced_protection_title"
                             android:textSize="16sp"
                             android:textStyle="bold" />
 
@@ -761,7 +757,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
-                            android:text="@string/developer_mode_settings_summary"
+                            android:text="@string/advanced_protection_summary"
                             android:textColor="?android:attr/textColorSecondary"
                             android:textSize="13sp" />
                     </LinearLayout>

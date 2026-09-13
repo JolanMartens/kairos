@@ -92,9 +92,13 @@ object DomainLimitStore {
     }
 
     fun clear(ctx: Context, domain: String) {
+        clearForProfile(ctx, ProfileStore.getCurrent(ctx) ?: "default", domain)
+    }
+
+    fun clearForProfile(ctx: Context, profile: String, domain: String) {
         val d = DomainBlockStore.normalize(domain) ?: return
         prefs(ctx).edit {
-            remove(scopedKey(currentProfile(ctx), d))
+            remove(scopedKey(sanitizeProfile(profile), d))
             remove(profilelessKey(d))
         }
     }

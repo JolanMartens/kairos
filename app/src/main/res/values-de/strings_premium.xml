@@ -6,7 +6,7 @@
     <!-- ====================================================== -->
     <string name="premium_title">Switchly Premium</string>
     <string name="premium_summary">Schalte Premium-Funktionen frei.</string>
-    <string name="premium_short_desc">Schalte benutzerdefinierte Zeiträume, detaillierte Statistik-Einblicke, WLAN-, Bluetooth- und Standort-Zeitpläne sowie erweiterte Automatisierungen frei.</string>
+    <string name="premium_short_desc">Schalte benutzerdefinierte Zeiträume und Schutzänderungs-Verzögerungen, detaillierte Statistik-Einblicke, WLAN-, Bluetooth- und Standort-Zeitpläne sowie erweiterte Automatisierungen frei.</string>
     <string name="premium_active_header">Aktive Premium-Funktionen</string>
     <string name="premium_status_active">Aktiv</string>
     <string name="premium_source_note">Premium aktiv über %1$s.</string>
@@ -23,7 +23,9 @@
     <string name="premium_purchase_error_generic">Google Play-Kauf konnte nicht geöffnet werden. Bitte versuche es erneut oder kontaktiere den Support.</string>
     <string name="premium_purchase_already_opening">Der Google-Play-Kauf wird bereits geöffnet. Bitte warte einen Moment.</string>
     <string name="premium_purchase_google_play_unavailable">Verbindung zu Google Play konnte nicht hergestellt werden. Bitte versuche es gleich noch einmal.</string>
-    <string name="premium_purchase_open_timeout">Google Play hat den Kaufbildschirm nicht geöffnet. Bitte versuche es erneut.</string>
+    <string name="premium_purchase_open_timeout">Google Play hat die Kaufanfrage angenommen, aber den Kaufbildschirm nicht geöffnet. Bitte versuche es erneut. Falls es weiter passiert, öffne oder aktualisiere Google Play und versuche es einmal erneut.</string>
+    <string name="premium_purchase_open_timeout_non_play_install">Diese Installation wurde nicht über Google Play installiert, wodurch Premium-Käufe verhindert werden können. Installiere oder aktualisiere Switchly über Google Play und versuche es erneut.</string>
+    <string name="premium_purchase_request_timeout">Google Play benötigt zu lange, um den Kauf vorzubereiten. Bitte versuche es gleich noch einmal.</string>
     <string name="premium_button_opening">Google Play wird geöffnet…</string>
     <string name="premium_button_restore">Käufe wiederherstellen</string>
     <string name="premium_button_thanks">Danke für deine Unterstützung!</string>
@@ -45,7 +47,7 @@
     <string name="premium_external_checkout_not_opened">Externer Checkout konnte nicht geöffnet werden. Bitte melde dich an, prüfe deinen Browser oder kontaktiere den Support.</string>
     <string name="premium_external_entitlement_active">Premium wurde erfolgreich wiederhergestellt.</string>
     <string name="premium_external_entitlement_missing">Für dieses Konto wurde noch keine externe Premium-Berechtigung gefunden.</string>
-    <string name="premium_external_sign_in_to_buy">Melde dich zuerst mit E-Mail/Passwort an und kaufe dann Premium.</string>
+    <string name="premium_external_sign_in_to_buy">Melde dich bei deinem Switchly-Konto an, um mit dem Checkout fortzufahren. Nach der Anmeldung öffnet Switchly den Kauf automatisch.</string>
     <string name="premium_external_sign_in_to_restore">Melde dich zuerst an und versuche dann erneut, deinen externen Kauf wiederherzustellen.</string>
 
     <!-- ====================================================== -->

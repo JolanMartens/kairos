@@ -23,14 +23,13 @@ import android.content.Context
 import at.saltyy.switchly.data.prefs.ProfileStore
 
 /**
- * Allows rule edits while protection is active only when the requested change can make the currently active profile stricter.
- * This intentionally does not cover limits yet; limit changes keep their existing lock until they can be compared safely across all limit types.
+ * Compatibility facade for older call sites. New protection-sensitive writes should go through [ProtectionChangeGate].
  */
 object ProtectionEditPolicy {
     fun canTightenActiveProfile(context: Context, profile: String?): Boolean =
-        canTightenProfileWhileLocked(context, profile, allowInactiveProfile = false)
+        canEditProfileWhileLocked(context, profile, allowInactiveProfile = false)
 
-    private fun canTightenProfileWhileLocked(
+    private fun canEditProfileWhileLocked(
         context: Context,
         profile: String?,
         allowInactiveProfile: Boolean,
@@ -48,17 +47,13 @@ object ProtectionEditPolicy {
         requestedSelected: Boolean,
         allowInactiveProfile: Boolean = false,
     ): Boolean {
-        if (!EditingLockGuard.isLocked(context)) return true
-        if (!canTightenProfileWhileLocked(context, profile, allowInactiveProfile)) return false
-        if (currentlySelected == requestedSelected) return true
-
-        // Block selected: selecting another item increases protection.
-        // Allow selected: removing an allowed exception increases protection.
-        return if (allowMode) {
-            currentlySelected && !requestedSelected
-        } else {
-            !currentlySelected && requestedSelected
-        }
+        if (!canEditProfileWhileLocked(context, profile, allowInactiveProfile)) return false
+        return ProtectionChangeGate.canInteractWithAppSelection(
+            context = context,
+            allowMode = allowMode,
+            currentlySelected = currentlySelected,
+            requestedSelected = requestedSelected,
+        )
     }
 
     fun canSaveSelection(
@@ -69,14 +64,9 @@ object ProtectionEditPolicy {
         requested: Set<String>,
         allowInactiveProfile: Boolean = false,
     ): Boolean {
-        if (!EditingLockGuard.isLocked(context)) return true
-        if (!canTightenProfileWhileLocked(context, profile, allowInactiveProfile)) return false
-
-        return if (allowMode) {
-            requested.all { it in original }
-        } else {
-            original.all { it in requested }
-        }
+        if (!canEditProfileWhileLocked(context, profile, allowInactiveProfile)) return false
+        return ProtectionChangeGate.appSelectionDecision(context, allowMode, original, requested) !=
+            ProtectionChangeGate.Decision.DENY
     }
 
     fun canAddBlockedWebsite(context: Context, profile: String?, allowMode: Boolean): Boolean {

@@ -27,6 +27,10 @@
     <string name="permissions_usage_access_desc">Required for screen-time statistics and daily app limits. Enable “App usage data” access for Switchly.</string>
     <string name="permissions_battery_oem_note">Some devices do not offer an “Unrestricted” battery option. If you already enabled the highest available background setting for Switchly, that may already be the maximum supported on your device.</string>
     <string name="permissions_exact_alarms_note">If exact alarms are not allowed, time-based schedules may be delayed or not run at the correct time.</string>
+
+    <!-- ====================================================== -->
+    <!-- Battery and exact alarm access -->
+    <!-- ====================================================== -->
     <string name="permissions_battery_title">Battery optimization</string>
     <string name="permissions_battery_desc">Set Switchly to Unrestricted/Not optimized. Android “Optimized” mode can still delay schedules, geofences, receivers, and background reliability.</string>
     <string name="permissions_battery_allowed">Unrestricted</string>
@@ -36,6 +40,10 @@
     <string name="permissions_exact_alarms_summary">Needed so time-based schedules can run reliably at the correct time.</string>
     <string name="permissions_exact_alarms_allowed">Allowed</string>
     <string name="permissions_exact_alarms_not_allowed">Not allowed</string>
+
+    <!-- ====================================================== -->
+    <!-- NFC launch access -->
+    <!-- ====================================================== -->
     <string name="permissions_nfc_title">Launch via NFC</string>
     <string name="permissions_nfc_status_manual">Check manually</string>
     <string name="permissions_nfc_status_not_allowed">Launch permission missing</string>
@@ -49,6 +57,10 @@
     <string name="permissions_location_desc">Required for Wi-Fi and location schedules. Wi-Fi triggers need location access to read the network name. Location schedules need precise location and “Allow all the time” for reliable background geofences.</string>
     <string name="permissions_bluetooth_title">Bluetooth (Nearby devices)</string>
     <string name="permissions_bluetooth_desc">Needed for Bluetooth-based schedules on Android 12+. You can enable it here before creating a schedule.</string>
+
+    <!-- ====================================================== -->
+    <!-- Notification permissions -->
+    <!-- ====================================================== -->
     <string name="permissions_notifications_title">Notifications</string>
     <string name="permissions_notifications_desc">Required so Switchly can show status updates and reminders in the notification shade.</string>
     <string name="permissions_notification_access_title">Notification access</string>

@@ -31,6 +31,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
 import android.nfc.NfcAdapter
+import android.net.Uri
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
@@ -41,6 +42,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.core.view.WindowInsetsControllerCompat
@@ -49,10 +51,14 @@ import androidx.preference.PreferenceManager
 import at.saltyy.switchly.BuildConfig
 import at.saltyy.switchly.R
 import at.saltyy.switchly.blocking.BlockingRuntime
+import at.saltyy.switchly.blocking.AccessibilityWorkBudget
 import at.saltyy.switchly.blocking.OemAccessibilityKeepAlive
 import at.saltyy.switchly.blocking.UsageAccessFallbackBlocking
 import at.saltyy.switchly.data.prefs.AdvancedModeStore
 import at.saltyy.switchly.data.prefs.AppLogStore
+import at.saltyy.switchly.data.prefs.BillingDiagnosticsStore
+import at.saltyy.switchly.data.prefs.DiagnosticsTimelineStore
+import at.saltyy.switchly.data.prefs.FeatureFlagStore
 import at.saltyy.switchly.data.prefs.AutomationModeStore
 import at.saltyy.switchly.data.prefs.BlockingToggleKeys
 import at.saltyy.switchly.data.prefs.BlockedInboxStore
@@ -76,6 +82,7 @@ import at.saltyy.switchly.data.prefs.SchedulePlanner
 import at.saltyy.switchly.data.prefs.ScheduleRuntimeStore
 import at.saltyy.switchly.data.prefs.ScheduleStore
 import at.saltyy.switchly.data.prefs.SwitchModeStore
+import at.saltyy.switchly.data.prefs.TemporaryPauseProtectionEditStore
 import at.saltyy.switchly.data.prefs.SwitchlyActionCountStore
 import at.saltyy.switchly.data.prefs.SwitchlyRuntimeStore
 import at.saltyy.switchly.data.sync.BackupSelectionStore
@@ -98,10 +105,14 @@ import at.saltyy.switchly.util.EditingLockGuard
 import at.saltyy.switchly.util.BatteryOptimizationCompat
 import at.saltyy.switchly.util.NfcLaunchAccessCompat
 import at.saltyy.switchly.util.PersistentStatusNotifier
+import at.saltyy.switchly.util.ProtectionChangeGate
+import at.saltyy.switchly.util.ProtectionStateProvider
+import at.saltyy.switchly.util.SettingsSchemaMigration
 import at.saltyy.switchly.util.ReleaseDiagnostics
 import at.saltyy.switchly.util.ManagedDevicePolicyHelper
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
+import java.io.File
 import java.util.Calendar
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -227,7 +238,7 @@ class SupportActivity : AppCompatActivity() {
     }
 
     private fun openEmail(email: String) {
-        val uri = "mailto:$email?subject=${android.net.Uri.encode(getString(R.string.support_email_subject))}".toUri()
+        val uri = "mailto:$email?subject=${Uri.encode(getString(R.string.support_email_subject))}".toUri()
         runCatching { startActivity(Intent(Intent.ACTION_SENDTO, uri)) }
             .onFailure {
                 Toast.makeText(this, getString(R.string.support_no_email_app), Toast.LENGTH_SHORT).show()
@@ -287,7 +298,7 @@ class SupportActivity : AppCompatActivity() {
             positiveTextRes = R.string.support_open_email,
             compact = false,
             // Keep the action buttons in AlertDialog's fixed button panel instead of  placing them below the custom list.
-            // On shorter displays / larger font scales the old inline footer could end up below the visible dialog, leaving users able to change checkboxes but unable to continue.
+            // On shorter displays/larger font scales the old inline footer could end up below the visible dialog, leaving users able to change checkboxes but unable to continue.
             forceHorizontalButtons = false
         ) { states ->
             val selection = ReportSelection(
@@ -327,39 +338,57 @@ class SupportActivity : AppCompatActivity() {
             val logs = AppLogStore.export(this@SupportActivity).trim()
             if (logs.isNotBlank()) {
                 sections += buildString {
-                    append("-----\n")
+                    append("## ")
                     append(getString(R.string.support_latest_logs_heading))
-                    append("\n-----\n")
+                    append("\n```text\n")
                     append(logs)
+                    append("\n```\n")
                 }
             }
         }
 
         val subject = getString(R.string.support_email_subject)
-        val body = sections.filter { it.isNotBlank() }
+        val reportBody = sections.filter { it.isNotBlank() }
             .joinToString("\n\n")
             .takeIf { it.isNotBlank() }
+        val report = reportBody?.let { body ->
+            buildString {
+                append("# Switchly Support Report\n")
+                append(body.trim())
+                append("\n")
+            }
+        }
+        val attachment = report?.let(::createSupportReportAttachment)
 
-        // Put the recipient directly into the mailto URI.
-        // Some Android mail clients do not reliably honour EXTRA_EMAIL on ACTION_SENDTO when the URI is only `mailto:`.
-        // Keep subject/body extras too so large diagnostic reports do not need to be encoded into the URI.
-        val uri = "mailto:$SUPPORT_EMAIL?subject=${android.net.Uri.encode(subject)}".toUri()
-        val intent = Intent(Intent.ACTION_SENDTO, uri).apply {
-            putExtra(Intent.EXTRA_EMAIL, arrayOf(SUPPORT_EMAIL))
-            putExtra(Intent.EXTRA_SUBJECT, subject)
-            body?.let { putExtra(Intent.EXTRA_TEXT, it) }
+        val launchIntent = if (attachment != null) {
+            createSupportAttachmentEmailChooser(
+                attachment = attachment,
+                subject = subject,
+            )
+        } else {
+            // Keep the normal mailto path when the user selected no report data, or if creating the attachment failed.
+            // In the latter case preserve the diagnostics in the body.
+            val uri = "mailto:$SUPPORT_EMAIL?subject=${Uri.encode(subject)}".toUri()
+            Intent.createChooser(
+                Intent(Intent.ACTION_SENDTO, uri).apply {
+                    putExtra(Intent.EXTRA_EMAIL, arrayOf(SUPPORT_EMAIL))
+                    putExtra(Intent.EXTRA_SUBJECT, subject)
+                    report?.let { putExtra(Intent.EXTRA_TEXT, it) }
+                },
+                getString(R.string.support_open_email),
+            )
         }
 
         runCatching {
-            startActivity(Intent.createChooser(intent, getString(R.string.support_open_email)))
+            startActivity(launchIntent)
         }.onFailure {
             // Never leave the user at a dead end if Android cannot hand the intent to a mail client.
             // Preserve the complete report on the clipboard instead.
             val fallback = buildString {
                 append("To: ").append(SUPPORT_EMAIL).append("\n")
                 append("Subject: ").append(subject).append("\n")
-                if (!body.isNullOrBlank()) {
-                    append("\n").append(body)
+                if (!report.isNullOrBlank()) {
+                    append("\n").append(report)
                 }
             }
             copyToClipboard(
@@ -374,16 +403,81 @@ class SupportActivity : AppCompatActivity() {
         }
     }
 
+    private fun createSupportAttachmentEmailChooser(attachment: Uri, subject: String): Intent {
+        fun attachmentIntent(packageName: String? = null): Intent =
+            Intent(Intent.ACTION_SEND).apply {
+                // Markdown is deliberately shared as text/plain for maximum mail-client compatibility while the .md filename keeps the report readable in editors.
+                type = "text/plain"
+                if (packageName != null) setPackage(packageName)
+                putExtra(Intent.EXTRA_EMAIL, arrayOf(SUPPORT_EMAIL))
+                putExtra(Intent.EXTRA_SUBJECT, subject)
+                putExtra(Intent.EXTRA_TEXT, getString(R.string.support_email_report_attached_body))
+                putExtra(Intent.EXTRA_STREAM, attachment)
+                clipData = ClipData.newUri(
+                    contentResolver,
+                    getString(R.string.support_report_clipboard_label),
+                    attachment,
+                )
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+
+        // Do not combine ACTION_SEND with a SENDTO selector: several Android builds cannot resolve that combination when EXTRA_STREAM is present.
+        // Instead discover mail apps through mailto:, then give those packages a normal ACTION_SEND attachment intent.
+        val mailtoProbe = Intent(Intent.ACTION_SENDTO, "mailto:$SUPPORT_EMAIL".toUri())
+        val emailPackages = runCatching {
+            packageManager.queryIntentActivities(mailtoProbe, PackageManager.MATCH_DEFAULT_ONLY)
+                .mapNotNull { it.activityInfo?.packageName }
+                .distinct()
+        }.getOrDefault(emptyList())
+
+        val targeted = emailPackages.mapNotNull { packageName ->
+            val candidate = attachmentIntent(packageName)
+            val resolvable = runCatching {
+                packageManager.resolveActivity(candidate, PackageManager.MATCH_DEFAULT_ONLY) != null
+            }.getOrDefault(false)
+            if (!resolvable) {
+                null
+            } else {
+                runCatching {
+                    grantUriPermission(packageName, attachment, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                candidate
+            }
+        }
+
+        val primary = targeted.firstOrNull() ?: attachmentIntent()
+        return Intent.createChooser(primary, getString(R.string.support_open_email)).apply {
+            if (targeted.size > 1) {
+                putExtra(Intent.EXTRA_INITIAL_INTENTS, targeted.drop(1).toTypedArray())
+            }
+        }
+    }
+
+    private fun createSupportReportAttachment(report: String): Uri? {
+        if (report.isBlank()) return null
+
+        return runCatching {
+            // file_paths.xml already exposes cache/shared through Switchly's FileProvider.
+            // Keep support files in their own subdirectory and replace the previous generated report so old diagnostics are not left accumulating in cache.
+            val dir = File(cacheDir, "shared/support").apply { mkdirs() }
+            val file = File(dir, "switchly-support-report.md")
+            file.writeText(report, Charsets.UTF_8)
+            FileProvider.getUriForFile(
+                this,
+                "${applicationContext.packageName}.fileprovider",
+                file
+            )
+        }.getOrNull()
+    }
+
     private fun buildActiveProfileAppsInfo(): String = buildString {
         val profile = runCatching { ProfileStore.getCurrent(this@SupportActivity) }
             .getOrNull()
             .orEmpty()
-        append("-----\n")
-        append("Active profile app rules\n")
-        append("-----\n")
-        append("Profile: ").append(profile.ifBlank { "-" }).append("\n")
+        append("## Active profile app rules\n")
+        append("- **Profile:** ").append(profile.ifBlank { "-" }).append("\n")
         if (profile.isBlank()) {
-            append("Selected apps: 0\n")
+            append("- **Selected apps:** 0\n")
             return@buildString
         }
 
@@ -400,12 +494,13 @@ class SupportActivity : AppCompatActivity() {
                 .thenBy { it.second }
         )
 
-        append("Rule mode: ").append(ruleMode).append("\n")
-        append("Selected apps: ").append(apps.size).append("\n")
-        apps.forEach { (label, packageName) ->
-            append("- ").append(label)
-            append(" | ").append(packageName)
-            append("\n")
+        append("- **Rule mode:** ").append(ruleMode).append("\n")
+        append("- **Selected apps:** ").append(apps.size).append("\n")
+        if (apps.isNotEmpty()) {
+            append("\n### Selected apps\n")
+            apps.forEach { (label, packageName) ->
+                append("- **").append(label).append("** — `").append(packageName).append("`\n")
+            }
         }
     }
 
@@ -426,19 +521,17 @@ class SupportActivity : AppCompatActivity() {
     private fun buildDebugInfo(includeAdvanced: Boolean, includeSetupDetails: Boolean): String = buildString {
         fun line(key: String, value: Any?) {
             val v = value?.toString()?.takeIf { it.isNotBlank() } ?: "-"
-            append(key).append(": ").append(v).append("\n")
+            append("- **").append(key).append(":** ").append(v).append("\n")
         }
 
         fun section(title: String) {
-            append("\n")
-            append("[").append(title).append("]\n")
+            append("\n### ").append(title).append("\n")
         }
 
-        append(getString(R.string.support_debug_preface))
-        append("\n\n")
-        append("-----\n")
-        append("Debug info\n")
-        append("-----\n")
+        append("## Debug info\n")
+        append("> ")
+        append(getString(R.string.support_debug_preface).replace("\n", "\n> "))
+        append("\n")
 
         val nowMs = System.currentTimeMillis()
 
@@ -467,6 +560,10 @@ class SupportActivity : AppCompatActivity() {
         line(
             "Build type",
             BuildConfig.BUILD_TYPE
+        )
+        line(
+            "Release channel",
+            BuildConfig.SWITCHLY_RELEASE_CHANNEL
         )
         line(
             "Build variant",
@@ -515,6 +612,13 @@ class SupportActivity : AppCompatActivity() {
             "Official release signing configured at build",
             BuildConfig.SWITCHLY_RELEASE_SIGNING_CONFIGURED
         )
+        line(
+            "Settings schema",
+            SettingsSchemaMigration.currentStoredVersion(this@SupportActivity)
+        )
+        FeatureFlagStore.snapshot(this@SupportActivity).forEach { (flag, enabled) ->
+            line("Feature flag: ${flag.key}", enabled)
+        }
 
         section("Release diagnostics")
         val releaseDiagnostics = ReleaseDiagnostics.snapshot(this@SupportActivity)
@@ -622,7 +726,28 @@ class SupportActivity : AppCompatActivity() {
             "Mode",
             mode.raw
         )
+        val protectionState = ProtectionStateProvider.snapshot(this@SupportActivity)
+        line("Protection state", protectionState.state.name.lowercase())
+        line("Blocking expected", protectionState.blockingExpected)
+        line("Protection temp-disable remaining ms", protectionState.temporaryDisableRemainingMs)
+        line("Protection temp-enable remaining ms", protectionState.temporaryEnableRemainingMs)
+        line("Emergency remaining minutes", protectionState.emergencyRemainingMinutes)
 
+        section("Google Play Billing")
+        val billingDiag = BillingDiagnosticsStore.snapshot(this@SupportActivity)
+        line("Play Billing enabled for variant", BuildConfig.SWITCHLY_PLAY_BILLING_ENABLED)
+        line("Billing last update", formatDateTime(billingDiag.updatedAtMillis))
+        line("Billing stage", billingDiag.stage.ifBlank { "-" })
+        line("Billing ready", billingDiag.ready)
+        line("Billing product loaded", billingDiag.productLoaded)
+        line("Billing installer", billingDiag.installer.ifBlank { "-" })
+        line("Billing response code", billingDiag.responseCode)
+        line("Billing message", billingDiag.message.ifBlank { "-" })
+        line("Billing reconnects", billingDiag.reconnectCount)
+        line("Billing purchase requests", billingDiag.purchaseRequestCount)
+        line("Billing direct launch retries", billingDiag.directLaunchRetryCount)
+
+        section("Profiles and rules")
         line(
             "Profiles count",
             profiles.size
@@ -656,16 +781,26 @@ class SupportActivity : AppCompatActivity() {
             IgnoredUsageAppsStore.getIgnoredPackages(this@SupportActivity).size
         )
         line(
-            "Hidden app list / protection exclusions",
+            "Hidden app list/protection exclusions",
             IgnoredUsageAppsStore.getAppPickerHiddenPackages(this@SupportActivity).size
         )
         line(
             "Website rules enabled",
             DomainBlockStore.isEnabled(this@SupportActivity)
         )
+        val activeWebsiteRules = if (currentProfile.isBlank()) {
+            emptySet()
+        } else {
+            DomainBlockStore.getDomainsForProfile(this@SupportActivity, currentProfile)
+        }
+        line("Website rules (active profile)", activeWebsiteRules.size)
         line(
-            "Website rules (active profile)",
-            if (currentProfile.isBlank()) 0 else DomainBlockStore.getDomainsForProfile(this@SupportActivity, currentProfile).size
+            "Website domain rules (active profile)",
+            activeWebsiteRules.count { !DomainBlockStore.isPathRule(it) }
+        )
+        line(
+            "Website path rules (active profile)",
+            activeWebsiteRules.count { DomainBlockStore.isPathRule(it) }
         )
         line(
             "Allowed website rules (active profile)",
@@ -810,6 +945,9 @@ class SupportActivity : AppCompatActivity() {
             "Last NFC write result",
             nfcDiag.lastWriteResult.ifBlank { "-" }
         )
+        line("Ignored unrelated NFC tags", nfcDiag.ignoredTagCount)
+        line("Last ignored NFC tag", formatDateTime(nfcDiag.lastIgnoredAtMillis))
+        line("Last ignored NFC reason", nfcDiag.lastIgnoredReason.ifBlank { "-" })
 
         line(
             "Temp disable active",
@@ -851,8 +989,12 @@ class SupportActivity : AppCompatActivity() {
             EmergencyBypassStore.hasUsedToday(this@SupportActivity)
         )
         line(
-            "Emergency editing bypass effective",
-            emergencyActive
+            "Allow protection changes during temporary pauses",
+            TemporaryPauseProtectionEditStore.isEnabled(this@SupportActivity)
+        )
+        line(
+            "Temporary-pause protection editing effective",
+            TemporaryPauseProtectionEditStore.allowsProtectionChanges(this@SupportActivity)
         )
         line(
             "Schedules skipped by emergency",
@@ -919,6 +1061,16 @@ class SupportActivity : AppCompatActivity() {
         line(
             "Restricted editing active",
             EditingLockGuard.isLocked(this@SupportActivity)
+        )
+        line(
+            "Protection change delay minutes",
+            ProtectionChangeGate.getDelayMinutes(this@SupportActivity)
+        )
+        val pendingProtectionChanges = ProtectionChangeGate.pendingChanges(this@SupportActivity)
+        line("Pending protection changes", pendingProtectionChanges.size)
+        line(
+            "Pending protection change types",
+            pendingProtectionChanges.map { it.type }.distinct().sorted().joinToString(", ").ifBlank { "-" }
         )
         val legacyUninstallFrictionEnabled = AutomationModeStore.isUninstallFrictionEnabled(this@SupportActivity)
         val strictProtectionConfigured = AppLockStore.isStrictProtectionEnabled(this@SupportActivity)
@@ -1492,6 +1644,20 @@ class SupportActivity : AppCompatActivity() {
                 runtimeDiagnostics.lastMultiWindowBlockDetails
             )
         )
+        val accessibilityBudget = AccessibilityWorkBudget.snapshot(this@SupportActivity)
+        line("Accessibility bounded scans", accessibilityBudget.scans)
+        line("Accessibility scan overruns", accessibilityBudget.scanOverruns)
+        line("Accessibility node-limit hits", accessibilityBudget.nodeLimitHits)
+        line("Accessibility root lookups", accessibilityBudget.rootLookups)
+        line("Accessibility slow root lookups", accessibilityBudget.slowRootLookups)
+        line(
+            "Accessibility last bounded scan",
+            "${accessibilityBudget.lastScan.ifBlank { "-" }} | ${accessibilityBudget.lastScanMs}ms | nodes=${accessibilityBudget.lastScanNodes}"
+        )
+        line(
+            "Accessibility last root lookup",
+            "${accessibilityBudget.lastRootReason.ifBlank { "-" }} | ${accessibilityBudget.lastRootMs}ms"
+        )
 
         val inboxEvents = runCatching { BlockedInboxStore.getAll(this@SupportActivity) }.getOrDefault(emptyList())
         line(
@@ -1641,6 +1807,23 @@ class SupportActivity : AppCompatActivity() {
                     .append(" | ")
                     .append(entry.summary.replace('\n', ' '))
                     .append("\n")
+            }
+        }
+
+        append("\nDiagnostic timeline:\n")
+        val timeline = DiagnosticsTimelineStore.latest(this@SupportActivity, 40)
+        if (timeline.isEmpty()) {
+            append("- none\n")
+        } else {
+            timeline.forEach { entry ->
+                append("- ")
+                    .append(formatDateTime(entry.timestampMillis))
+                    .append(" | ")
+                    .append(entry.category)
+                    .append(" | ")
+                    .append(entry.event)
+                if (entry.details.isNotBlank()) append(" | ").append(entry.details)
+                append("\n")
             }
         }
     }

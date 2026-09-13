@@ -20,6 +20,7 @@
 package at.saltyy.switchly.ui
 
 import android.view.View
+import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -57,7 +58,7 @@ object EdgeToEdgeUtils {
 
         // Android 15+ enforces edge-to-edge for targetSdk 35+.
         // Do not try to opt back out with decorFitsSystemWindows=true; use the compatibility helper and apply the system-bar insets required by Switchly's classic XML screens explicitly.
-        WindowCompat.enableEdgeToEdge(activity.window)
+        activity.enableEdgeToEdge()
 
         // Every current classic Toolbar lives in an AppBarLayout with fitsSystemWindows=true.
         // Do not add the status-bar inset a second time to the Toolbar itself.
@@ -94,6 +95,60 @@ object EdgeToEdgeUtils {
     }
 
     /**
+     * Edge-to-edge for a screen without an AppBarLayout.
+     * The root keeps its existing padding and receives all system-bar/display-cutout insets on top of it.
+     */
+    fun setupStandalone(
+        activity: androidx.appcompat.app.AppCompatActivity,
+        root: View
+    ) {
+        if (FrameworkApi34Compat.needsWindowInsetsCrashShield()) {
+            FrameworkApi34Compat.applyWindowInsetsWorkaround(activity)
+            return
+        }
+
+        activity.enableEdgeToEdge()
+        val initialLeft = root.paddingLeft
+        val initialTop = root.paddingTop
+        val initialRight = root.paddingRight
+        val initialBottom = root.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val safe = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            v.updatePadding(
+                left = initialLeft + safe.left,
+                top = initialTop + safe.top,
+                right = initialRight + safe.right,
+                bottom = initialBottom + safe.bottom,
+            )
+            insets
+        }
+        ViewCompat.requestApplyInsets(root)
+    }
+
+    /**
+     * Enables edge-to-edge when the Activity itself has no inset-managed content root.
+     * Camera previews may render under system bars; dialog windows manage their own insets.
+     */
+    fun enableEdgeToEdgeOnly(activity: androidx.appcompat.app.AppCompatActivity) {
+        if (FrameworkApi34Compat.needsWindowInsetsCrashShield()) {
+            FrameworkApi34Compat.applyWindowInsetsWorkaround(activity)
+            return
+        }
+        activity.enableEdgeToEdge()
+    }
+
+    // Lightweight/proxy Activity overload for NFC/launcher entry points that do not use AppCompat.
+    fun enableEdgeToEdgeOnly(activity: android.app.Activity) {
+        if (FrameworkApi34Compat.needsWindowInsetsCrashShield()) {
+            FrameworkApi34Compat.applyWindowInsetsWorkaround(activity)
+            return
+        }
+        WindowCompat.enableEdgeToEdge(activity.window)
+    }
+
+    /**
      * Adds a small, consistent "nice" spacing for BottomNavigationView on gesture navigation.
      * Some devices report 0 navigationBars() inset in classic mode (decorFitsSystemWindows=true), but still have a gesture area.
      * Using systemGestures() makes the bottom items sit higher, matching the look of the Schedules screen.
@@ -123,10 +178,9 @@ object EdgeToEdgeUtils {
             FrameworkApi34Compat.applyWindowInsetsWorkaround(activity)
             return
         }
-        WindowCompat.enableEdgeToEdge(activity.window)
+        activity.enableEdgeToEdge()
 
         // Edge-to-edge is enforced on Android 15+; apply insets manually.
-
         toolbar?.let { tb ->
             val initialTop = tb.paddingTop
             ViewCompat.setOnApplyWindowInsetsListener(tb) { v, insets ->

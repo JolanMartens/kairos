@@ -43,7 +43,9 @@ import androidx.core.content.FileProvider
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.set
 import at.saltyy.switchly.R
+import at.saltyy.switchly.ui.EdgeToEdgeUtils
 import at.saltyy.switchly.data.prefs.AutomationModeStore
+import at.saltyy.switchly.feature.settings.ControlModeGuidance
 import at.saltyy.switchly.data.prefs.ProfileStore
 import at.saltyy.switchly.databinding.ActivityQrGenerateBinding
 import at.saltyy.switchly.nfc.NfcSchema
@@ -122,13 +124,18 @@ class QrGenerateActivity : AppCompatActivity() {
         }
 
         if (!AutomationModeStore.shouldShowQrTools(this)) {
-            Toast.makeText(this, R.string.mode_blocked_qr_action, Toast.LENGTH_SHORT).show()
-            finish()
+            ControlModeGuidance.show(
+                activity = this,
+                source = "QR",
+                blockedMessageRes = R.string.mode_blocked_qr_action,
+                finishOnDismiss = true,
+            )
             return
         }
 
         b = ActivityQrGenerateBinding.inflate(layoutInflater)
         setContentView(b.root)
+        EdgeToEdgeUtils.setupClassic(activity = this, toolbar = findViewById(R.id.toolbar))
 
         setupToolbar()
         applyAccent()

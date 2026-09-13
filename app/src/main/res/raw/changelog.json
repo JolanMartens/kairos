@@ -1,6 +1,66 @@
 {
     "releases": [
         {
+            "version": "v2.3.1",
+            "date": "September 13, 2026",
+            "releaseType": "public",
+            "body": [
+                "Hotfixed a production BlockerActivity theme-inflation crash that could restart the app process and make Accessibility appear enabled but disconnected after a blocked app was opened.",
+                "Made the blocker screen independent from Material theme attribute resolution and made edge-to-edge setup non-fatal so blocking can keep working across affected Android/OEM combinations.",
+                "Keeps the 2.3.0 BlockerActivity lifecycle-race fix that guards new intents while the blocker is finishing or its views are not initialized.",
+                "Fixed an app-start crash when the settings schema marker had been stored as a Long instead of an Int by safely reading and normalizing compatible stored numeric values."
+            ]
+        },
+        {
+            "version": "v2.3.0",
+            "date": "September 12, 2026",
+            "releaseType": "public",
+            "body": [
+                "Started the 2.3.x foundation with a versioned settings schema, staged feature flags, and a canonical protection-state provider for upcoming automation and trigger work.",
+                "Added a local diagnostic event timeline that connects protection, profile, NFC, QR/barcode, Billing, blocking, schedule, and other operational events in Support reports.",
+                "Expanded Google Play Billing diagnostics with purchase-request, connection, product-loading, reconnect, and launch-flow state to make device-specific Premium purchase failures easier to investigate.",
+                "Expanded NFC diagnostics so unrelated or unpaired tags are tracked as intentionally ignored events instead of misleading failures.",
+                "Added bounded Accessibility scan/root-lookup performance diagnostics and a hard time budget for generic synchronous node scans to reduce ANR risk on slower OEM implementations.",
+                "Improved blocked-screen explanations with a concise Blocked by summary while keeping the detailed rule/profile/source dialog available.",
+                "Added an automation review step before schedules are saved, backed by a reusable preview formatter for future 2.3.x automation rules.",
+                "Added privacy-conscious Crashlytics context keys for protection state, control mode, active-profile hash, Accessibility state, managed/device-admin state, OEM/API context, build variant, release channel, and settings schema.",
+                "Simplified the release workflow so lint runs separately before release packaging, keeping lint findings and build failures distinct while release-apk/public-release-apk focus only on producing artifacts.",
+                "Marked the new branch as the configurable 2.3.x beta channel and exposed staged feature flags in Developer mode, while keeping larger triggers such as Continuous Usage and Automation Engine v2 scaffold-only and disabled by default until their implementations land.",
+                "Fixed a BlockerActivity lifecycle race where a new blocker intent could arrive while a disabled or finishing blocker screen had not initialized its views yet, preventing a production lateinit crash."
+            ]
+        },
+        {
+            "version": "v2.2.9",
+            "date": "September 9, 2026",
+            "releaseType": "public",
+            "body": [
+                "Centralized protection-sensitive edits behind a Protection Change Gate and added an optional delay for changes that weaken active protection, while stricter changes remain immediate and profile switching/deletion stay protected until Switchly is disabled.",
+                "Added persistent pending protection changes with scheduled application, restart/reboot recovery, individual or bulk cancellation, immediate Apply now/Apply all now actions while Switchly is genuinely fully disabled, and clearer in-app feedback from the Advanced Protection screen.",
+                "Added Premium custom Protection Change Delay durations from 1 minute up to 7 days while keeping Off, 15 minutes, 1 hour, 6 hours, and 24 hours available to everyone.",
+                "Reworked protected Settings, Website rules, In-app rules, Control modes, and Advanced Protection controls so restricted actions remain visibly dimmed but tappable where useful, allowing Switchly to explain why an edit is blocked instead of presenting dead controls, and added confirmation previews when switching App rules between Block selected and Allow selected in either direction.",
+                "Improved profile-specific App rules and In-app rules interaction: apps pinned by active In-app rules now offer a direct option to remove those rules from the current profile and block the entire app instead, without changing the default separation between whole-app and In-app blocking.",
+                "Fixed app Minutes per visit limits so a selected app is treated as limited instead of immediately hard-blocked, and the visit allowance now resets when the user leaves and reopens the app; clarified that Reset mode applies only to the Overall time limit.",
+                "Fixed Overall time limits using Reset mode = Session so their allowance survives profile switches, temporary pauses, screen lock, and Accessibility service/process recreation, and resets only when a genuinely new Switchly protection session starts.",
+                "Extended Website rules with path-specific wildcard matching such as youtube.com/shorts/* in Block selected mode while preserving domain-only compatibility and safe browser fallbacks.",
+                "Moved Manual controls above the main Control modes list on the dedicated screen and added a clear warning when NFC, QR, or Barcode mode still allows full manual controls, with a one-tap action to disable them.",
+                "Stopped unrelated or unpaired NFC tags such as contactless cards in wallet cases from triggering Switchly control-mode warnings; Switchly now resolves a valid Switchly action or specifically paired UID before showing NFC action feedback.",
+                "Made the Offline build's QR and barcode scanner independent of Google Play Services by bundling the ML Kit scanning model, so scanning also works on devices and profiles without Play Services while the Full and Firebase Email variants keep the smaller Play Services-backed scanner.",
+                "Improved Google Play Premium checkout recovery when Billing disconnects while opening the purchase screen: the retry now keeps one purchase attempt, waits for a fresh Billing connection, resets stale connections after timeouts, and starts the UI timeout only after Google Play accepts the launch; purchase errors are also shown as readable multi-line messages instead of a truncated status chip.",
+                "Changed Contact Support diagnostics to a real switchly-support-report.md Markdown attachment, improved the report structure for readability, and hardened email handoff by discovering mail apps through mailto: before sharing the attachment, while keeping generic-share and clipboard fallbacks available.",
+                "Hardened YouTube in-app protection against OEM Accessibility Binder ANRs, including Samsung Android 12 and Bigme Android 14, by avoiding risky window-root lookups and deep subtree scans on affected devices, relying on direct event signals where possible, and tightening YouTube node-scan budgets elsewhere.",
+                "Improved YouTube Shorts and Subscriptions compatibility with newer 21.35.x/secondary UI variants, restored explicit Subscriptions bottom-navigation detection while temporary ad-position guards are active, strengthened post-block cleanup so dismissing a blocker does not leave the blocked YouTube surface usable underneath, and tightened Mini Player/Picture-in-Picture detection so normal YouTube Premium videos and live streams are not treated as floating players from generic PiP controls or window geometry alone.",
+                "Prevented YouTube mini-player cleanup from using guessed screen taps or swipes, so opening Save, Watch later, Download, or playlist dialogs can no longer be accidentally activated by Switchly while an in-app rule is being enforced.",
+                "Fixed final YouTube in-app rule edge cases: explicit Subscriptions navigation can no longer be preempted by the fast Shorts detector, Mini player rules now use dedicated settled retry detection so delayed player creation is caught before playback can continue unnoticed, and Picture-in-picture is also detected and blocked when YouTube loses foreground focus.",
+                "Improved account and PIN safety with password/PIN confirmation fields, show/hide controls, current-PIN verification before App or Emergency PIN changes, clearer separation between the App PIN and Emergency PIN, and a cleaner sign-in dialog with a dedicated Reset Password action.",
+                "Added a safe Emergency PIN recovery path for fully disabled Switchly: users can replace a forgotten or stale migrated Emergency PIN without the current PIN only while protection is genuinely off, while Temporary Disable and Emergency Unlock remain unable to reset it; legacy PIN storage locations are cleaned when the PIN is migrated, changed, or reset.",
+                "Added an opt-in Switchly controls setting to allow protection changes during an active Temporary Disable or Emergency Unlock pause. It is off by default, does not apply to Temporary Enable or paused Emergency Unlock, and can itself only be enabled while Switchly is fully disabled.",
+                "Improved the Wi-Fi location permission flow so returning from Android's Allow all the time step automatically continues with the remaining permission checks instead of forcing the user to restart the setup flow.",
+                "Reorganized Advanced Protection into a dedicated hub for Accessibility status, uninstall protection, protection-change delay, pending changes, and ADB/managed-device setup, with local Protection diagnostics instead of routing users into Support.",
+                "Cleaned up verified unused layout resource IDs and obsolete strings without removing resources that are still referenced by ViewBinding, Statistics, QR, plurals, or shared styles.",
+                "Upgraded the Android build toolchain to Android Gradle Plugin 9.0.1 and Gradle 9.1 while keeping release minification and resource shrinking enabled for the optimized resource-shrinking pipeline."
+            ]
+        },
+        {
             "version": "v2.2.8",
             "date": "September 1, 2026",
             "releaseType": "public",

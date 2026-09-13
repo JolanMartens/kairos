@@ -28,19 +28,17 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.widget.doAfterTextChanged
 import at.saltyy.switchly.R
 import at.saltyy.switchly.blocking.BlockingRuntime
 import at.saltyy.switchly.data.prefs.AttemptLimitStore
 import at.saltyy.switchly.data.prefs.DomainBlockStore
 import at.saltyy.switchly.data.prefs.DomainLimitStore
-import at.saltyy.switchly.data.prefs.LimitReachedStore
-import at.saltyy.switchly.data.prefs.OpenCountStore
 import at.saltyy.switchly.data.prefs.ProfileRuleModeStore
 import at.saltyy.switchly.data.prefs.ProfileStore
 import at.saltyy.switchly.data.prefs.SessionLimitStore
 import at.saltyy.switchly.data.prefs.UsageLimitStore
 import at.saltyy.switchly.data.prefs.UsageLimitResetStore
-import at.saltyy.switchly.data.prefs.UsageStore
 import at.saltyy.switchly.theme.AccentColor
 import at.saltyy.switchly.theme.CustomAccentApplier
 import at.saltyy.switchly.ui.dialog.Dialogs
@@ -49,6 +47,8 @@ import at.saltyy.switchly.ui.dialog.showAccented
 import at.saltyy.switchly.ui.dialog.applySwitchlyDialogWidth
 import at.saltyy.switchly.util.AppBlockSafety
 import at.saltyy.switchly.util.EditingLockGuard
+import at.saltyy.switchly.util.ProtectionChangeGate
+import at.saltyy.switchly.util.ProtectionFeedback
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
@@ -105,11 +105,6 @@ object QuickLimitDialogs {
         startOnAttempts: Boolean? = null,
         onChanged: (() -> Unit)? = null
     ) {
-        if (EditingLockGuard.isLocked(activity)) {
-            EditingLockGuard.showLockedDialog(activity, R.string.toast_disable_switchly_to_edit_app_limits)
-            return
-        }
-
         val profile = ProfileStore.getCurrent(activity)
         if (profile.isNullOrBlank()) {
             Toast.makeText(activity, R.string.no_profile_selected, Toast.LENGTH_SHORT).show()
@@ -127,7 +122,7 @@ object QuickLimitDialogs {
     }
 
     /**
-     * App limits intentionally use one editor instead of hopping through separate Time / Attempts /
+     * App limits intentionally use one editor instead of hopping through separate Time/Attempts /
      * Session dialogs. This keeps combinations such as “4 opens/day + 8 min per visit” visible and editable as one atomic configuration.
      */
     private fun showAppLimitEditor(
@@ -184,6 +179,16 @@ object QuickLimitDialogs {
             activeResetMode[0] = resetModes.getOrNull(position) ?: UsageLimitResetStore.MODE_DAY
         }
 
+        fun refreshResetModeAvailability() {
+            val overallTime = etTime.text?.toString()?.trim()?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+            val enabled = overallTime > 0
+            tilResetMode.isEnabled = enabled
+            etResetMode.isEnabled = enabled
+            tilResetMode.alpha = if (enabled) 1f else 0.55f
+        }
+        etTime.doAfterTextChanged { refreshResetModeAvailability() }
+        refreshResetModeAvailability()
+
         val accent = AccentColor.getAccentColorInt(activity)
         val accentList = ColorStateList.valueOf(accent)
         listOf(tilResetMode, tilTime, tilAttempts, tilPerVisit).forEach { til ->
@@ -220,27 +225,32 @@ object QuickLimitDialogs {
             return value.takeIf { it in 0..max }
         }
 
-        fun applyValues(timeMinutes: Int, attempts: Int, perVisitMinutes: Int) {
-            UsageLimitStore.setLimitMinutes(activity, profile, pkg, timeMinutes)
-            SessionLimitStore.setLimitMinutes(activity, profile, pkg, perVisitMinutes)
-            AttemptLimitStore.setLimitAttempts(activity, profile, pkg, attempts)
-
-            LimitReachedStore.clearToday(activity, pkg)
-            if (timeMinutes > 0) {
-                UsageLimitResetStore.setMode(activity, profile, pkg, activeResetMode[0])
-            } else {
-                UsageLimitResetStore.clearMode(activity, profile, pkg)
-                UsageStore.setUsageMsToday(activity, pkg, 0L)
+        fun applyValues(timeMinutes: Int, attempts: Int, perVisitMinutes: Int): Boolean {
+            return when (
+                ProtectionChangeGate.requestAppLimits(
+                    context = activity,
+                    profile = profile,
+                    packageName = pkg,
+                    requestedTimeMinutes = timeMinutes,
+                    requestedAttempts = attempts,
+                    requestedPerVisitMinutes = perVisitMinutes,
+                    requestedResetMode = activeResetMode[0],
+                )
+            ) {
+                ProtectionChangeGate.Result.APPLIED -> {
+                    onChanged?.invoke()
+                    true
+                }
+                ProtectionChangeGate.Result.QUEUED -> {
+                    ProtectionFeedback.showQueued(activity)
+                    onChanged?.invoke()
+                    true
+                }
+                ProtectionChangeGate.Result.DENIED -> {
+                    EditingLockGuard.showLockedDialog(activity, R.string.toast_disable_switchly_to_edit_app_limits)
+                    false
+                }
             }
-            if (attempts == 0) {
-                OpenCountStore.setToday(activity, profile, pkg, 0)
-            }
-            if (timeMinutes > 0 || attempts > 0 || perVisitMinutes > 0) {
-                ensureManaged(activity, profile, pkg)
-            }
-
-            BlockingRuntime.ensureRunning(activity)
-            onChanged?.invoke()
         }
 
         val dlg = Dialogs.builder(activity)
@@ -249,8 +259,7 @@ object QuickLimitDialogs {
             .create()
 
         btnClear.setOnClickListener {
-            applyValues(0, 0, 0)
-            dlg.dismiss()
+            if (applyValues(0, 0, 0)) dlg.dismiss()
         }
         btnCancel.setOnClickListener { dlg.dismiss() }
         btnSave.setOnClickListener {
@@ -261,8 +270,7 @@ object QuickLimitDialogs {
                 Toast.makeText(activity, R.string.invalid_value, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            applyValues(time, attempts, perVisit)
-            dlg.dismiss()
+            if (applyValues(time, attempts, perVisit)) dlg.dismiss()
         }
 
         dlg.setOnShowListener {

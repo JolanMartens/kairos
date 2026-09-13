@@ -37,6 +37,7 @@ import android.widget.Button
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -61,6 +62,7 @@ class BlockerActivity : ComponentActivity() {
     private lateinit var titleView: TextView
     private lateinit var appNameView: TextView
     private lateinit var messageView: TextView
+    private lateinit var reasonSummaryView: TextView
     private lateinit var debugInfoButton: View
     private lateinit var btnClose: Button
     private var blockReasonSnapshot: LastBlockReasonStore.Snapshot? = null
@@ -85,12 +87,11 @@ class BlockerActivity : ComponentActivity() {
         ThemeUtils.applyAccentTheme(this)
         super.onCreate(savedInstanceState)
         if (!FrameworkApi34Compat.needsWindowInsetsCrashShield()) {
-            WindowCompat.enableEdgeToEdge(window)
+            // The blocker is a safety-critical screen: a platform/theme-specific edge-to-edge failure must never take down the app process or Accessibility service.
+            runCatching { WindowCompat.enableEdgeToEdge(window) }
         }
         suppressOpenActivityTransition()
         suppressLegacyPendingTransition()
-        currentActivityRef = WeakReference(this)
-
         if (!SwitchModeStore.isEnabled(this)) {
             clearVisibilityState("created_while_disabled")
             finish()
@@ -134,8 +135,10 @@ class BlockerActivity : ComponentActivity() {
         titleView = findViewById(R.id.blocker_title)
         appNameView = findViewById(R.id.blocker_app_name)
         messageView = findViewById(R.id.blocker_message)
+        reasonSummaryView = findViewById(R.id.blocker_reason_summary)
         debugInfoButton = findViewById(R.id.blocker_debug_info)
         btnClose = findViewById(R.id.btn_close)
+        currentActivityRef = WeakReference(this)
 
         btnClose.backgroundTintList = AccentColor.getActiveColor(this)
 
@@ -150,9 +153,19 @@ class BlockerActivity : ComponentActivity() {
         applyFromIntent(intent)
     }
 
-    override fun onNewIntent(intent: Intent?) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+
+        if (!SwitchModeStore.isEnabled(this)) {
+            clearVisibilityState("new_intent_while_disabled")
+            finish()
+            return
+        }
+        if (isFinishing || isDestroyed || !areBlockerViewsInitialized()) {
+            return
+        }
+
         applyFromIntent(intent)
     }
 
@@ -223,7 +236,21 @@ class BlockerActivity : ComponentActivity() {
         shownAt = System.currentTimeMillis()
     }
 
+    private fun areBlockerViewsInitialized(): Boolean =
+        ::titleView.isInitialized &&
+            ::appNameView.isInitialized &&
+            ::messageView.isInitialized &&
+            ::reasonSummaryView.isInitialized &&
+            ::debugInfoButton.isInitialized &&
+            ::btnClose.isInitialized
+
     private fun applyFromIntent(intent: Intent?) {
+        // A finishing BlockerActivity can receive a new intent after onCreate() returned early because protection was already disabled.
+        // Never touch lateinit views unless the blocker content was fully initialized.
+        if (!areBlockerViewsInitialized()) {
+            return
+        }
+
         val pkg = intent?.getStringExtra(EXTRA_PKG).orEmpty()
         val label = intent?.getStringExtra(EXTRA_LABEL).orEmpty()
         val title = intent?.getStringExtra(EXTRA_TITLE).orEmpty()
@@ -258,9 +285,12 @@ class BlockerActivity : ComponentActivity() {
             ?.takeIf { pkg.isBlank() || it.pkg == pkg }
         if (snapshot == null) {
             blockReasonSnapshot = null
+            reasonSummaryView.visibility = View.GONE
             debugInfoButton.visibility = View.GONE
         } else {
             blockReasonSnapshot = snapshot
+            reasonSummaryView.text = getString(R.string.block_reason_summary_fmt, snapshot.userFacingSummary())
+            reasonSummaryView.visibility = View.VISIBLE
             debugInfoButton.visibility = View.VISIBLE
         }
     }
@@ -313,10 +343,12 @@ class BlockerActivity : ComponentActivity() {
         if (pkg == "com.google.android.youtube" && (postAckYoutubeHome || postAckYoutubeClose || postAckYoutubeCleanupShorts)) {
             pauseActiveMediaPlayback()
             queuePendingYouTubeHomeRedirect(pkg, postAckYoutubeCleanupShorts, postAckYoutubeCleanupMini)
-            if (postAckYoutubeHome) {
-                // Let the AccessibilityService redirect the currently visible YouTube task.
-                // Launching YouTube from here can restore the last Shorts task on some builds.
-            } else {
+
+            // Do not rely on a future Accessibility event to enforce the redirect.
+            // When the blocker is simply dismissed, some YouTube builds emit no new event and leave the blocked Shorts/Subscriptions surface fully usable underneath.
+            // Open YouTube's Home entry explicitly now; the queued Accessibility cleanup remains as a second layer.
+            val openedHome = bringYouTubeHomeToFront(this)
+            if (!openedHome) {
                 bringPackageToFront(this, pkg)
             }
             BlockingRuntime.ensureRunning(this)
@@ -602,6 +634,33 @@ class BlockerActivity : ComponentActivity() {
                 if (!label.isNullOrEmpty()) putExtra(EXTRA_LABEL, label)
             }
             context.startActivity(i)
+        }
+
+        private fun bringYouTubeHomeToFront(context: Context): Boolean {
+            val flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                Intent.FLAG_ACTIVITY_NO_ANIMATION
+            val candidates = listOf(
+                Intent(Intent.ACTION_VIEW, "https://www.youtube.com/".toUri()).apply {
+                    setPackage("com.google.android.youtube")
+                    addFlags(flags)
+                },
+                Intent(Intent.ACTION_VIEW, "vnd.youtube://www.youtube.com/".toUri()).apply {
+                    setPackage("com.google.android.youtube")
+                    addFlags(flags)
+                },
+            )
+            for (candidate in candidates) {
+                if (runCatching {
+                        context.startActivity(candidate)
+                        true
+                    }.getOrDefault(false)
+                ) {
+                    return true
+                }
+            }
+            return false
         }
 
         private fun bringPackageToFront(context: Context, pkg: String) {

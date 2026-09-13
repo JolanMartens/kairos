@@ -36,6 +36,10 @@
     <string name="about_build_type_label">Build type</string>
     <string name="about_fingerprint_label">Build fingerprint</string>
     <string name="about_first_install_label">First install</string>
+
+    <!-- ====================================================== -->
+    <!-- Install source details -->
+    <!-- ====================================================== -->
     <string name="about_install_source_label">Install source</string>
     <string name="about_install_source_unknown">Unknown</string>
     <string name="about_install_source_google_play">Google Play Store</string>
@@ -96,5 +100,7 @@
     <string name="dev_name_line">Developer: Saltyy (Andi S.)</string>
     <string name="about_no_browser">No browser app found</string>
     <string name="about_play_store_link_copied">Play Store link copied</string>
+
+    <string name="about_release_channel_label">Release channel</string>
 
 </resources>

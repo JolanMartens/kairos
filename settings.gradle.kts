@@ -7,18 +7,15 @@ pluginManagement {
 
     plugins {
         // Android Gradle Plugin
-        id("com.android.application") version "8.9.1"
-        id("com.android.library") version "8.9.1"
-
-        // Kotlin
-        id("org.jetbrains.kotlin.android") version "2.2.21"
+        id("com.android.application") version "9.3.2"
+        id("com.android.library") version "9.3.2"
 
         // KSP
-        id("com.google.devtools.ksp") version "2.2.21-2.0.5"
+        id("com.google.devtools.ksp") version "2.3.11"
         
         // Firebase/Google Services (available, but optionally applied in :app)
-        id("com.google.gms.google-services") version "4.4.4"
-        id("com.google.firebase.crashlytics") version "3.0.6"
+        id("com.google.gms.google-services") version "4.5.0"
+        id("com.google.firebase.crashlytics") version "3.0.8"
     }
 }
 

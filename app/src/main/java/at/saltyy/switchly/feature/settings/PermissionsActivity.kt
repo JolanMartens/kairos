@@ -126,6 +126,7 @@ class PermissionsActivity : AppCompatActivity() {
     private lateinit var btnOpenUsageAccess: MaterialButton
     private lateinit var btnOpenLocation: MaterialButton
     private lateinit var btnReqLocation: MaterialButton
+    private var continueLocationFlowAfterBackground = false
     private lateinit var btnReqBluetooth: MaterialButton
     private lateinit var btnOpenBluetooth: MaterialButton
     private lateinit var btnReqBattery: MaterialButton
@@ -356,6 +357,12 @@ class PermissionsActivity : AppCompatActivity() {
         CustomAccentApplier.applyIfNeeded(this)
         ExactAlarmPermissionSync.syncAndReschedule(this, reason = "permissions_resume")
         updateUi()
+        if (continueLocationFlowAfterBackground && hasBackgroundLocationPermission()) {
+            continueLocationFlowAfterBackground = false
+            window.decorView.postDelayed({
+                if (!isFinishing && !isDestroyed) requestLocationFlow()
+            }, 220L)
+        }
         lifecycleScope.launch {
             delay(350)
             updateUi()
@@ -745,8 +752,7 @@ class PermissionsActivity : AppCompatActivity() {
 
     /**
      * Wi‑Fi schedules need location permissions so the connected SSID/BSSID can be read reliably.
-     * For best reliability on many devices, especially when triggers run while the app is not
-     * in the foreground, we also guide users to enable "Allow all the time" (ACCESS_BACKGROUND_LOCATION) via a 2‑step flow.
+     * For best reliability on many devices, especially when triggers run while the app is not in the foreground, we also guide users to enable "Allow all the time" (ACCESS_BACKGROUND_LOCATION) via a 2‑step flow.
      */
     private fun getLocationStateForWifi(): LocationState {
         val fine = hasFineLocationPermission()
@@ -814,6 +820,7 @@ class PermissionsActivity : AppCompatActivity() {
 
         // Android 10: we can still request it directly.
         if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+            continueLocationFlowAfterBackground = true
             requestPermissions(
                 arrayOf(ACCESS_BACKGROUND_LOCATION_PERMISSION),
                 REQ_LOC_BACKGROUND
@@ -821,9 +828,10 @@ class PermissionsActivity : AppCompatActivity() {
             return
         }
 
-        // Android 11+: requesting ACCESS_BACKGROUND_LOCATION will usually open the system permission controller where the user can switch to
-        // "Allow all the time" for Location.
-        // On some devices/ROMs this may still not show the exact location page, so we keep a settings fallback in onRequestPermissionsResult.
+        // Android 11+: requesting ACCESS_BACKGROUND_LOCATION will usually open the system permission controller where the user can switch to "Allow all the time" for Location.
+        // On some devices/ROMs this may still not show the exact location page.
+        // Keep the flow armed while Android sends the user through Settings so returning with "Allow all the time" can continue directly to the remaining Nearby Wi-Fi grant.
+        continueLocationFlowAfterBackground = true
         requestPermissions(
             arrayOf(ACCESS_BACKGROUND_LOCATION_PERMISSION),
             REQ_LOC_BACKGROUND
@@ -848,7 +856,16 @@ class PermissionsActivity : AppCompatActivity() {
                 }
             }
 
-            REQ_LOC_BACKGROUND -> updateUi()
+            REQ_LOC_BACKGROUND -> {
+                if (hasBackgroundLocationPermission()) {
+                    continueLocationFlowAfterBackground = false
+                    requestLocationFlow()
+                } else {
+                    // Some Android 11+ permission controllers return before the user finishes the Settings step.
+                    // Keep the flow armed; onResume will continue once the permission actually becomes “Allow all the time”.
+                    updateUi()
+                }
+            }
 
             REQ_NEARBY_WIFI,
             REQ_BT,

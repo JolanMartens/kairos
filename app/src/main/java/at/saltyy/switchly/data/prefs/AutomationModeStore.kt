@@ -23,6 +23,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import androidx.core.content.edit
 import at.saltyy.switchly.util.ManagedDevicePolicyHelper
+import at.saltyy.switchly.util.CrashlyticsContext
 
 /**
  * Selects which control channel is allowed to change Switchly automatically.
@@ -103,7 +104,17 @@ object AutomationModeStore {
 
     fun setMode(context: Context, mode: Mode) {
         val supportedMode = if (isModeSupported(context, mode)) mode else Mode.MIXED
+        val previous = getMode(context)
         prefs(context).edit(commit = true) { putString(KEY_AUTOMATION_MODE, supportedMode.raw) }
+        if (previous != supportedMode) {
+            DiagnosticsTimelineStore.record(
+                context,
+                "ControlMode",
+                "Control mode changed",
+                "from=${previous.raw} to=${supportedMode.raw}",
+            )
+            CrashlyticsContext.syncAsync(context, "control_mode_changed")
+        }
     }
 
     fun isMixedMode(context: Context): Boolean = getMode(context) == Mode.MIXED
@@ -338,6 +349,11 @@ object AutomationModeStore {
     }
 
     private fun putBool(context: Context, key: String, value: Boolean) {
+        val previous = prefs(context).getBoolean(key, !value)
         prefs(context).edit(commit = true) { putBoolean(key, value) }
+        if (previous != value) {
+            DiagnosticsTimelineStore.record(context, "ControlMode", "Control option changed", "key=$key enabled=$value")
+            CrashlyticsContext.syncAsync(context, "control_option_changed")
+        }
     }
 }

@@ -85,6 +85,7 @@ import at.saltyy.switchly.data.prefs.ScheduleInsights
 import at.saltyy.switchly.data.prefs.SchedulePlanner
 import at.saltyy.switchly.data.prefs.ScheduleRuntimeStore
 import at.saltyy.switchly.data.prefs.ScheduleStore
+import at.saltyy.switchly.data.prefs.FeatureFlagStore
 import at.saltyy.switchly.data.prefs.ScheduleStore.Days
 import at.saltyy.switchly.data.prefs.SwitchModeStore
 import at.saltyy.switchly.feature.premium.PremiumInfoActivity
@@ -1402,9 +1403,15 @@ class SchedulesActivity : AppCompatActivity() {
         }
     }
 
-    private fun openPermissionsOverview() {
+    private fun openPermissionsOverview(section: String? = null) {
         runCatching {
-            startActivity(Intent(this, PermissionsActivity::class.java))
+            startActivity(
+                Intent(this, PermissionsActivity::class.java).apply {
+                    if (!section.isNullOrBlank()) {
+                        putExtra(PermissionsActivity.EXTRA_FOCUS_SECTION, section)
+                    }
+                }
+            )
         }.onFailure {
             openAppSettings()
         }
@@ -1418,7 +1425,7 @@ class SchedulesActivity : AppCompatActivity() {
                 requestLocationPermission.launch(wifiSsidPermissionName())
             }
             .setNeutralButton(R.string.schedules_health_action_permissions) { _, _ ->
-                openPermissionsOverview()
+                openPermissionsOverview(PermissionsActivity.SECTION_TRIGGERS)
             }
             .setNegativeButton(R.string.cancel, null)
             .showAccented()
@@ -1433,7 +1440,7 @@ class SchedulesActivity : AppCompatActivity() {
                 requestFineLocationPermission.launch(Manifest.permission.ACCESS_FINE_LOCATION)
             }
             .setNeutralButton(R.string.schedules_health_action_permissions) { _, _ ->
-                openPermissionsOverview()
+                openPermissionsOverview(PermissionsActivity.SECTION_TRIGGERS)
             }
             .setNegativeButton(R.string.cancel, null)
             .showAccented()
@@ -1444,7 +1451,7 @@ class SchedulesActivity : AppCompatActivity() {
             .setTitle(R.string.perm_location_background_title)
             .setMessage(R.string.perm_location_background_why_geofence)
             .setPositiveButton(R.string.schedules_health_action_permissions) { _, _ ->
-                openPermissionsOverview()
+                openPermissionsOverview(PermissionsActivity.SECTION_TRIGGERS)
             }
             .setNegativeButton(R.string.cancel, null)
             .showAccented()
@@ -1460,7 +1467,7 @@ class SchedulesActivity : AppCompatActivity() {
                 }
             }
             .setNeutralButton(R.string.schedules_health_action_permissions) { _, _ ->
-                openPermissionsOverview()
+                openPermissionsOverview(PermissionsActivity.SECTION_TRIGGERS)
             }
             .setNegativeButton(R.string.cancel, null)
             .showAccented()
@@ -3024,7 +3031,7 @@ class SchedulesActivity : AppCompatActivity() {
                     oldList.map { if (it.id == existing.id) newSchedule else it }
                 }
 
-                fun persistSchedule() {
+                fun persistScheduleDirect() {
                     ScheduleStore.saveAll(this, newList)
                     LocationTriggerMonitor.syncAsync(this)
                     reapplySchedulesNow()
@@ -3032,6 +3039,19 @@ class SchedulesActivity : AppCompatActivity() {
                     SchedulePlanner.notifyNextChanged(this)
                     refreshList()
                     dialog.dismiss()
+                }
+
+                fun persistSchedule() {
+                    if (!FeatureFlagStore.isEnabled(this, FeatureFlagStore.Flag.AUTOMATION_SAVE_PREVIEW)) {
+                        persistScheduleDirect()
+                        return
+                    }
+                    MaterialAlertDialogBuilder(this)
+                        .setTitle(R.string.schedules_preview_title)
+                        .setMessage(SchedulePreviewFormatter.describe(this, newSchedule))
+                        .setNegativeButton(R.string.cancel, null)
+                        .setPositiveButton(R.string.save) { _, _ -> persistScheduleDirect() }
+                        .showAccented()
                 }
 
                 val overlap = ScheduleInsights.detectOverlaps(newList).firstOrNull {

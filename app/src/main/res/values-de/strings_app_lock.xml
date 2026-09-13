@@ -17,11 +17,13 @@
     <string name="app_lock_change_pin_title">App-PIN ändern</string>
     <string name="app_lock_change_pin_summary">Ändere die PIN für App-Zugriff und Änderungen am Deinstallationsschutz.</string>
     <string name="app_lock_pin_set">App-PIN gespeichert.</string>
-    <string name="app_lock_pin_hint_new">Neue PIN (mind. 4 Ziffern)</string>
+    <string name="app_lock_pin_hint_new">Neue App-PIN</string>
+    <string name="app_lock_pin_hint_confirm">PIN bestätigen</string>
     <string name="app_lock_pin_hint_enter">App-PIN eingeben</string>
-    <string name="app_lock_pin_title">Switchly-PIN</string>
-    <string name="app_lock_pin_message">Diese PIN kann den Switchly-App-Zugriff und Änderungen am Deinstallationsschutz schützen.</string>
+    <string name="app_lock_pin_message">Diese PIN kann den Switchly-App-Zugriff und Änderungen am Deinstallationsschutz schützen. Verwende mindestens 4 Ziffern.</string>
     <string name="app_lock_pin_incorrect">Falsche PIN.</string>
+    <string name="app_lock_pin_mismatch">Die PINs stimmen nicht überein.</string>
+    <string name="app_lock_change_pin_verify_message">Gib deine aktuelle App-PIN ein, bevor du eine neue festlegst.</string>
     <string name="app_lock_pin_too_short">Die PIN muss mindestens 4 Ziffern haben.</string>
     <string name="app_lock_unlock_title">Switchly entsperren</string>
     <string name="app_lock_unlock_message">Gib deine App-PIN ein oder nutze Biometrie, um fortzufahren.</string>
@@ -44,7 +46,7 @@
     <!-- Emergency PIN and screen title -->
     <!-- ====================================================== -->
     <string name="app_lock_emergency_pin_title">Notfall-PIN ändern</string>
-    <string name="app_lock_emergency_pin_summary">Separate PIN für Emergency Unlock festlegen, falls du einen sicheren Ausweg brauchst.</string>
+    <string name="app_lock_emergency_pin_summary">Separate PIN nur für die Notfall-Entsperrung festlegen. Sie unterscheidet sich von deiner App-PIN.</string>
     <string name="app_lock_screen_title">App-Sperre</string>
     <string name="app_lock_strict_protection_title">Deinstallationsschutz</string>
     <string name="app_lock_strict_protection_summary">Verwendet Android-Geräteadmin als Entfernungsschutz. Auf Standard-Android deaktiviert ein aktiver Geräteadmin auch „Stopp erzwingen“; Hersteller können davon abweichen. Zum Ausschalten in Switchly ist deine PIN oder Biometrie nötig.</string>

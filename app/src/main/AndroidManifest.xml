@@ -116,6 +116,10 @@
             <action android:name="android.intent.action.DIAL" />
         </intent>
         <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="mailto" />
+        </intent>
+        <intent>
             <action android:name="android.view.InputMethod" />
         </intent>
         <intent>
@@ -183,6 +187,12 @@
             android:name=".feature.settings.SettingsActivity"
             android:exported="false"
             android:label="@string/settings" />
+
+        <activity
+            android:name=".feature.settings.AdvancedProtectionActivity"
+            android:exported="false"
+            android:label="@string/advanced_protection_title"
+            android:parentActivityName=".feature.settings.SettingsActivity" />
 
         <!-- Rules hub screen -->
         <activity
@@ -541,6 +551,11 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+
+        <!-- Applies delayed protection changes after their configured waiting period -->
+        <receiver
+            android:name=".receiver.ProtectionChangeReceiver"
+            android:exported="false" />
 
         <!-- Time-change receiver to re-evaluate schedules -->
         <receiver

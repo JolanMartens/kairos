@@ -60,6 +60,7 @@ class AppListAdapter(
     private val onSetSessionLimitClicked: ((app: AppEntry) -> Unit)? = null,
     private val onWebsiteRulesClicked: ((app: AppEntry) -> Unit)? = null,
     private val onInAppRulesClicked: ((app: AppEntry) -> Unit)? = null,
+    private val onPinnedInAppRulesClicked: ((app: AppEntry) -> Unit)? = null,
     private val onRowActionsClicked: ((app: AppEntry, hasWebsiteRules: Boolean, hasInAppRules: Boolean) -> Unit)? = null,
     private val onProtectedSelectionRequested: ((app: AppEntry, onAllowed: () -> Unit) -> Unit)? = null,
     private val onSelectionChanged: ((count: Int) -> Unit)? = null,
@@ -73,6 +74,20 @@ class AppListAdapter(
     fun getManagedPackages(): Set<String> = managed.toSet()
 
     fun managedCount(): Int = managed.size
+
+    fun setManagedPackage(packageName: String, selected: Boolean) {
+        val changed = if (selected) {
+            managed.add(packageName)
+        } else {
+            managed.remove(packageName)
+        }
+        if (changed) {
+            notifyPkgChanged(packageName)
+            notifySelectionCountChanged()
+        } else {
+            notifyPkgChanged(packageName)
+        }
+    }
 
     private fun notifySelectionCountChanged() {
         onSelectionChanged?.invoke(managed.size)
@@ -392,10 +407,17 @@ class AppListAdapter(
             cb.setOnCheckedChangeListener(null)
 
             val currentlySelected = managed.contains(item.packageName) || pinnedByInAppRules || unavailableConfigured
-            val canToggleSelection = canChangeSelectionProvider(
-                currentlySelected,
-                !currentlySelected,
-            )
+            val canToggleSelection = if (pinnedByInAppRules) {
+                // The visual checkmark represents active in-app rules, not a whole-app selection.
+                // Replacing those rules with a whole-app block is stricter in both app-rule modes.
+                if (isAllowMode) {
+                    canChangeSelectionProvider(true, false)
+                } else {
+                    canChangeSelectionProvider(false, true)
+                }
+            } else {
+                canChangeSelectionProvider(currentlySelected, !currentlySelected)
+            }
             cb.isChecked = currentlySelected
             cb.isEnabled = if (item.isAvailable) {
                 !readOnly || canToggleSelection
@@ -416,6 +438,17 @@ class AppListAdapter(
             }
 
             listener = CompoundButton.OnCheckedChangeListener { _, checked ->
+                if (pinnedByInAppRules && !checked) {
+                    setCheckedSilently(true)
+                    val pinnedHandler = onPinnedInAppRulesClicked
+                    if (pinnedHandler != null) {
+                        pinnedHandler.invoke(item)
+                    } else {
+                        Toast.makeText(ctx, R.string.app_picker_in_app_rules_pinned_toast, Toast.LENGTH_LONG).show()
+                    }
+                    return@OnCheckedChangeListener
+                }
+
                 val before = managed.contains(item.packageName) || pinnedByInAppRules || hasUnavailableConfiguration(ctx, profile, item)
                 if (!canChangeSelectionProvider(before, checked)) {
                     setCheckedSilently(before)
@@ -462,24 +495,19 @@ class AppListAdapter(
                         notifySelectionCountChanged()
                     }
                 } else {
-                    if (pinnedByInAppRules) {
-                        setCheckedSilently(true)
-                        Toast.makeText(ctx, R.string.app_picker_in_app_rules_pinned_toast, Toast.LENGTH_LONG).show()
-                    } else {
-                        managed.remove(item.packageName)
-                        notifySelectionCountChanged()
+                    managed.remove(item.packageName)
+                    notifySelectionCountChanged()
 
-                        if (!item.isAvailable) {
-                            if (!profile.isNullOrBlank()) {
-                                UsageLimitStore.setLimitMinutes(ctx, profile, item.packageName, 0)
-                                SessionLimitStore.setLimitMinutes(ctx, profile, item.packageName, 0)
-                                AttemptLimitStore.setLimitAttempts(ctx, profile, item.packageName, 0)
-                                OpenCountStore.setToday(ctx, profile, item.packageName, 0)
-                                InAppRuleStore.clearRulesForPackage(ctx, profile, item.packageName)
-                            }
-                            allApps.removeAll { it.packageName == item.packageName }
-                            submitList(currentList.filterNot { it.packageName == item.packageName })
+                    if (!item.isAvailable) {
+                        if (!profile.isNullOrBlank()) {
+                            UsageLimitStore.setLimitMinutes(ctx, profile, item.packageName, 0)
+                            SessionLimitStore.setLimitMinutes(ctx, profile, item.packageName, 0)
+                            AttemptLimitStore.setLimitAttempts(ctx, profile, item.packageName, 0)
+                            OpenCountStore.setToday(ctx, profile, item.packageName, 0)
+                            InAppRuleStore.clearRulesForPackage(ctx, profile, item.packageName)
                         }
+                        allApps.removeAll { it.packageName == item.packageName }
+                        submitList(currentList.filterNot { it.packageName == item.packageName })
                     }
                 }
             }

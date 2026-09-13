@@ -23,12 +23,10 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import android.text.InputType
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
 import android.widget.ArrayAdapter
 import android.widget.FrameLayout
 import android.widget.Toast
@@ -39,12 +37,10 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentManager
 import at.saltyy.switchly.R
 import at.saltyy.switchly.blocking.BlockingRuntime
-import at.saltyy.switchly.data.prefs.AdvancedModeStore
 import at.saltyy.switchly.data.prefs.AppLogStore
 import at.saltyy.switchly.data.prefs.EmergencyBypassStore
 import at.saltyy.switchly.data.prefs.EmergencyPinStore
 import at.saltyy.switchly.data.prefs.SwitchModeStore
-import at.saltyy.switchly.feature.about.AdvancedModeActivity
 import at.saltyy.switchly.feature.premium.PremiumInfoActivity
 import at.saltyy.switchly.feature.qr.QrGenerateActivity
 import at.saltyy.switchly.feature.schedule.SchedulesActivity
@@ -61,9 +57,12 @@ import at.saltyy.switchly.ui.ThemeUtils
 import at.saltyy.switchly.ui.dialog.SwitchlyDialogOption
 import at.saltyy.switchly.ui.dialog.showAccented
 import at.saltyy.switchly.ui.dialog.showSwitchlyOptionDialog
+import at.saltyy.switchly.ui.dialog.createSecureInputContainer
+import at.saltyy.switchly.ui.dialog.createSecureInputField
 import at.saltyy.switchly.ui.dialog.styleSwitchlyDialogButtons
 import at.saltyy.switchly.util.LocaleHelper
 import at.saltyy.switchly.util.ActivityTransitionCompat
+import at.saltyy.switchly.util.EditingLockGuard
 import at.saltyy.switchly.util.SwitchlyAppAccessGuard
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.bottomnavigation.BottomNavigationView
@@ -216,9 +215,7 @@ class SettingsActivity : AppCompatActivity() {
         add(R.string.settings_emergency_unlock_title, "emergency bypass unlock") { openRootCard(R.id.cardSettingsEmergencyUnlock) }
         add(R.string.settings_account_title, "${getString(R.string.settings_search_terms_account)} account Konto cloud Cloud backup Sicherung restore Wiederherstellung sync Synchronisierung data Daten") { openRootCard(R.id.cardSettingsAccountData) }
         add(R.string.premium_title, "premium billing purchase") { openRootCard(R.id.cardSettingsPremium) }
-        if (AdvancedModeStore.isEnabled(this)) {
-            add(R.string.developer_mode_title, "${getString(R.string.settings_search_terms_developer)} developer Entwickler ADB uninstall protection Deinstallationsschutz diagnostics Diagnose device owner profile owner managed device managed-device provisioning factory reset safe mode") { openRootCard(R.id.cardSettingsDeveloper) }
-        }
+        add(R.string.advanced_protection_title, "${getString(R.string.settings_search_terms_developer)} protection Schutz ADB uninstall Deinstallation accessibility Bedienungshilfe change delay Änderungsverzögerung device owner profile owner managed device diagnostics") { openRootCard(R.id.cardSettingsAdvancedProtection) }
         add(R.string.settings_help_about_title, "help FAQ support changelog info privacy") { openRootCard(R.id.cardSettingsHelpAbout) }
 
         // Individual control-mode settings.
@@ -507,10 +504,8 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<View>(R.id.cardSettingsPremium).setOnClickListener {
             startActivity(Intent(this, PremiumInfoActivity::class.java))
         }
-        findViewById<View>(R.id.cardSettingsDeveloper).setOnClickListener {
-            openProtectedSettingsSection {
-                startActivity(Intent(this, AdvancedModeActivity::class.java))
-            }
+        findViewById<View>(R.id.cardSettingsAdvancedProtection).setOnClickListener {
+            startActivity(Intent(this, AdvancedProtectionActivity::class.java))
         }
         findViewById<View>(R.id.cardSettingsHelpAbout).setOnClickListener {
             showNestedSettingsScreen("screen_help_about")
@@ -527,28 +522,22 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         val restricted = isRestrictedAccessActive()
-        val controlSettingsRestricted = SwitchlyAppAccessGuard.isControlSettingsLocked(this)
-        val developerVisible = AdvancedModeStore.isEnabled(this)
-        findViewById<View>(R.id.tvSettingsDeveloperSection).isVisible = developerVisible
-        findViewById<View>(R.id.cardSettingsDeveloper).isVisible = developerVisible
-
         toolbar.subtitle = null
         supportActionBar?.subtitle = null
 
-        val recoveryControlCards = listOf(
-            R.id.cardSettingsBlockingModes,
+        // Locked cards stay tappable so every protected area can explain the lock with the same Switchly dialog instead of silently swallowing the tap.
+        // Control modes are still visibly greyed while active; the card no longer looks like a Premium lock.
+        applyRestrictedCardState(
+            findViewById(R.id.cardSettingsBlockingModes),
+            SwitchlyAppAccessGuard.isControlSettingsLocked(this),
         )
-        recoveryControlCards.forEach { cardId ->
-            applyRestrictedCardState(findViewById(cardId), controlSettingsRestricted)
-        }
 
         val restrictedCards = listOf(
             R.id.cardSettingsBlockingFeatures,
             R.id.cardSettingsKeysCodes,
             R.id.cardSettingsDisplayShortcuts,
             R.id.cardSettingsPermissions,
-            R.id.cardSettingsAppLock,
-            R.id.cardSettingsDeveloper
+            R.id.cardSettingsAppLock
         )
         restrictedCards.forEach { cardId ->
             applyRestrictedCardState(findViewById(cardId), restricted)
@@ -556,15 +545,16 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun applyRestrictedCardState(card: View, restricted: Boolean) {
-        card.isEnabled = !restricted
-        card.isClickable = !restricted
-        card.isFocusable = !restricted
+        card.isEnabled = true
+        card.isClickable = true
+        card.isFocusable = true
         card.alpha = if (restricted) LockedUi.cardAlpha(this) else 1f
     }
 
     private fun openControlSettingsSection(open: () -> Unit) {
         if (SwitchlyAppAccessGuard.isControlSettingsLocked(this)) {
             applyRestrictedAccessState()
+            EditingLockGuard.showLockedDialog(this, R.string.control_settings_requires_switchly_disabled)
             return
         }
 
@@ -574,6 +564,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun openProtectedSettingsSection(open: () -> Unit) {
         if (SwitchlyAppAccessGuard.isLocked(this)) {
             applyRestrictedAccessState()
+            EditingLockGuard.showLockedDialog(this, R.string.edit_locked_currently_active_body)
             return
         }
 
@@ -768,11 +759,18 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun showSetEmergencyPinDialog(onSuccess: () -> Unit) {
-        val input = emergencyPinInput(getString(R.string.emergency_pin_choose_hint))
+        val pinField = createSecureInputField(
+            hintText = getString(R.string.emergency_pin_choose_hint),
+            numeric = true,
+        )
+        val confirmField = createSecureInputField(
+            hintText = getString(R.string.emergency_pin_confirm_hint),
+            numeric = true,
+        )
         val dialog = AlertDialog.Builder(this)
             .setTitle(getString(R.string.emergency_pin_title))
             .setMessage(getString(R.string.emergency_pin_message))
-            .setView(emergencyPinContainer(input))
+            .setView(createSecureInputContainer(pinField, confirmField))
             .setPositiveButton(getString(R.string.ok), null)
             .setNegativeButton(getString(R.string.cancel), null)
             .create()
@@ -780,9 +778,14 @@ class SettingsActivity : AppCompatActivity() {
         dialog.setOnShowListener {
             dialog.styleSwitchlyDialogButtons()
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val pin = input.text?.toString()?.trim().orEmpty()
+                val pin = pinField.input.text?.toString()?.trim().orEmpty()
+                val confirmPin = confirmField.input.text?.toString()?.trim().orEmpty()
                 if (pin.length < 4) {
                     Toast.makeText(this, R.string.emergency_pin_too_short, Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                if (pin != confirmPin) {
+                    Toast.makeText(this, R.string.emergency_pin_mismatch, Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
                 EmergencyPinStore.setPin(this, pin)
@@ -795,11 +798,14 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun showEnterEmergencyPinDialog(onSuccess: () -> Unit) {
-        val input = emergencyPinInput(getString(R.string.emergency_pin_enter_current_hint))
+        val currentField = createSecureInputField(
+            hintText = getString(R.string.emergency_pin_enter_current_hint),
+            numeric = true,
+        )
         val dialog = AlertDialog.Builder(this)
             .setTitle(getString(R.string.emergency_pin_enter_current_title))
             .setMessage(getString(R.string.emergency_pin_enter_current_message))
-            .setView(emergencyPinContainer(input))
+            .setView(createSecureInputContainer(currentField))
             .setPositiveButton(getString(R.string.ok), null)
             .setNegativeButton(getString(R.string.cancel), null)
             .create()
@@ -807,7 +813,7 @@ class SettingsActivity : AppCompatActivity() {
         dialog.setOnShowListener {
             dialog.styleSwitchlyDialogButtons()
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val pin = input.text?.toString()?.trim().orEmpty()
+                val pin = currentField.input.text?.toString()?.trim().orEmpty()
                 if (!EmergencyPinStore.matchesPin(this, pin)) {
                     Toast.makeText(this, R.string.emergency_pin_incorrect, Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
@@ -817,28 +823,6 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
         dialog.show()
-    }
-
-    private fun emergencyPinInput(hintText: String): EditText {
-        return EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            hint = hintText
-            backgroundTintList = AccentColor.getActiveColor(this@SettingsActivity)
-        }
-    }
-
-    private fun emergencyPinContainer(input: EditText): FrameLayout {
-        return FrameLayout(this).apply {
-            val margin = (24 * resources.displayMetrics.density).toInt()
-            setPadding(margin, 0, margin, 0)
-            addView(
-                input,
-                FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-            )
-        }
     }
 
     private fun showEmergencyUnlockStartDialog() {

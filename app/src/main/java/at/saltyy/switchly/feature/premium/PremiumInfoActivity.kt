@@ -22,11 +22,12 @@ package at.saltyy.switchly.feature.premium
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.view.View
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import at.saltyy.switchly.BuildConfig
+import at.saltyy.switchly.auth.AccountSignInFlow
+import at.saltyy.switchly.auth.Auth
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import at.saltyy.switchly.R
@@ -37,6 +38,7 @@ import at.saltyy.switchly.theme.AccentColor
 import at.saltyy.switchly.ui.EdgeToEdgeUtils
 import at.saltyy.switchly.ui.ThemeUtils
 import at.saltyy.switchly.util.LocaleHelper
+import at.saltyy.switchly.util.ReleaseDiagnostics
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 
@@ -44,6 +46,7 @@ class PremiumInfoActivity : AppCompatActivity() {
 
     private lateinit var toolbar: MaterialToolbar
     private lateinit var statusTextView: TextView
+    private lateinit var messageTextView: TextView
     private lateinit var thanksTextView: TextView
     private lateinit var purchaseButton: MaterialButton
     private lateinit var restoreButton: MaterialButton
@@ -56,22 +59,47 @@ class PremiumInfoActivity : AppCompatActivity() {
     private var purchaseFlowLeftActivity: Boolean = false
     private var activityResumed: Boolean = false
 
+    private val purchaseRequestWatchdog = Runnable {
+        if (!purchaseFlowOpening || purchaseFlowLeftActivity) {
+            return@Runnable
+        }
+
+        purchaseButton.removeCallbacks(purchaseLaunchWatchdog)
+        PremiumManager.cancelPendingPurchaseLaunch(resetConnection = true)
+        purchaseFlowOpening = false
+        purchaseFlowLeftActivity = false
+        renderState()
+        val message = getString(R.string.premium_purchase_request_timeout)
+        AppLogStore.append(
+            applicationContext,
+            "Billing",
+            "Purchase request timeout: Google Play Billing did not finish preparing the purchase flow"
+        )
+        showPurchaseMessage(message)
+    }
+
     private val purchaseLaunchWatchdog = Runnable {
         if (!purchaseFlowOpening || !activityResumed || purchaseFlowLeftActivity) {
             return@Runnable
         }
 
-        PremiumManager.cancelPendingPurchaseLaunch()
+        PremiumManager.cancelPendingPurchaseLaunch(resetConnection = true)
         purchaseFlowOpening = false
         renderState()
-        val message = getString(R.string.premium_purchase_open_timeout)
+        val installer = ReleaseDiagnostics.snapshot(this).installerPackage
+        val installedByGooglePlay = installer == GOOGLE_PLAY_INSTALLER_PACKAGE
+        val message = if (!installer.isNullOrBlank() && !installedByGooglePlay) {
+            getString(R.string.premium_purchase_open_timeout_non_play_install)
+        } else {
+            getString(R.string.premium_purchase_open_timeout)
+        }
         AppLogStore.append(
             applicationContext,
             "Billing",
-            "Purchase screen timeout: activity stayed resumed and Google Play UI did not open"
+            "Purchase screen timeout: activity stayed resumed and Google Play UI did not open " +
+                "installer=${installer ?: "-"} installedByGooglePlay=$installedByGooglePlay"
         )
-        statusTextView.text = message
-        statusTextView.visibility = View.VISIBLE
+        showPurchaseMessage(message)
     }
 
     override fun attachBaseContext(newBase: Context) {
@@ -94,6 +122,7 @@ class PremiumInfoActivity : AppCompatActivity() {
         super.onResume()
         activityResumed = true
         if (purchaseFlowOpening && purchaseFlowLeftActivity) {
+            purchaseButton.removeCallbacks(purchaseRequestWatchdog)
             purchaseButton.removeCallbacks(purchaseLaunchWatchdog)
             PremiumManager.cancelPendingPurchaseLaunch()
             purchaseFlowOpening = false
@@ -112,6 +141,7 @@ class PremiumInfoActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        purchaseButton.removeCallbacks(purchaseRequestWatchdog)
         purchaseButton.removeCallbacks(purchaseLaunchWatchdog)
         super.onDestroy()
     }
@@ -127,6 +157,7 @@ class PremiumInfoActivity : AppCompatActivity() {
 
     private fun setupViews() {
         statusTextView = findViewById(R.id.tvPremiumStatus)
+        messageTextView = findViewById(R.id.tvPremiumMessage)
         thanksTextView = findViewById(R.id.tvPremiumThanks)
         purchaseButton = findViewById(R.id.btnPurchasePremium)
         restoreButton = findViewById(R.id.btnRestorePurchases)
@@ -146,34 +177,22 @@ class PremiumInfoActivity : AppCompatActivity() {
 
     private fun setupButtons() {
         purchaseButton.setOnClickListener {
-            if (PremiumManager.isPremium(this)) {
-                Toast.makeText(
-                    this,
-                    getString(R.string.premium_already_owned),
-                    Toast.LENGTH_SHORT
-                ).show()
-            } else {
-                purchaseFlowOpening = true
-                purchaseFlowLeftActivity = false
-                purchaseButton.isEnabled = false
-                purchaseButton.text = getString(R.string.premium_button_opening)
-                purchaseButton.removeCallbacks(purchaseLaunchWatchdog)
-                purchaseButton.postDelayed(purchaseLaunchWatchdog, PURCHASE_UI_OPEN_TIMEOUT_MS)
-                PremiumManager.launchPurchase(this, "premium_upgrade") { started, message ->
-                    runOnUiThread {
-                        if (!started) {
-                            purchaseButton.removeCallbacks(purchaseLaunchWatchdog)
-                            purchaseFlowOpening = false
-                            purchaseFlowLeftActivity = false
-                            purchaseButton.isEnabled = true
-                            renderState()
-                            val fallback = getString(R.string.premium_purchase_error_generic)
-                            val shownMessage = message?.takeIf { it.isNotBlank() } ?: fallback
-                            statusTextView.text = shownMessage
-                            statusTextView.visibility = View.VISIBLE
-                        }
-                    }
+            when {
+                PremiumManager.isPremium(this) -> {
+                    Toast.makeText(
+                        this,
+                        getString(R.string.premium_already_owned),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
+
+                BuildConfig.SWITCHLY_EXTERNAL_PAYMENTS_ENABLED &&
+                    BuildConfig.SWITCHLY_FIREBASE_ENABLED &&
+                    Auth.uid().isNullOrBlank() -> {
+                    showExternalCheckoutSignInDialog()
+                }
+
+                else -> startPurchaseFlow()
             }
         }
 
@@ -184,6 +203,66 @@ class PremiumInfoActivity : AppCompatActivity() {
         redeemButton.setOnClickListener {
             startActivity(Intent(this, PremiumRedeemActivity::class.java))
         }
+    }
+
+    private fun startPurchaseFlow() {
+        purchaseFlowOpening = true
+        purchaseFlowLeftActivity = false
+        clearPurchaseMessage()
+        purchaseButton.isEnabled = false
+        purchaseButton.text = getString(R.string.premium_button_opening)
+        purchaseButton.removeCallbacks(purchaseRequestWatchdog)
+        purchaseButton.removeCallbacks(purchaseLaunchWatchdog)
+        purchaseButton.postDelayed(purchaseRequestWatchdog, PURCHASE_REQUEST_TIMEOUT_MS)
+
+        PremiumManager.launchPurchase(this, "premium_upgrade") { started, message ->
+            runOnUiThread {
+                purchaseButton.removeCallbacks(purchaseRequestWatchdog)
+                if (started) {
+                    // Start the Play-UI watchdog only after launchBillingFlow() actually accepted the request.
+                    // Connection/setup/retry time must not count against the time Play gets to display its purchase sheet.
+                    purchaseButton.removeCallbacks(purchaseLaunchWatchdog)
+                    purchaseButton.postDelayed(
+                        purchaseLaunchWatchdog,
+                        PURCHASE_UI_OPEN_TIMEOUT_MS,
+                    )
+                } else {
+                    purchaseButton.removeCallbacks(purchaseLaunchWatchdog)
+                    purchaseFlowOpening = false
+                    purchaseFlowLeftActivity = false
+                    purchaseButton.isEnabled = true
+                    renderState()
+                    val fallback = getString(R.string.premium_purchase_error_generic)
+                    val shownMessage = message?.takeIf { it.isNotBlank() } ?: fallback
+                    showPurchaseMessage(shownMessage)
+                }
+            }
+        }
+    }
+
+    private fun showExternalCheckoutSignInDialog() {
+        AccountSignInFlow.show(
+            activity = this,
+            reason = getString(R.string.premium_external_sign_in_to_buy),
+            onSignedIn = {
+                AppLogStore.append(
+                    applicationContext,
+                    "ExternalPayment",
+                    "Signed in from Premium checkout; continuing pending external purchase",
+                )
+                startPurchaseFlow()
+            },
+        )
+    }
+
+    private fun showPurchaseMessage(message: String) {
+        messageTextView.text = message
+        messageTextView.isVisible = true
+    }
+
+    private fun clearPurchaseMessage() {
+        messageTextView.text = null
+        messageTextView.isVisible = false
     }
 
     private fun loadPremiumPriceIfNeeded() {
@@ -213,6 +292,7 @@ class PremiumInfoActivity : AppCompatActivity() {
         val isPremium = PremiumManager.isPremium(this)
 
         if (isPremium) {
+            clearPurchaseMessage()
             statusTextView.text = getString(R.string.premium_status_active)
             thanksTextView.text = getString(R.string.premium_source_note, PremiumManager.premiumSourceLabel(this))
             thanksTextView.isVisible = true
@@ -272,6 +352,8 @@ class PremiumInfoActivity : AppCompatActivity() {
     }
 
     private companion object {
+        const val PURCHASE_REQUEST_TIMEOUT_MS = 45_000L
         const val PURCHASE_UI_OPEN_TIMEOUT_MS = 15_000L
+        const val GOOGLE_PLAY_INSTALLER_PACKAGE = "com.android.vending"
     }
 }

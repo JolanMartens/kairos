@@ -22,23 +22,14 @@ package at.saltyy.switchly.feature.about
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Intent
-import android.content.res.ColorStateList
-import android.graphics.Typeface
 import android.os.Bundle
-import android.util.TypedValue
-import android.view.Gravity
-import android.view.ViewGroup
 import android.widget.Toast
-import androidx.appcompat.widget.AppCompatTextView
-import androidx.appcompat.widget.Toolbar
 import androidx.core.net.toUri
-import androidx.core.widget.TextViewCompat
 import at.saltyy.switchly.R
-import at.saltyy.switchly.data.prefs.AdvancedModeStore
+import at.saltyy.switchly.data.prefs.FeatureFlagStore
 import at.saltyy.switchly.receiver.DPMReceiver
 import at.saltyy.switchly.util.AndroidSystemPackages
 import at.saltyy.switchly.util.ReleaseDiagnostics
-import com.google.android.material.appbar.MaterialToolbar
 
 class AdvancedModeActivity : TilesInfoActivity() {
 
@@ -63,80 +54,7 @@ class AdvancedModeActivity : TilesInfoActivity() {
         lastManagedStateKey = currentStateKey
     }
 
-    override fun screenTitle(): String = getString(R.string.developer_mode_title)
-
-    override fun onToolbarReady(toolbar: MaterialToolbar, foregroundColor: Int) {
-        val horizontalPadding = (8 * resources.displayMetrics.density + 0.5f).toInt()
-        val actionHeight = (48 * resources.displayMetrics.density + 0.5f).toInt()
-        val actionBackground = TypedValue().also {
-            theme.resolveAttribute(android.R.attr.actionBarItemBackground, it, true)
-        }
-        val modeToggle = AppCompatTextView(this).apply {
-            minWidth = 0
-            minHeight = actionHeight
-            gravity = Gravity.CENTER
-            isSingleLine = true
-            includeFontPadding = false
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(foregroundColor)
-            compoundDrawablePadding =
-                resources.getDimensionPixelSize(R.dimen.permission_toolbar_status_icon_padding)
-            setPadding(horizontalPadding, 0, horizontalPadding, 0)
-            TextViewCompat.setCompoundDrawableTintList(
-                this,
-                ColorStateList.valueOf(foregroundColor)
-            )
-            if (actionBackground.resourceId != 0) {
-                setBackgroundResource(actionBackground.resourceId)
-            }
-        }
-
-        fun renderEnabledState() {
-            val enabled = AdvancedModeStore.isEnabled(this)
-            modeToggle.setText(
-                if (enabled) R.string.developer_mode_enabled_short
-                else R.string.developer_mode_disabled_short
-            )
-            modeToggle.setCompoundDrawablesRelativeWithIntrinsicBounds(
-                if (enabled) R.drawable.toggle_on_24 else R.drawable.toggle_off_24,
-                0,
-                0,
-                0
-            )
-            modeToggle.contentDescription = getString(
-                if (enabled) R.string.developer_mode_disable_action
-                else R.string.developer_mode_enable_action
-            )
-        }
-
-        modeToggle.setOnClickListener {
-            val enabled = !AdvancedModeStore.isEnabled(this)
-            AdvancedModeStore.setEnabled(this, enabled)
-            renderEnabledState()
-            Toast.makeText(
-                this,
-                getString(
-                    if (enabled) R.string.developer_mode_unlocked_toast
-                    else R.string.developer_mode_disabled_toast
-                ),
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-        renderEnabledState()
-
-        val toolbarSpacing = (2 * resources.displayMetrics.density + 0.5f).toInt()
-        toolbar.addView(
-            modeToggle,
-            Toolbar.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                actionHeight
-            ).apply {
-                gravity = Gravity.END or Gravity.CENTER_VERTICAL
-                marginEnd = toolbarSpacing
-            }
-        )
-    }
+    override fun screenTitle(): String = getString(R.string.advanced_mode_title)
 
     private fun currentManagedStateKey(): String {
         val dpm = getSystemService(DevicePolicyManager::class.java)
@@ -146,6 +64,33 @@ class AdvancedModeActivity : TilesInfoActivity() {
             dpm?.isAdminActive(adminComponentName) == true -> "device_admin"
             else -> "standard"
         }
+    }
+
+    private fun featureFlagTile(
+        flag: FeatureFlagStore.Flag,
+        titleRes: Int,
+        summaryRes: Int,
+        scaffoldOnly: Boolean = false,
+    ): Tile {
+        val enabled = FeatureFlagStore.isEnabled(this, flag)
+        val state = if (enabled) getString(R.string.feature_flag_on) else getString(R.string.feature_flag_off)
+        val summary = getString(summaryRes)
+        val subtitle = if (scaffoldOnly) {
+            getString(R.string.feature_flag_scaffold_summary, state, summary)
+        } else {
+            getString(R.string.feature_flag_state_summary, state, summary)
+        }
+        return Tile(
+            title = getString(titleRes),
+            subtitle = subtitle,
+            sectionTitle = getString(R.string.advanced_mode_section_feature_flags),
+            iconRes = R.drawable.tune_24,
+            onClick = {
+                FeatureFlagStore.setEnabled(this, flag, !enabled)
+                refreshTiles()
+            },
+            enableLongPressCopy = false,
+        )
     }
 
     override fun tiles(): List<Tile> {
@@ -212,6 +157,28 @@ class AdvancedModeActivity : TilesInfoActivity() {
                     append("Upgrade observed: ").append(releaseDiagnostics.upgradeObserved).append('\n')
                     append("Installer: ").append(releaseDiagnostics.installerPackage ?: "-")
                 },
+            ),
+            featureFlagTile(
+                FeatureFlagStore.Flag.DIAGNOSTIC_TIMELINE,
+                R.string.feature_flag_diagnostic_timeline,
+                R.string.feature_flag_diagnostic_timeline_summary,
+            ),
+            featureFlagTile(
+                FeatureFlagStore.Flag.AUTOMATION_SAVE_PREVIEW,
+                R.string.feature_flag_automation_preview,
+                R.string.feature_flag_automation_preview_summary,
+            ),
+            featureFlagTile(
+                FeatureFlagStore.Flag.AUTOMATION_ENGINE_V2,
+                R.string.feature_flag_automation_v2,
+                R.string.feature_flag_automation_v2_summary,
+                scaffoldOnly = true,
+            ),
+            featureFlagTile(
+                FeatureFlagStore.Flag.CONTINUOUS_USAGE_TRIGGER,
+                R.string.feature_flag_continuous_usage,
+                R.string.feature_flag_continuous_usage_summary,
+                scaffoldOnly = true,
             ),
             Tile(
                 title = getString(R.string.advanced_mode_tile_constraints),

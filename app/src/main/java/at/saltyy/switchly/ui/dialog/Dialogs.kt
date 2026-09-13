@@ -100,7 +100,7 @@ fun Context.showSwitchlyInfoDialog(
             dialog.styleSwitchlyDialogButtons()
             dialog.applySwitchlyDialogWidth(0.90f)
         }
-        dialog.show()
+        dialog.showSafely()
         return dialog
     }
 
@@ -161,8 +161,21 @@ fun Context.showSwitchlyInfoDialog(
         dialog.styleSwitchlyDialogButtons()
         dialog.applySwitchlyDialogWidth(0.90f)
     }
-    dialog.show()
+    dialog.showSafely()
     return dialog
+}
+
+private fun AlertDialog.showSafely(): Boolean {
+    val activity = context.findActivity()
+    if (activity != null && (activity.isFinishing || activity.isDestroyed)) {
+        return false
+    }
+    // The Activity can finish between the lifecycle check and WindowManager.addView().
+    // Treat that race as a no-op instead of crashing with BadTokenException.
+    return runCatching {
+        show()
+        true
+    }.getOrDefault(false)
 }
 
 fun AlertDialog.styleSwitchlyDestructivePositiveButton() {

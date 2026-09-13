@@ -4,7 +4,6 @@
     <!-- ====================================================== -->
     <!-- Scan feedback -->
     <!-- ====================================================== -->
-    <string name="scan_error_nfc_not_linked">This NFC tag is not linked to a Switchly action.</string>
     <string name="scan_error_qr_not_linked">This QR code is not linked to a Switchly action.</string>
     <string name="scan_error_barcode_not_linked">This barcode is not linked to a Switchly action.</string>
     <string name="scan_error_camera_permission_qr">Camera permission is required to scan QR codes. Enable it in Permissions and try again.</string>

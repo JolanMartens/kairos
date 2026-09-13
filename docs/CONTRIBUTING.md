@@ -1,103 +1,113 @@
 # Contributing to Switchly
 Thanks for your interest in contributing to Switchly.
 
-This repository contains the public release code of Switchly. Development may sometimes continue in a private test repository before release-ready changes are synced here.
+This repository contains the public release code. Development may continue in private test branches before release-ready changes are synchronized here.
 
-Before starting larger changes, please contact the maintainer so work can be coordinated and release/policy-sensitive areas stay aligned.
+Before starting a larger change, contact the maintainer so policy-sensitive and protection-sensitive work can stay coordinated.
 
 ## Repository scope
-Switchly has multiple build variants:
-- `offline`: local/offline build without Firebase or Google Play Billing
-- `firebaseEmail`: direct/Firebase build
-- `full`: Google Play/full build
+Switchly publishes multiple variants:
+- `offline` — local/offline build without Firebase or online Premium restore;
+- `firebaseEmail` — direct Firebase email/password build with external/direct Premium;
+- `full` — direct Google + Firebase build with external/direct Premium;
+- `playStore` — Google Play build with Play Billing only.
 
-The public repository is expected to build the Offline variant without private Firebase files.
-
-Firebase/Google builds may require private configuration such as `google-services.json`, which is intentionally not committed.
+The public repository must remain able to build the offline variant without private Firebase/signing inputs.
 
 ## Getting started
-1. Install the latest stable version of Android Studio
-2. Use JDK 17
-3. Clone the repository
-4. Build the Offline variant:
+1. Install a current stable Android Studio.
+2. Use JDK 17.
+3. Clone the repository.
+4. Build the offline debug variant:
 ```bash
 ./gradlew :app:assembleOfflineDebug
 ```
 
-For release validation of the public/offline build:
+For public/offline release validation:
 ```bash
 ./gradlew :app:public-release-apk
 ```
 
-This task needs no signing key and names unsigned output explicitly.
+Unsigned public output is labeled explicitly so it cannot be mistaken for an official release artifact.
+
+## Validation workflow
+Run lint separately before packaging:
+```bash
+./gradlew clean lint
+```
+
+Fix lint findings first, then run the relevant build or release task. Do not hide lint failures behind a combined packaging task.
 
 ## Firebase and Google builds
-Firebase/Google configuration is only needed for features related to:
-- Auth
-- Sync
-- Crashlytics
-- Google Play Billing
-- Google Maps/location picker in configured builds
+Firebase/Google configuration is needed for account, cloud, Crashlytics, Maps, and configured Premium functionality.
 
-To set it up locally:
-1. Create or use a Firebase project
-2. Add an Android app with the application ID `at.saltyy.switchly`
-3. Download `google-services.json`
-4. Place it in `app/google-services.json` locally, or configure the path outside the repository if supported by your local setup
+Local setup:
+1. create or use a Firebase project;
+2. add an Android app with application ID `at.saltyy.switchly`;
+3. download `google-services.json`;
+4. place it in `app/google-services.json`, or point Gradle to an external file through local configuration.
 
-`google-services.json`, `signing.properties`, keystores, secrets, tokens, and generated build outputs must not be committed.
+Never commit:
+- `google-services.json` when it contains project-private configuration not intended for the public repository;
+- `signing.properties`;
+- keystores or signing passwords;
+- Stripe/Firebase backend secrets;
+- API tokens or private keys;
+- generated APK/AAB/build output unless a release workflow explicitly requires it.
 
-Maintainer/full release validation and packaging:
+Maintainer release packaging:
 ```bash
 ./gradlew :app:release-apk
 ```
 
-This task validates all published release flavors and requires the private Firebase/signing configuration.
-
 ## Translation rules
-All user-facing strings must live in Android resources.
+All user-facing text belongs in Android resources.
 
-Keep English and German resource keys in sync when possible.
+- keep English and German keys aligned where possible;
+- use formatted string resources instead of concatenation;
+- preserve the existing three-line section banner style in split string-resource files;
+- update FAQ/help copy when behavior or setup changes materially.
 
-## Policy-sensitive areas
-Be extra careful with:
-- Accessibility disclosure and service behavior
-- Google Play Billing and Play Store flavor behavior
-- external/direct payment links in non-Play builds
-- location, Wi-Fi, Bluetooth and exact-alarm scheduling
-- exported NFC/QR/barcode/deep-link entry points
-- backup and restore data handling
-- support/debug report contents
+## Policy- and protection-sensitive areas
+Take extra care with:
+- Accessibility disclosure and runtime behavior;
+- Google Play Billing and Play Store flavor boundaries;
+- external/direct payment links in non-Play builds;
+- location, Wi-Fi, Bluetooth, exact alarms, and background execution;
+- exported NFC/QR/barcode/deep-link entry points;
+- backup/restore and Firestore rules;
+- support/debug reports and diagnostics;
+- App Lock, uninstall protection, Emergency Unlock, and control-mode changes.
 
-For changes touching Accessibility, schedules, Premium, billing, backup/restore, NFC/QR/barcode actions, blocking logic, or background services, test the affected flavor on a real device when possible.
+For changes in these areas, test the affected flavor on a real device when practical.
 
-Before changing navigation, icons, dialogs, selection controls, or security-sensitive management screens, read [`UI_CONVENTIONS.md`](./UI_CONVENTIONS.md).
-For vector assets and icon imports, also read [`DRAWABLE_CONVENTIONS.md`](./DRAWABLE_CONVENTIONS.md).
+Before changing navigation, dialogs, security-sensitive screens, or selection controls, read [`UI_CONVENTIONS.md`](./UI_CONVENTIONS.md). For vector assets, read [`DRAWABLE_CONVENTIONS.md`](./DRAWABLE_CONVENTIONS.md).
 
-## Guidelines
-- Keep changes focused and easy to review
-- Prefer small merge requests over large rewrites
-- Avoid unrelated cleanup in the same merge request
-- Do not commit generated files such as `build/` outputs
-- Do not commit APK/AAB files unless explicitly requested for a release workflow
-- Keep user-facing strings in resources
-- Keep English and German translations aligned when possible
-- Keep file structure and naming consistent with the existing project
+## Code and review guidelines
+- Keep changes focused and reviewable.
+- Prefer small, coherent commits over unrelated cleanup mixed into a functional change.
+- Reuse existing helpers and patterns before adding screen-local alternatives.
+- Keep file structure and naming aligned with the surrounding feature.
+- Do not commit generated `build/` output.
+- Do not weaken protection semantics just to simplify a UI flow.
+- When a prerequisite is known, prefer a guided setup/login destination over a dead-end message.
 
 ## Naming
-- `*Activity`, `*Fragment`: screen entry points
-- `*Adapter`: list or RecyclerView adapters
-- `*Store`: key-value persistence only
-- `*Repository`: grouped feature data access
-- `*Runtime`: runtime or system state handling
-- `*Mapper`: mapping between models or UI data
-- `*Formatter`: display formatting
-- `*Validator`: validation and rule checks
+| Suffix | Intended responsibility |
+| --- | --- |
+| `*Activity`, `*Fragment` | Screen entry points |
+| `*Adapter` | RecyclerView/list adapters |
+| `*Store` | Key-value/local persisted state |
+| `*Repository` | Grouped feature data access |
+| `*Runtime` | Runtime/system integration |
+| `*Mapper` | Model/UI mapping |
+| `*Formatter` | Display formatting |
+| `*Validator` | Validation and rule checks |
 
 ## Merge requests
-Please include:
-- what you changed
-- why you changed it
-- screenshots or screen recordings for UI changes, if relevant
-- notes about behavior changes, especially around blocking, schedules, permissions, NFC, QR, barcode, Premium, or profiles
-- what you tested, including device/flavor where relevant
+Include:
+- what changed and why;
+- screenshots or recordings for visible UI changes;
+- behavior notes for blocking, permissions, schedules, NFC/QR/barcode, Premium, profiles, or protection;
+- the variants/devices you tested;
+- any known limitations or follow-up work.

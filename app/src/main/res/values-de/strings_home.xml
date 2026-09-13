@@ -104,6 +104,10 @@
         <item quantity="one">Schnellaktionen • %1$d ausgewählt</item>
         <item quantity="other">Schnellaktionen • %1$d ausgewählt</item>
     </plurals>
+
+    <!-- ====================================================== -->
+    <!-- Quick action tiles -->
+    <!-- ====================================================== -->
     <string name="dashboard_tile_apps">Apps verwalten</string>
     <string name="dashboard_tile_apps_sub">App-Liste bearbeiten</string>
     <string name="dashboard_tile_profiles">Profile</string>
@@ -112,6 +116,10 @@
     <string name="dashboard_tile_blocked_websites_sub">Domains für dieses Profil</string>
     <string name="dashboard_tile_in_app">In-App-Schutz</string>
     <string name="dashboard_tile_in_app_sub">Feeds &amp; Oberflächen</string>
+
+    <!-- ====================================================== -->
+    <!-- Quick actions customization -->
+    <!-- ====================================================== -->
     <string name="dashboard_quick_actions_edit">Schnellaktionen bearbeiten</string>
     <string name="dashboard_quick_actions_customize">Schnellaktionen anpassen</string>
     <string name="dashboard_tile_qr">QR-Scanner</string>
@@ -153,8 +161,13 @@
     <string name="block_reason_field_matched">Treffer</string>
     <string name="block_reason_field_result">Ergebnis</string>
     <string name="block_reason_field_details">Details</string>
+
+    <!-- ====================================================== -->
+    <!-- Block reason rules -->
+    <!-- ====================================================== -->
     <string name="block_reason_rule_allow_selected">Nur ausgewählte erlauben</string>
     <string name="block_reason_rule_daily_time_limit">Tages-Zeitlimit</string>
+    <string name="block_reason_rule_per_visit_limit">Limit für Minuten pro Besuch</string>
     <string name="block_reason_rule_open_limit">Tägliches Öffnungslimit</string>
     <string name="block_reason_rule_strict_lock">Strict-/NFC-Schutz</string>
     <string name="block_reason_rule_blocked_apps">Blockierte App-Liste</string>
@@ -165,6 +178,10 @@
     <string name="block_reason_mode_allow_not_allowed">Ausgewählte erlauben: Eintrag ist nicht erlaubt</string>
     <string name="block_reason_mode_website_block_selected">Ausgewählte blockieren: Domain ist ausgewählt</string>
     <string name="block_reason_mode_website_allow_not_allowed">Ausgewählte erlauben: Domain ist nicht erlaubt</string>
+
+    <!-- ====================================================== -->
+    <!-- Block reason sources and results -->
+    <!-- ====================================================== -->
     <string name="block_reason_source_app_blocking">App-Schutz</string>
     <string name="block_reason_source_website">Website-Regel</string>
     <string name="block_reason_source_in_app">In-App-Regel</string>
@@ -180,5 +197,7 @@
     <string name="dashboard_pause_until_leave_location">Pausieren bis ich den Ort verlasse</string>
     <string name="dashboard_pause_until_tomorrow">Bis morgen pausieren</string>
     <string name="dashboard_accessibility_not_connected">Bedienungshilfe-Dienst · nicht verbunden</string>
+
+    <string name="block_reason_summary_fmt">Blockiert durch: %1$s</string>
 
 </resources>

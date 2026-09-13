@@ -23,7 +23,7 @@ import android.content.Context
 import androidx.core.content.edit
 
 /**
- * Lightweight runtime mirror for per-active-session app limits.
+ * Persistent runtime mirror for per-active-session app limits.
  * Enforcement stays in the Accessibility service, but Home/Statistics screens need a user-facing source of truth so they don't show stale daily "limit reached" state after a new session starts.
  */
 object UsageLimitSessionRuntimeStore {

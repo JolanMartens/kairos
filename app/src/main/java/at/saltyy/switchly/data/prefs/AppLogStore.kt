@@ -65,6 +65,14 @@ object AppLogStore {
         val body = entryBody(tag, message, error)
         val entry = "${timestamp()} $body"
         ActivityHistoryLogStore.append(context, entry, tag, message)
+        if (FeatureFlagStore.isEnabled(context, FeatureFlagStore.Flag.DIAGNOSTIC_TIMELINE)) {
+            DiagnosticsTimelineStore.record(
+                context = context,
+                category = tag,
+                event = message,
+                details = error?.let { it.javaClass.simpleName + (it.message?.let { msg -> ": $msg" } ?: "") }.orEmpty(),
+            )
+        }
 
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val current = prefs.getString(KEY_LINES, null)

@@ -25,8 +25,10 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import at.saltyy.switchly.R
+import at.saltyy.switchly.ui.EdgeToEdgeUtils
 import at.saltyy.switchly.data.prefs.AutomationModeStore
 import at.saltyy.switchly.data.prefs.ScanCodeStore
+import at.saltyy.switchly.feature.settings.ControlModeGuidance
 import at.saltyy.switchly.nfc.InternalScanDispatchGuard
 import at.saltyy.switchly.nfc.NfcEntryActivity
 import at.saltyy.switchly.nfc.NfcSchema
@@ -43,6 +45,7 @@ class ExternalQrActionActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeUtils.applyAccentTheme(this)
         super.onCreate(savedInstanceState)
+        EdgeToEdgeUtils.enableEdgeToEdgeOnly(this)
 
         val uri = intent?.data
         if (!NfcSchema.isSupportedCommandUri(uri)) {
@@ -52,8 +55,12 @@ class ExternalQrActionActivity : AppCompatActivity() {
         }
 
         if (!AutomationModeStore.isQrAllowed(this)) {
-            Toast.makeText(this, R.string.mode_blocked_qr_action, Toast.LENGTH_SHORT).show()
-            finish()
+            ControlModeGuidance.show(
+                activity = this,
+                source = "QR",
+                blockedMessageRes = R.string.mode_blocked_qr_action,
+                finishOnDismiss = true,
+            )
             return
         }
 

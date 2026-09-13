@@ -1,76 +1,84 @@
 # External/direct Premium payments
-External/direct payment links are intended only for non-Play builds. Do not enable them in the Google Play build.
+External payment links are for direct/non-Play builds only. The Google Play flavor must keep external checkout and custom redeem UI disabled.
 
 ## Build behavior
 | Build | Premium behavior |
-| ----- | ---------------- |
-| `full`/Play Store | Google Play Billing only. Custom redeem-code UI is hidden. |
-| `firebaseEmail`/direct APK | external/direct checkout, Firebase restore, and online Switchly redeem codes |
-| `offline`/offline APK | no online payment or account restore. Optional local redeem is enabled only when a private allowlist is supplied at build time. |
+| --- | --- |
+| `full` / direct APK | External/direct checkout + Firebase entitlement restore; Google sign-in remains available |
+| `firebaseEmail` / direct APK | External/direct checkout + Firebase entitlement restore + online Switchly redeem codes |
+| `offline` / offline APK | No online payment or account restore; optional private local redeem allowlist only |
+| `playStore` / Play Store AAB | Google Play Billing only; external checkout/redeem UI disabled |
 
-The Play Store build must keep external/direct payment links disabled so Google Play Billing remains unchanged.
+Do not reuse the Play Store artifact as a website/direct APK.
 
-## Local config
-Relevant values can be supplied through `signing.properties`, Gradle properties, or environment variables:
+## Local configuration
+Configure public endpoint URLs through `signing.properties`, Gradle properties, or supported environment variables:
 ```properties
 SWITCHLY_EXTERNAL_PAYMENT_PROVIDER=stripe
-SWITCHLY_EXTERNAL_CHECKOUT_URL=https://example.com/checkout
-SWITCHLY_EXTERNAL_CUSTOMER_PORTAL_URL=https://example.com/customer-portal
-SWITCHLY_REDEEM_API_URL=https://example.com/redeem-code/
+SWITCHLY_EXTERNAL_CHECKOUT_URL=https://example.com/pages/pay/checkout/
+SWITCHLY_EXTERNAL_CUSTOMER_PORTAL_URL=https://example.com/pages/pay/customer-portal/
+SWITCHLY_REDEEM_API_URL=https://example.com/pages/pay/redeem-code/
 ```
 
-Do not commit `signing.properties`, API keys, webhook secrets, license signing keys, Stripe secrets, Firebase private keys, or other production secrets.
+Do not commit `signing.properties`, Stripe secrets, webhook secrets, Firebase private keys, signing keys, license secrets, or production tokens.
+
+## Authentication and checkout flow
+A direct build should require an authenticated Firebase user before opening an account-bound checkout. If the user starts checkout while signed out, Switchly should offer sign-in directly and resume the requested checkout after successful authentication.
+
+The same principle applies to account-bound redeem and cloud actions: complete the missing prerequisite, then return to the original action where safe.
 
 ## Checkout parameters
-The app may append query parameters when opening an external checkout or portal URL:
+The app may append non-authoritative context parameters when opening checkout or the customer portal:
 ```text
 app=at.saltyy.switchly
-variant=firebase-email
+variant=<build variant>
 version=<app version>
 provider=stripe
 action=checkout or portal
-uid=<Firebase uid, only when signed in>
-email=<Firebase email, only when signed in>
+uid=<Firebase uid when signed in>
+email=<Firebase email when signed in>
 ```
 
-Do not rely on client-provided values alone for granting Premium. They are only hints for your backend.
+Treat every client-provided value as a hint. The backend must independently verify entitlement state.
 
-## Recommended Stripe/direct setup
-1. Create a Stripe product/price for Switchly Premium.
-2. Create a backend checkout endpoint.
-3. Let the backend create the Stripe Checkout Session or PaymentIntent server-side.
-4. Pass the Firebase `uid` as metadata when available.
+## Recommended Stripe setup
+1. Create the Switchly Premium product/price in Stripe.
+2. Expose a server-side checkout endpoint.
+3. Create the Checkout Session or PaymentIntent on the server.
+4. Associate the Firebase `uid` with the transaction when available.
 5. Configure a Stripe webhook endpoint.
-6. Verify the webhook signature server-side.
-7. Only after a verified payment, grant the user an entitlement.
-8. For the Firebase/direct APK, store the verified entitlement in Firestore as `switchly_users/<uid>.hasPremiumExternal=true`.
-9. Let the app restore the verified entitlement from the Premium screen.
-10. Keep the Offline build independent from online account restore.
+6. Verify webhook signatures server-side.
+7. Grant Premium only after verified payment state.
+8. Store the external entitlement server-side for the authenticated Switchly user.
+9. Let the app restore the verified entitlement after sign-in.
+10. Keep offline/local redeem behavior independent from online entitlement restore.
 
-## Important security note
-Opening checkout is not the same as activating Premium.
-
-The app should only open the configured external payment URL. Premium should only be activated after the backend verifies the payment or redeem code.
+## Entitlement security
+Opening checkout does not activate Premium.
 
 `hasPremiumExternal` is server-managed and is the only Firestore field trusted for external entitlement restore. Client-side mirrors such as `hasPremiumClientMirror` are diagnostic only. The legacy `hasPremium` field is intentionally ignored for entitlement restore.
 
-Do not unlock Premium immediately after a checkout page opens.
+Never unlock Premium simply because a checkout page opened or returned to the app.
 
-## Firebase/direct APK
-For `firebaseEmail`, the intended flow is:
-- user signs in with Firebase email/password
-- app opens external checkout with a user/session reference
-- backend verifies payment or redeem code
-- backend stores the Premium entitlement
-- app restores the entitlement from the Premium screen
+## Direct Firebase builds
+For `full` and `firebaseEmail`, the intended flow is:
+```text
+sign in
+→ open external checkout with user/session context
+→ backend verifies payment or redeem result
+→ backend stores entitlement
+→ app restores entitlement for the signed-in account
+```
 
-## Offline APK
-For `offline`, online checkout and online account restore are disabled.
+`full` can offer Google sign-in plus Firebase email/password. `firebaseEmail` uses Firebase email/password.
 
-Offline Premium redeem is enabled only when `SWITCHLY_OFFLINE_REDEEM_CODE_ALLOWLIST` is supplied privately at build time using `SALT-OFFLINE-XXXX-XXXX` codes. The allowlist is compiled into that APK, can be extracted by a determined user, and should stay separate from Firebase/Play Billing entitlement flows. Use signed license payloads for stronger offline protection.
+## Offline build
+`offline` disables online checkout and account restore.
 
-## Switchly hosted endpoint
-If using the Switchly-hosted website/payment flow, the matching website deployment may provide endpoints like:
+Local Premium redeem is enabled only when a private `SWITCHLY_OFFLINE_REDEEM_CODE_ALLOWLIST` is supplied at build time using `SALT-OFFLINE-XXXX-XXXX` codes. The allowlist is compiled into the APK and can be extracted by a determined user; use signed license payloads if stronger offline protection is required.
+
+## Hosted endpoints
+A Switchly-hosted deployment may expose endpoints such as:
 ```text
 https://example.com/pages/pay/checkout/
 https://example.com/pages/pay/customer-portal/
@@ -78,4 +86,4 @@ https://example.com/pages/pay/stripe-webhook/
 https://example.com/pages/pay/redeem-code/
 ```
 
-Keep production endpoint URLs and secrets out of the public repository.
+Public endpoint URLs can be compiled into the app. Backend secrets must remain outside the public repository.

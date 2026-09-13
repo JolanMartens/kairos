@@ -23,14 +23,12 @@
 
     <!-- Content -->
     <LinearLayout
-        android:id="@+id/content"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
         app:layout_behavior="@string/appbar_scrolling_view_behavior">
 
         <com.google.android.material.card.MaterialCardView
-            android:id="@+id/cardWebsiteRuleSettings"
             style="@style/Switchly.Card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -66,7 +64,6 @@
                         android:orientation="vertical">
 
                         <TextView
-                            android:id="@+id/tvWebsiteRuleModeTitle"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="@string/website_rule_mode_title"
@@ -141,7 +138,6 @@
         </com.google.android.material.card.MaterialCardView>
 
         <FrameLayout
-            android:id="@+id/listContainer"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1">

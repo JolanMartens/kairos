@@ -91,8 +91,7 @@ class ManagePairedTagsActivity : AppCompatActivity() {
 
     private fun getSortMode(): SortMode {
         val sp = getSharedPreferences("switchly_prefs", MODE_PRIVATE)
-        val value = sp.all["paired_tags_sort_mode"]
-        val id = when (value) {
+        val id = when (val value = sp.all["paired_tags_sort_mode"]) {
             is Int -> value
             is Long -> value.toInt()
             is String -> value.toIntOrNull() ?: SortMode.NAME_AZ.id
@@ -785,7 +784,7 @@ class ManagePairedTagsActivity : AppCompatActivity() {
             if (AccentColor.getOption(holder.itemView.context) == AccentColor.Option.CUSTOM) {
                 val accent = AccentColor.getAccentColorInt(holder.itemView.context)
                 // Prefer the public API when available; fallback to reflection otherwise.
-                runCatching { holder.cb.setUseMaterialThemeColors(false) }
+                runCatching { holder.cb.isUseMaterialThemeColors = false }
                 runCatching {
                     val m = holder.cb.javaClass.methods.firstOrNull {
                         it.name == "setUseMaterialThemeColors" &&

@@ -34,12 +34,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import at.saltyy.switchly.R
-import at.saltyy.switchly.blocking.BlockingRuntime
 import at.saltyy.switchly.data.prefs.AttemptLimitStore
 import at.saltyy.switchly.data.prefs.BlockAttemptStore
-import at.saltyy.switchly.data.prefs.LimitReachedStore
 import at.saltyy.switchly.data.prefs.AppLaunchCountStore
 import at.saltyy.switchly.data.prefs.ProfileStore
+import at.saltyy.switchly.data.prefs.SessionLimitStore
 import at.saltyy.switchly.data.prefs.SwitchModeStore
 import at.saltyy.switchly.data.prefs.UsageLimitStore
 import at.saltyy.switchly.data.prefs.UsageLimitResetStore
@@ -55,6 +54,9 @@ import at.saltyy.switchly.ui.dialog.SwitchlyDialogOption
 import at.saltyy.switchly.ui.dialog.showSwitchlyOptionDialog
 import at.saltyy.switchly.ui.dialog.styleSwitchlyDialogButtons
 import at.saltyy.switchly.util.AppBlockSafety
+import at.saltyy.switchly.util.EditingLockGuard
+import at.saltyy.switchly.util.ProtectionChangeGate
+import at.saltyy.switchly.util.ProtectionFeedback
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.datepicker.MaterialDatePicker
@@ -103,13 +105,15 @@ class AppUsageDetailActivity : AppCompatActivity() {
     }
 
     private fun syncLimitEditingUi() {
-        val locked = SwitchModeStore.isEnabled(this)
-        b.cardLimitTime.isEnabled = !locked
-        b.cardLimitAttempts.isEnabled = !locked
-        b.btnEditLimits.isEnabled = !locked
-        b.cardLimitTime.alpha = if (locked) 0.62f else 1f
-        b.cardLimitAttempts.alpha = if (locked) 0.62f else 1f
-        b.btnEditLimits.alpha = if (locked) 0.62f else 1f
+        // Limits are gate-aware: stricter edits may apply immediately and weakening edits can be delayed, so the editor itself remains reachable while protection is active.
+        val hasProfile = !ProfileStore.getCurrent(this).isNullOrBlank()
+        b.cardLimitTime.isEnabled = hasProfile
+        b.cardLimitAttempts.isEnabled = hasProfile
+        b.btnEditLimits.isEnabled = hasProfile
+        val alpha = if (hasProfile) 1f else 0.62f
+        b.cardLimitTime.alpha = alpha
+        b.cardLimitAttempts.alpha = alpha
+        b.btnEditLimits.alpha = alpha
     }
 
     private lateinit var b: ActivityStatisticsAppUsageDetailBinding
@@ -895,33 +899,25 @@ class AppUsageDetailActivity : AppCompatActivity() {
     }
 
     private fun applyDailyLimit(profile: String, pkg: String, minutes: Int) {
-        if (SwitchModeStore.isEnabled(this)) {
-            Toast.makeText(this, R.string.toast_disable_switchly_to_edit_app_limits, Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        val m = minutes.coerceAtLeast(0)
-        UsageLimitStore.setLimitMinutes(this, profile, pkg, m)
-
-        // If a limit changes, ensure we don't keep an old "reached" flag around.
-        LimitReachedStore.clearToday(this, pkg)
-
-        // If the limit is set, ensure the app is "managed" for the current profile.
-        if (m > 0) {
-            val selected = ProfileStore.getSelectedForProfileMode(this, profile).toMutableSet()
-            if (!selected.contains(pkg)) {
-                selected.add(pkg)
-                ProfileStore.setSelectedForProfileMode(this, profile, selected)
+        val result = ProtectionChangeGate.requestAppLimits(
+            context = this,
+            profile = profile,
+            packageName = pkg,
+            requestedTimeMinutes = minutes.coerceAtLeast(0),
+            requestedAttempts = AttemptLimitStore.getLimitAttempts(this, profile, pkg),
+            requestedPerVisitMinutes = SessionLimitStore.getLimitMinutes(this, profile, pkg),
+            requestedResetMode = UsageLimitResetStore.getMode(this, profile, pkg),
+        )
+        when (result) {
+            ProtectionChangeGate.Result.APPLIED -> refreshDailyLimit(pkg)
+            ProtectionChangeGate.Result.QUEUED -> {
+                ProtectionFeedback.showQueued(this)
+                refreshDailyLimit(pkg)
+            }
+            ProtectionChangeGate.Result.DENIED -> {
+                EditingLockGuard.showLockedDialog(this, R.string.toast_disable_switchly_to_edit_app_limits)
             }
         }
-
-        // Reset today's usage if user clears the limit (common expectation).
-        if (m == 0) {
-            UsageStore.setUsageMsToday(this, pkg, 0L)
-        }
-
-        BlockingRuntime.ensureRunning(this)
-        refreshDailyLimit(pkg)
     }
 
     private fun setWeekdayLabels() {

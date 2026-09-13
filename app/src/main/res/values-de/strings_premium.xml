@@ -47,7 +47,7 @@
     <string name="premium_external_checkout_not_opened">Externer Checkout konnte nicht geöffnet werden. Bitte melde dich an, prüfe deinen Browser oder kontaktiere den Support.</string>
     <string name="premium_external_entitlement_active">Premium wurde erfolgreich wiederhergestellt.</string>
     <string name="premium_external_entitlement_missing">Für dieses Konto wurde noch keine externe Premium-Berechtigung gefunden.</string>
-    <string name="premium_external_sign_in_to_buy">Melde dich zuerst mit E-Mail/Passwort an und kaufe dann Premium.</string>
+    <string name="premium_external_sign_in_to_buy">Melde dich bei deinem Switchly-Konto an, um mit dem Checkout fortzufahren. Nach der Anmeldung öffnet Switchly den Kauf automatisch.</string>
     <string name="premium_external_sign_in_to_restore">Melde dich zuerst an und versuche dann erneut, deinen externen Kauf wiederherzustellen.</string>
 
     <!-- ====================================================== -->

@@ -17,10 +17,10 @@
     <string name="app_lock_change_pin_title">Change app PIN</string>
     <string name="app_lock_change_pin_summary">Update the PIN used for app access and uninstall-protection changes.</string>
     <string name="app_lock_pin_set">App PIN saved.</string>
-    <string name="app_lock_pin_hint_new">New PIN (min. 4 digits)</string>
-    <string name="app_lock_pin_hint_confirm">Confirm new PIN</string>
+    <string name="app_lock_pin_hint_new">New app PIN</string>
+    <string name="app_lock_pin_hint_confirm">Confirm PIN</string>
     <string name="app_lock_pin_hint_enter">Enter app PIN</string>
-    <string name="app_lock_pin_message">This PIN can protect Switchly app access and changes to uninstall protection.</string>
+    <string name="app_lock_pin_message">This PIN can protect Switchly app access and changes to uninstall protection. Use at least 4 digits.</string>
     <string name="app_lock_pin_incorrect">Incorrect PIN.</string>
     <string name="app_lock_pin_mismatch">PINs do not match.</string>
     <string name="app_lock_change_pin_verify_message">Enter your current App PIN before choosing a new one.</string>

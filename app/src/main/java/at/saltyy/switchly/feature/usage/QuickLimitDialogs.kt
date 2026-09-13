@@ -122,7 +122,7 @@ object QuickLimitDialogs {
     }
 
     /**
-     * App limits intentionally use one editor instead of hopping through separate Time / Attempts /
+     * App limits intentionally use one editor instead of hopping through separate Time/Attempts /
      * Session dialogs. This keeps combinations such as “4 opens/day + 8 min per visit” visible and editable as one atomic configuration.
      */
     private fun showAppLimitEditor(

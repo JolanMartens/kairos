@@ -65,12 +65,26 @@
     <string name="cloud_error_not_logged_in">Not signed in</string>
     <string name="cloud_error_stats_chunks_permission">Full backup could not upload its statistics archive because cloud access is not configured for it. Please update Switchly or contact support.</string>
     <string name="cloud_backup_ok_cleanup_warning">Backup created, but older cloud backups could not be removed. Switchly will retry the cleanup with the next backup.</string>
+
+    <!-- ====================================================== -->
+    <!-- Cloud backup settings -->
+    <!-- ====================================================== -->
     <string name="pref_cloud_backup_title">Back up to cloud</string>
     <string name="pref_cloud_backup_summary">Manually back up your settings and profiles</string>
+    <string name="pref_cloud_backup_summary_signed_out">Sign in to back up your settings and profiles to the cloud</string>
     <string name="pref_cloud_restore_title">Restore from cloud</string>
     <string name="pref_cloud_restore_summary">Load a backup and overwrite local settings</string>
+    <string name="pref_cloud_restore_summary_signed_out">Sign in to choose and restore a cloud backup</string>
     <string name="pref_cloud_delete_backups_title">Delete cloud backups</string>
     <string name="pref_cloud_delete_backups_summary">Remove selected backups from cloud history</string>
+    <string name="pref_cloud_delete_backups_summary_signed_out">Sign in to manage your cloud backup history</string>
+
+    <!-- ====================================================== -->
+    <!-- Sign in and continue guidance -->
+    <!-- ====================================================== -->
+    <string name="cloud_sign_in_to_backup">Sign in to continue. Switchly will return directly to creating your cloud backup after sign-in.</string>
+    <string name="cloud_sign_in_to_restore">Sign in to continue. Switchly will return directly to your cloud backups after sign-in.</string>
+    <string name="cloud_sign_in_to_manage">Sign in to continue. Switchly will return directly to cloud backup management after sign-in.</string>
 
     <!-- ====================================================== -->
     <!-- File backup and restore -->
@@ -131,10 +145,18 @@
     <string name="settings_account_google_summary">Use your Google account for a faster sign-in.</string>
     <string name="settings_account_email_sign_in_summary">Sign in with your email address and password.</string>
     <string name="settings_account_email_create_summary">Create an account with email and password.</string>
+
+    <!-- ====================================================== -->
+    <!-- Account sign-in methods -->
+    <!-- ====================================================== -->
     <string name="settings_account_continue_google">Continue with Google</string>
     <string name="settings_account_sign_in_email">Sign in with Email</string>
     <string name="settings_account_create_email">Create account with Email</string>
     <string name="settings_account_send_reset_email">Send reset email</string>
+
+    <!-- ====================================================== -->
+    <!-- Account credentials and validation -->
+    <!-- ====================================================== -->
     <string name="settings_account_email_hint">Email address</string>
     <string name="settings_account_password_hint">Password</string>
     <string name="settings_account_password_confirm_hint">Confirm password</string>

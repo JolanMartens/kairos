@@ -20,6 +20,7 @@
 package at.saltyy.switchly.ui.dialog
 
 import android.content.Context
+import android.graphics.Typeface
 import android.text.InputType
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -46,6 +47,9 @@ fun Context.createSecureInputField(
         } else {
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
+        // Password input variations can switch to a monospace typeface on some Android builds.
+        // Keep PIN/password dialogs visually consistent with the rest of Switchly.
+        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
         setSingleLine(true)
     }
     layout.addView(

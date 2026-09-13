@@ -53,6 +53,11 @@ object LastBlockReasonStore {
             val age = System.currentTimeMillis() - timeMillis
             return timeMillis > 0L && age in 0..maxAgeMs
         }
+
+        fun userFacingSummary(): String {
+            val reason = rule.ifBlank { source.ifBlank { "protection rule" } }
+            return if (profile.isNotBlank()) "$reason • $profile" else reason
+        }
     }
 
     fun mark(
@@ -79,6 +84,12 @@ object LastBlockReasonStore {
             putString(KEY_RESULT, result.orEmpty())
             putString(KEY_DETAILS, details.orEmpty())
         }
+        DiagnosticsTimelineStore.record(
+            context,
+            "Blocking",
+            "Blocked by ${rule.ifBlank { source }}",
+            "profileSet=${!profile.isNullOrBlank()} source=$source result=${result.orEmpty()}",
+        )
     }
 
     fun snapshot(context: Context): Snapshot? {

@@ -80,6 +80,9 @@ import at.saltyy.switchly.util.AppUsageToday
 import at.saltyy.switchly.util.PackageLaunchIntentCompat
 import java.util.ArrayDeque
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 
 /**
@@ -94,6 +97,12 @@ class SwitchlyAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private var usageWorkerThread: HandlerThread? = null
     private var usageWorker: Handler? = null
+    private var accessibilityBinderThread: HandlerThread? = null
+    private var accessibilityBinderWorker: Handler? = null
+    @Volatile private var activeRootLookupInFlight: Boolean = false
+    @Volatile private var youtubePipWindowProbeInFlight: Boolean = false
+    @Volatile private var youtubePipWindowEvidenceUntilElapsed: Long = 0L
+    private var lastYouTubePipWindowProbeAtElapsed: Long = 0L
     private val usageEventsForegroundResolver by lazy { UsageEventsForegroundResolver(this) }
     private val blockLaunchController by lazy { BlockLaunchController(this, handler) }
     @Volatile private var topRefreshInFlight: Boolean = false
@@ -125,6 +134,9 @@ class SwitchlyAccessibilityService : AccessibilityService() {
     private var lastYouTubeRetryProbeAt: Long = 0L
     private var youtubeMiniPlayerRetryGeneration: Long = 0L
     private var lastYouTubeMiniPlayerHardProbeAt: Long = 0L
+    private var instagramReelsRetryGeneration: Long = 0L
+    private var lastInstagramReelsRetryProbeAt: Long = 0L
+    private var instagramReelsTransitionEvidenceUntil: Long = 0L
     private var lastYouTubeShortsCloseAt: Long = 0L
     private var lastYouTubeFloatingPlayerBlockAt: Long = 0L
     private var youtubeWatchAdPositionGuardUntilUptime: Long = 0L
@@ -212,6 +224,10 @@ class SwitchlyAccessibilityService : AccessibilityService() {
     private val DEEP_PROBE_FAST_VIEW_MS = 140L
     private val DEEP_PROBE_SCROLL_MS = 220L
     private val DEEP_PROBE_DEFAULT_MS = 280L
+
+    private val ACCESSIBILITY_BINDER_MAIN_WAIT_MS = 12L
+    private val YOUTUBE_PIP_WINDOW_PROBE_COOLDOWN_MS = 350L
+    private val YOUTUBE_PIP_WINDOW_EVIDENCE_TTL_MS = 2_000L
 
     private val PACKAGE_YOUTUBE = "com.google.android.youtube"
     private val PACKAGE_INSTAGRAM = "com.instagram.android"
@@ -311,7 +327,22 @@ class SwitchlyAccessibilityService : AccessibilityService() {
     private val IG_HOME_LABELS = listOf("home", "startseite")
     private val IG_REELS_LABELS = listOf("reels")
     private val IG_EXPLORE_LABELS = listOf("search", "suche", "discover", "entdecken", "explore")
-    private val IG_REELS_STRONG_EVENT_LABELS = listOf("watch more reels", "send reel")
+    private val IG_REELS_ENTRY_EVENT_LABELS = listOf(
+        "reel", "reels", "watch reel", "watch more reels", "send reel",
+        "mehr reels ansehen", "reel senden",
+        "meer reels bekijken", "reel verzenden"
+    )
+    private val IG_REELS_STRONG_EVENT_LABELS = listOf(
+        "watch more reels", "send reel",
+        "mehr reels ansehen", "reel senden",
+        "meer reels bekijken", "reel verzenden"
+    )
+    private val IG_REELS_ACTION_LABEL_GROUPS = listOf(
+        listOf("like", "unlike", "gefällt mir", "mag ich nicht", "vind ik leuk"),
+        listOf("comment", "comments", "kommentar", "kommentare", "reactie", "reacties", "opmerking", "opmerkingen"),
+        listOf("share", "send", "teilen", "senden", "delen", "verzenden"),
+        listOf("more", "options", "mehr", "meer", "opties")
+    )
     private val IG_LOW_SIGNAL_LABELS = listOf("reels", "explore", "search", "story", "comment")
 
     private val IG_STORIES_VIEWER_LABELS = listOf(
@@ -396,12 +427,18 @@ class SwitchlyAccessibilityService : AccessibilityService() {
     private val YT_MINI_PLAYER_CLEANUP_GRACE_MS = 650L
     private val INSTA_REELS_REENTRY_GUARD_MS = 1_800L
     private val INSTA_EXPLORE_REENTRY_GUARD_MS = 2_200L
+    private val INSTA_REELS_TRANSITION_EVIDENCE_MS = 1_800L
+    private val INSTA_REELS_RETRY_THROTTLE_MS = 650L
+    private val INSTA_REELS_VIEWER_SCAN_BUDGET_MS = 12L
+    private val INSTA_REELS_VIEWER_SCAN_MAX_NODES = 84
+    private val INSTA_REELS_VIEWER_SCAN_MAX_DEPTH = 10
     private val YT_SHORTS_REENTRY_GUARD_MS = 5_000L
     private val YT_WATCH_AD_POSITION_GUARD_MS = 2_000L
     private val PIP_KILL_COOLDOWN_MS = 8_000L
 
     private val MAX_NODE_SCAN_COUNT = 120
     private val MAX_NODE_SCAN_DEPTH = 12
+    private val GENERIC_NODE_SCAN_BUDGET_MS = 18L
     // Selected YouTube bottom-nav detection runs on AccessibilityService's main thread.
     // Keep this much tighter than general-purpose scans because getChild() is a cross-process
     // Binder call and has been observed stalling for seconds on Samsung Android 12 devices.
@@ -925,6 +962,7 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         }
 
         runCatching { BlockingRuntime.markAccessibilityHeartbeat(this) }
+        runCatching { at.saltyy.switchly.util.CrashlyticsContext.syncAsync(this, "accessibility_connected") }
         runCatching { at.saltyy.switchly.util.ProtectionStatusNotifier.refresh(this) }
         runCatching { clearAccessibilityButtonRequest() }
         runCatching { OemAccessibilityKeepAlive.sync(this) }
@@ -947,6 +985,12 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         usageWorkerThread?.quitSafely()
         usageWorkerThread = HandlerThread("switchly-usage-worker").apply { start() }
         usageWorker = Handler(usageWorkerThread!!.looper)
+        accessibilityBinderThread?.quitSafely()
+        accessibilityBinderThread = HandlerThread("switchly-accessibility-binder").apply { start() }
+        accessibilityBinderWorker = Handler(accessibilityBinderThread!!.looper)
+        activeRootLookupInFlight = false
+        youtubePipWindowProbeInFlight = false
+        youtubePipWindowEvidenceUntilElapsed = 0L
         topRefreshInFlight = false
         usageOpenScanInFlight = false
         handler.removeCallbacks(tick)
@@ -993,12 +1037,21 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         usageWorkerThread?.quitSafely()
         usageWorkerThread = null
         usageWorker = null
+        accessibilityBinderThread?.quitSafely()
+        accessibilityBinderThread = null
+        accessibilityBinderWorker = null
+        activeRootLookupInFlight = false
+        youtubePipWindowProbeInFlight = false
+        youtubePipWindowEvidenceUntilElapsed = 0L
         topRefreshInFlight = false
         usageOpenScanInFlight = false
         protectionRecheckGeneration++
         youtubeMiniPlayerRetryGeneration++
+        instagramReelsRetryGeneration++
+        instagramReelsTransitionEvidenceUntil = 0L
         lastObservedProtectionEnabled = null
         runCatching { BlockingRuntime.markAccessibilityDisconnected(this) }
+        runCatching { at.saltyy.switchly.util.CrashlyticsContext.syncAsync(this, "accessibility_disconnected") }
         runCatching {
             AppLogStore.append(
                 this,
@@ -1274,6 +1327,8 @@ class SwitchlyAccessibilityService : AccessibilityService() {
                 maybeBlockYouTubeFloatingPlayer(event, "transition")
                 scheduleYouTubeMiniPlayerRetryProbe(type, now)
                 scheduleYouTubeContentRetryProbe(type, now)
+            } else if (pkg == PACKAGE_INSTAGRAM) {
+                scheduleInstagramReelsRetryProbe(event, now)
             }
             return
         }
@@ -1301,6 +1356,8 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             if (pkg == PACKAGE_YOUTUBE) {
                 scheduleYouTubeMiniPlayerRetryProbe(type, now)
                 scheduleYouTubeContentRetryProbe(type, now)
+            } else if (pkg == PACKAGE_INSTAGRAM) {
+                scheduleInstagramReelsRetryProbe(event, now)
             }
         } else if (type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
             // Fallback: shortly after transitions, reduce one-frame flash.
@@ -1343,7 +1400,7 @@ class SwitchlyAccessibilityService : AccessibilityService() {
                 ) {
                     return@runCatching
                 }
-                val activeRoot = rootInActiveWindow
+                val activeRoot = activeRootWithBudget("youtube_mini_trailing")
                 if (!isRootFromPackage(activeRoot, PACKAGE_YOUTUBE)) {
                     return@runCatching
                 }
@@ -1366,7 +1423,7 @@ class SwitchlyAccessibilityService : AccessibilityService() {
                     ) {
                         return@runCatching
                     }
-                    val activeRoot = rootInActiveWindow
+                    val activeRoot = activeRootWithBudget("youtube_mini_hard")
                     if (!isRootFromPackage(activeRoot, PACKAGE_YOUTUBE)) {
                         return@runCatching
                     }
@@ -1411,7 +1468,7 @@ class SwitchlyAccessibilityService : AccessibilityService() {
                 // Do not pre-scan isYouTubeShortsScreen() here.
                 // maybeBlockNow() already performs the in-app classification, so the old pre-scan only duplicated expensive Binder traversal work.
                 // Also require the active root itself to still be YouTube: the old youtubeCurrentRoot() fallback could return another app's root after the user left YouTube, causing a stale retry to traverse an unrelated accessibility tree.
-                val activeRoot = rootInActiveWindow
+                val activeRoot = activeRootWithBudget("youtube_content_retry")
                 if (isRootFromPackage(activeRoot, pkg)) {
                     maybeBlockNow(pkg, null)
                 }
@@ -1419,12 +1476,88 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         }, 520L)
     }
 
+    private fun scheduleInstagramReelsRetryProbe(event: AccessibilityEvent?, now: Long) {
+        if (!SwitchModeStore.isEnabled(this) ||
+            !inAppSurfaceRuleEnabled(BlockingToggleKeys.KEY_BLOCK_IG_REELS)
+        ) {
+            return
+        }
+
+        val eventType = event?.eventType ?: return
+        val directEntry = isInstagramReelsEntryEvent(event)
+        val navigationLike =
+            eventType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
+                eventType == AccessibilityEvent.TYPE_VIEW_SELECTED ||
+                eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED ||
+                eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
+        if (!directEntry && !navigationLike) {
+            return
+        }
+
+        if (directEntry) {
+            rememberInstagramReelsTransitionEvidence(now, "entry_event")
+        } else if (now - lastInstagramReelsRetryProbeAt < INSTA_REELS_RETRY_THROTTLE_MS) {
+            return
+        }
+        lastInstagramReelsRetryProbeAt = now
+
+        // Instagram sometimes keeps Home/Explore selected while opening a Reel from the feed, and may not emit a useful scroll event afterwards.
+        // Follow only the newest navigation burst with a few bounded probes instead of polling the accessibility tree continuously.
+        val generation = ++instagramReelsRetryGeneration
+        val delays = if (directEntry) longArrayOf(150L, 420L, 900L) else longArrayOf(260L, 760L, 1_300L)
+        delays.forEachIndexed { index, delayMs ->
+            handler.postDelayed({
+                runCatching {
+                    if (generation != instagramReelsRetryGeneration ||
+                        !SwitchModeStore.isEnabled(this) ||
+                        !inAppSurfaceRuleEnabled(BlockingToggleKeys.KEY_BLOCK_IG_REELS) ||
+                        EmergencyBypassStore.isActive(this) ||
+                        !pm.isInteractive ||
+                        km?.isKeyguardLocked == true ||
+                        BlockerActivity.isVisible
+                    ) {
+                        return@runCatching
+                    }
+
+                    val retryNow = System.currentTimeMillis()
+                    if (surfaceGuardActive(PACKAGE_INSTAGRAM, "ig:reels", retryNow)) {
+                        return@runCatching
+                    }
+
+                    val activeRoot = activeRootWithBudget("instagram_reels_retry_${index + 1}")
+                    if (!isRootDirectlyFromPackage(activeRoot, PACKAGE_INSTAGRAM)) {
+                        return@runCatching
+                    }
+                    activeRoot ?: return@runCatching
+
+                    val viewerSignal = hasInstagramReelsViewerSignal(activeRoot)
+                    val reelsTabSelected =
+                        detectInstagramSelectedSurfaceByPosition(activeRoot) == "ig:reels" ||
+                            hasSelectedLabel(activeRoot, IG_REELS_LABELS)
+                    if (!viewerSignal && !reelsTabSelected && !directEntry) {
+                        return@runCatching
+                    }
+
+                    rememberInstagramReelsTransitionEvidence(retryNow, if (viewerSignal) "viewer_retry" else "tab_retry")
+                    appendBlockingLog(
+                        category = "ig_reels_retry",
+                        key = "ig-reels-retry-hit|${index + 1}",
+                        message = "attempt=${index + 1} viewer=$viewerSignal selected=$reelsTabSelected",
+                        throttleMs = 1_200L
+                    )
+                    maybeInAppBlock(PACKAGE_INSTAGRAM, event = null, rootOverride = activeRoot)
+                }
+            }, delayMs)
+        }
+    }
+
     private fun usageTick() {
         val now = System.currentTimeMillis()
 
         // Some apps produce very few accessibility events.
         // To avoid tracking the wrong foreground package (which would break real-time limits), prefer the active window package when available.
-        val rootPkg = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
+        val rootPkg = activeRootWithBudget("usage_tick")?.packageName?.toString()
         if (!rootPkg.isNullOrBlank() && rootPkg != packageName && rootPkg != currentTopPkg) {
             currentTopPkg = rootPkg
             BlockingRuntime.markForegroundPackage(this, rootPkg, "active_window_root")
@@ -2839,7 +2972,9 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         val stack = ArrayDeque<WorkItem>()
         stack.addLast(WorkItem(root, 0, false))
         var visited = 0
-        while (stack.isNotEmpty() && visited < MAX_NODE_SCAN_COUNT && parts.size < 80) {
+        val started = SystemClock.elapsedRealtime()
+        while (stack.isNotEmpty() && visited < MAX_NODE_SCAN_COUNT && parts.size < 80 &&
+            SystemClock.elapsedRealtime() - started < GENERIC_NODE_SCAN_BUDGET_MS) {
             val item = stack.removeLast()
             val current = item.node
             try {
@@ -2856,6 +2991,13 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             } finally {
             }
         }
+        AccessibilityWorkBudget.recordScan(
+            this,
+            "collectNodeTextBlob",
+            visited,
+            MAX_NODE_SCAN_COUNT,
+            SystemClock.elapsedRealtime() - started,
+        )
         return parts.joinToString(separator = " ").lowercase(Locale.ROOT)
     }
 
@@ -2866,7 +3008,9 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         val stack = ArrayDeque<WorkItem>()
         stack.addLast(WorkItem(root, 0, false))
         var visited = 0
-        while (stack.isNotEmpty() && visited < MAX_NODE_SCAN_COUNT && parts.size < 48) {
+        val started = SystemClock.elapsedRealtime()
+        while (stack.isNotEmpty() && visited < MAX_NODE_SCAN_COUNT && parts.size < 48 &&
+            SystemClock.elapsedRealtime() - started < GENERIC_NODE_SCAN_BUDGET_MS) {
             val item = stack.removeLast()
             val current = item.node
             try {
@@ -2882,6 +3026,13 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             } finally {
             }
         }
+        AccessibilityWorkBudget.recordScan(
+            this,
+            "collectNodeIdBlob",
+            visited,
+            MAX_NODE_SCAN_COUNT,
+            SystemClock.elapsedRealtime() - started,
+        )
         return parts.joinToString(separator = " ").lowercase(Locale.ROOT)
     }
 
@@ -3733,15 +3884,50 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         return null
     }
 
+    private fun activeRootWithBudget(reason: String): AccessibilityNodeInfo? {
+        val worker = accessibilityBinderWorker ?: return null
+        if (activeRootLookupInFlight) {
+            return null
+        }
+
+        val started = SystemClock.elapsedRealtime()
+        val result = AtomicReference<AccessibilityNodeInfo?>(null)
+        val latch = CountDownLatch(1)
+        activeRootLookupInFlight = true
+        val posted = worker.post {
+            try {
+                result.set(runCatching { rootInActiveWindow }.getOrNull())
+            } finally {
+                activeRootLookupInFlight = false
+                latch.countDown()
+            }
+        }
+        if (!posted) {
+            activeRootLookupInFlight = false
+            return null
+        }
+
+        val completed = runCatching {
+            latch.await(ACCESSIBILITY_BINDER_MAIN_WAIT_MS, TimeUnit.MILLISECONDS)
+        }.getOrDefault(false)
+        val duration = SystemClock.elapsedRealtime() - started
+        AccessibilityWorkBudget.recordRootLookup(
+            this,
+            if (completed) reason else "${reason}_timeout",
+            duration
+        )
+        return if (completed) result.get() else null
+    }
+
     private fun currentRoot(event: AccessibilityEvent? = null): AccessibilityNodeInfo? {
-        val root = rootInActiveWindow
-            ?: event?.source
-            ?: runCatching { windows?.firstOrNull { it.isActive }?.root }.getOrNull()
-            ?: runCatching { windows?.firstOrNull()?.root }.getOrNull()
-            ?: return null
+        // Event source is already delivered with the Accessibility callback and avoids a new Binder transaction.
+        // Prefer it whenever available; only perform a bounded worker-thread root lookup when the event does not expose a usable node.
+        val eventSource = runCatching { event?.source }.getOrNull()
+        val root = eventSource ?: activeRootWithBudget("current_root") ?: return null
 
         val rootPackage = runCatching { root.packageName?.toString()?.trim().orEmpty() }.getOrDefault("")
-        if (rootPackage.isNotBlank() && IgnoredUsageAppsStore.isExcludedFromProtection(this, rootPackage)) {
+        val effectivePackage = rootPackage.ifBlank { event?.packageName?.toString()?.trim().orEmpty() }
+        if (effectivePackage.isNotBlank() && IgnoredUsageAppsStore.isExcludedFromProtection(this, effectivePackage)) {
             return null
         }
         return root
@@ -3753,7 +3939,7 @@ class SwitchlyAccessibilityService : AccessibilityService() {
                 Build.BRAND.equals("samsung", ignoreCase = true)
         val samsungAndroid12 = samsung && Build.VERSION.SDK_INT in 31..32
 
-        // Crashlytics also shows AccessibilityNodeInfo/AccessibilityWindowInfo Binder stalls on Bigme devices (HiBreak / Android 14).
+        // Crashlytics also shows AccessibilityNodeInfo/AccessibilityWindowInfo Binder stalls on Bigme devices (HiBreak/Android 14).
         // Treat these devices like the known Samsung 12 risk path: rely on direct event evidence and avoid deep YouTube tree traversal.
         val manufacturer = Build.MANUFACTURER.orEmpty().lowercase(Locale.ROOT)
         val brand = Build.BRAND.orEmpty().lowercase(Locale.ROOT)
@@ -3774,7 +3960,7 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             return source
         }
 
-        val active = runCatching { rootInActiveWindow }.getOrNull()
+        val active = activeRootWithBudget("youtube_current_root")
         if (isRootDirectlyFromPackage(active, PACKAGE_YOUTUBE)) {
             return active
         }
@@ -6063,7 +6249,11 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         return resolved == surfaceKey
     }
 
-    private fun maybeInAppBlock(pkg: String, event: AccessibilityEvent? = null) {
+    private fun maybeInAppBlock(
+        pkg: String,
+        event: AccessibilityEvent? = null,
+        rootOverride: AccessibilityNodeInfo? = null
+    ) {
         val now = System.currentTimeMillis()
         val graceUntil = inAppGraceUntilByPkg[pkg] ?: 0L
         if (now < graceUntil) {
@@ -6102,7 +6292,7 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             return
         }
 
-        val root = if (pkg == PACKAGE_YOUTUBE) {
+        val root = rootOverride ?: if (pkg == PACKAGE_YOUTUBE) {
             youtubeCurrentRoot(event)
         } else {
             currentRoot(event)
@@ -6414,6 +6604,24 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             val blockIgSearchEnabled = inAppSurfaceRuleEnabled(BlockingToggleKeys.KEY_BLOCK_IG_SEARCH)
             val blockIgStoriesEnabled = inAppSurfaceRuleEnabled(BlockingToggleKeys.KEY_BLOCK_IG_STORIES)
             val blockIgCommentsEnabled = inAppSurfaceRuleEnabled(BlockingToggleKeys.KEY_BLOCK_IG_COMMENTS)
+            val reelsTransitionEvidenceNow = now < instagramReelsTransitionEvidenceUntil
+            val shouldProbeReelsViewer =
+                event == null ||
+                    reelsTransitionEvidenceNow ||
+                    eventType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
+                    eventType == AccessibilityEvent.TYPE_VIEW_SELECTED ||
+                    eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED ||
+                    eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                    eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
+            val reelsViewerSignalNow =
+                blockIgReelsEnabled &&
+                    shouldProbeReelsViewer &&
+                    !reelsTabSelectedNow &&
+                    !reelsHintNow &&
+                    hasInstagramReelsViewerSignal(root)
+            if (reelsViewerSignalNow) {
+                rememberInstagramReelsTransitionEvidence(now, "viewer_signal", log = false)
+            }
 
             val storiesViewerNow = isInstagramStoriesViewer(root, event)
             val commentsVisibleNow = isInstagramCommentsVisible(root)
@@ -6439,7 +6647,13 @@ class SwitchlyAccessibilityService : AccessibilityService() {
 
             // Explicit tab clicks/selected bottom-nav positions should block immediately.
             // The more conservative state machine below is still kept for scroll/content events, but it was too easy for the guards to suppress every Instagram block on some builds.
-            val explicitReelsHit = reelsTabSelectedNow || instagramPositionSurface == "ig:reels" || reelsHintNow || isInstagramBottomNavEvent(event, IG_REELS_LABELS)
+            val explicitReelsHit =
+                reelsTabSelectedNow ||
+                    instagramPositionSurface == "ig:reels" ||
+                    reelsHintNow ||
+                    reelsViewerSignalNow ||
+                    reelsTransitionEvidenceNow ||
+                    isInstagramBottomNavEvent(event, IG_REELS_LABELS)
             val explicitExploreHit = exploreTabSelectedNow || instagramPositionSurface == "ig:explore" || exploreHintNow || isInstagramBottomNavEvent(event, IG_EXPLORE_LABELS)
             val explicitSearchHit = searchScreenNow || searchHintNow
             if (immediateInstagramSurfaceBlock("ig:reels", blockIgReelsEnabled, getString(R.string.in_app_surface_reels_label), explicitReelsHit)) {
@@ -6455,6 +6669,7 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             // Prioritize explicit surface contexts so Explore/Reels do not falsely trigger
             // while user is in Stories or feed comments.
             if (storiesViewerNow) {
+                clearInstagramReelsTransitionEvidence()
                 clearSurfaceEvidence("ig:reels", "ig:explore", "ig:search")
                 if (currentSurfacePkg == pkg && (currentSurfaceKey == "ig:reels" || currentSurfaceKey == "ig:explore" || currentSurfaceKey == "ig:search")) {
                     currentSurfaceKey = null
@@ -6473,6 +6688,7 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             }
 
             if (messagesContextNow || profileContextNow) {
+                clearInstagramReelsTransitionEvidence()
                 clearSurfaceEvidence("ig:reels", "ig:explore", "ig:search")
                 if (currentSurfacePkg == pkg && (currentSurfaceKey == "ig:reels" || currentSurfaceKey == "ig:explore" || currentSurfaceKey == "ig:search")) {
                     currentSurfaceKey = null
@@ -6488,6 +6704,7 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             }
 
             if (feedCommentsContext) {
+                clearInstagramReelsTransitionEvidence()
                 clearSurfaceEvidence("ig:reels", "ig:explore", "ig:search")
                 if (currentSurfacePkg == pkg && (currentSurfaceKey == "ig:reels" || currentSurfaceKey == "ig:explore" || currentSurfaceKey == "ig:search")) {
                     currentSurfaceKey = null
@@ -6515,12 +6732,15 @@ class SwitchlyAccessibilityService : AccessibilityService() {
 
             // If home appears selected (and reels tab is not), treat reels detections from scroll/content events as suspicious to avoid delayed false blocks while user just scrolls the feed.
             // Keep this intentionally strict to avoid false Reels hits while scrolling Home feed.
-            val reelsEventStrongCue = eventTextMatches(event, IG_REELS_STRONG_EVENT_LABELS)
+            val reelsEventStrongCue =
+                eventTextMatches(event, IG_REELS_STRONG_EVENT_LABELS) ||
+                    reelsViewerSignalNow ||
+                    reelsTransitionEvidenceNow
             val suspiciousHomeReels =
                 stateById == "reels" &&
                     homeSelectedNow &&
                     !reelsTabSelectedNow &&
-                    (!reelsEventStrongCue || homePassiveEvent) &&
+                    !reelsEventStrongCue &&
                     (eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED ||
                         eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
 
@@ -6538,7 +6758,12 @@ class SwitchlyAccessibilityService : AccessibilityService() {
                 clearSurfaceEvidence("ig:explore", "ig:search")
             }
 
-            if (stateById == "home" || (stateById == null && homeSelectedNow && !reelsTabSelectedNow && !exploreTabSelectedNow)) {
+            val definiteHomeContext =
+                !reelsViewerSignalNow &&
+                    !reelsTransitionEvidenceNow &&
+                    (stateById == "home" || (stateById == null && homeSelectedNow && !reelsTabSelectedNow && !exploreTabSelectedNow))
+            if (definiteHomeContext) {
+                clearInstagramReelsTransitionEvidence()
                 clearSurfaceEvidence("ig:reels", "ig:explore", "ig:search")
                 if (currentSurfacePkg == pkg && (currentSurfaceKey == "ig:reels" || currentSurfaceKey == "ig:explore" || currentSurfaceKey == "ig:search")) {
                     currentSurfaceKey = null
@@ -6546,7 +6771,11 @@ class SwitchlyAccessibilityService : AccessibilityService() {
                 }
             }
 
-            val reelsState = if (suspiciousHomeReels) null else stateById
+            val reelsState = when {
+                reelsViewerSignalNow || reelsTransitionEvidenceNow -> "reels"
+                suspiciousHomeReels -> null
+                else -> stateById
+            }
             val exploreState = if (suspiciousHomeExplore || homePassiveEvent) null else stateById
 
             // Reels confirmation tuned for reliability while still guarding home-feed scroll noise.
@@ -7032,21 +7261,34 @@ class SwitchlyAccessibilityService : AccessibilityService() {
                 }
             }
             PACKAGE_INSTAGRAM -> {
+                if (isInstagramReelsEntryEvent(event)) {
+                    rememberInstagramReelsTransitionEvidence(now, "entry_hint")
+                    return
+                }
                 when (instagramSurfaceFromEventPosition(event)) {
-                    "ig:home", "ig:profile" -> clearSurfaceHintForPackage(pkg)
+                    "ig:home", "ig:profile" -> {
+                        clearInstagramReelsTransitionEvidence()
+                        clearSurfaceHintForPackage(pkg)
+                    }
                     "ig:reels" -> rememberSurfaceHint(pkg, "ig:reels", now)
                     "ig:explore" -> {
                         rememberSurfaceHint(pkg, "ig:explore", now)
                         rememberSurfaceHint(pkg, "ig:search", now)
                     }
                     else -> when {
-                        isInstagramBottomNavEvent(event, IG_HOME_LABELS) -> clearSurfaceHintForPackage(pkg)
+                        isInstagramBottomNavEvent(event, IG_HOME_LABELS) -> {
+                            clearInstagramReelsTransitionEvidence()
+                            clearSurfaceHintForPackage(pkg)
+                        }
                         isInstagramBottomNavEvent(event, IG_REELS_LABELS) -> rememberSurfaceHint(pkg, "ig:reels", now)
                         isInstagramBottomNavEvent(event, IG_EXPLORE_LABELS) -> {
                             rememberSurfaceHint(pkg, "ig:explore", now)
                             rememberSurfaceHint(pkg, "ig:search", now)
                         }
-                        eventOrSourceMatches(event, IG_MESSAGES_EVENT_LABELS) -> clearSurfaceHintForPackage(pkg)
+                        eventOrSourceMatches(event, IG_MESSAGES_EVENT_LABELS) -> {
+                            clearInstagramReelsTransitionEvidence()
+                            clearSurfaceHintForPackage(pkg)
+                        }
                     }
                 }
             }
@@ -7109,6 +7351,139 @@ class SwitchlyAccessibilityService : AccessibilityService() {
         val t = node.text?.toString().orEmpty()
         val cd = node.contentDescription?.toString().orEmpty()
         return listOf(t, cd).filter { it.isNotBlank() }.joinToString(" ").lowercase(Locale.getDefault())
+    }
+
+    private fun rememberInstagramReelsTransitionEvidence(now: Long, reason: String, log: Boolean = true) {
+        instagramReelsTransitionEvidenceUntil = maxOf(
+            instagramReelsTransitionEvidenceUntil,
+            now + INSTA_REELS_TRANSITION_EVIDENCE_MS
+        )
+        rememberSurfaceHint(PACKAGE_INSTAGRAM, "ig:reels", now)
+        if (log) {
+            appendBlockingLog(
+                category = "ig_reels_transition",
+                key = "ig-reels-transition|$reason",
+                message = "reason=$reason evidenceMs=$INSTA_REELS_TRANSITION_EVIDENCE_MS",
+                throttleMs = 1_200L
+            )
+        }
+    }
+
+    private fun clearInstagramReelsTransitionEvidence() {
+        val hadTransitionEvidence = instagramReelsTransitionEvidenceUntil > 0L
+        instagramReelsTransitionEvidenceUntil = 0L
+        clearSurfaceHintForPackage(PACKAGE_INSTAGRAM)
+        if (hadTransitionEvidence) {
+            instagramReelsRetryGeneration++
+        }
+    }
+
+    private fun isInstagramReelsEntryEvent(event: AccessibilityEvent?): Boolean {
+        val type = event?.eventType ?: return false
+        if (type != AccessibilityEvent.TYPE_VIEW_CLICKED &&
+            type != AccessibilityEvent.TYPE_VIEW_SELECTED &&
+            type != AccessibilityEvent.TYPE_VIEW_FOCUSED
+        ) {
+            return false
+        }
+        if (eventTextMatches(event, IG_REELS_ENTRY_EVENT_LABELS)) {
+            return true
+        }
+
+        var current = runCatching { event.source }.getOrNull()
+        var hops = 0
+        while (current != null && hops < 4) {
+            val nodePkg = current.packageName?.toString()?.lowercase(Locale.ROOT).orEmpty()
+            if (nodePkg.isBlank() || nodePkg == PACKAGE_INSTAGRAM) {
+                val signal = buildString {
+                    append(nodeTextOrDesc(current))
+                    append(' ')
+                    append(current.viewIdResourceName.orEmpty())
+                }
+                if (anyNeedleMatches(signal, IG_REELS_ENTRY_EVENT_LABELS)) {
+                    return true
+                }
+            }
+            current = runCatching { current.parent }.getOrNull()
+            hops++
+        }
+        return false
+    }
+
+    private fun hasInstagramReelsViewerSignal(root: AccessibilityNodeInfo): Boolean {
+        data class WorkItem(val node: AccessibilityNodeInfo, val depth: Int)
+
+        val started = SystemClock.elapsedRealtime()
+        val deadline = SystemClock.uptimeMillis() + INSTA_REELS_VIEWER_SCAN_BUDGET_MS
+        val stack = ArrayDeque<WorkItem>()
+        val actionGroups = BooleanArray(IG_REELS_ACTION_LABEL_GROUPS.size)
+        val bounds = Rect()
+        val width = resources.displayMetrics.widthPixels.coerceAtLeast(1)
+        val height = resources.displayMetrics.heightPixels.coerceAtLeast(1)
+        var visited = 0
+
+        stack.addLast(WorkItem(root, 0))
+        while (stack.isNotEmpty() &&
+            visited < INSTA_REELS_VIEWER_SCAN_MAX_NODES &&
+            SystemClock.uptimeMillis() < deadline
+        ) {
+            val item = stack.removeLast()
+            val current = item.node
+            visited++
+
+            val nodePkg = current.packageName?.toString()?.lowercase(Locale.ROOT).orEmpty()
+            if (nodePkg.isBlank() || nodePkg == PACKAGE_INSTAGRAM) {
+                val signal = buildString {
+                    append(nodeTextOrDesc(current))
+                    append(' ')
+                    append(current.viewIdResourceName.orEmpty())
+                }
+                if (anyNeedleMatches(signal, IG_REELS_STRONG_EVENT_LABELS)) {
+                    AccessibilityWorkBudget.recordScan(
+                        this, "instagram_reels_viewer", visited, INSTA_REELS_VIEWER_SCAN_MAX_NODES, SystemClock.elapsedRealtime() - started
+                    )
+                    return true
+                }
+
+                runCatching { current.getBoundsInScreen(bounds) }.getOrNull()
+                if (!bounds.isEmpty) {
+                    val centerX = bounds.exactCenterX() / width.toFloat()
+                    val centerY = bounds.exactCenterY() / height.toFloat()
+                    val widthRatio = bounds.width() / width.toFloat()
+                    val heightRatio = bounds.height() / height.toFloat()
+                    if (centerX >= 0.68f && centerY in 0.24f..0.94f && widthRatio <= 0.30f && heightRatio <= 0.20f) {
+                        for (index in IG_REELS_ACTION_LABEL_GROUPS.indices) {
+                            if (!actionGroups[index] && anyNeedleMatches(signal, IG_REELS_ACTION_LABEL_GROUPS[index])) {
+                                actionGroups[index] = true
+                                if (actionGroups.count { it } >= 3) {
+                                    AccessibilityWorkBudget.recordScan(
+                                        this, "instagram_reels_viewer", visited, INSTA_REELS_VIEWER_SCAN_MAX_NODES, SystemClock.elapsedRealtime() - started
+                                    )
+                                    return true
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (item.depth >= INSTA_REELS_VIEWER_SCAN_MAX_DEPTH) {
+                continue
+            }
+            val childCount = runCatching { current.childCount }.getOrDefault(0)
+            for (i in childCount - 1 downTo 0) {
+                if (visited + stack.size >= INSTA_REELS_VIEWER_SCAN_MAX_NODES || SystemClock.uptimeMillis() >= deadline) {
+                    break
+                }
+                val child = runCatching { current.getChild(i) }.getOrNull() ?: continue
+                stack.addLast(WorkItem(child, item.depth + 1))
+            }
+        }
+
+        AccessibilityWorkBudget.recordScan(
+            this, "instagram_reels_viewer", visited, INSTA_REELS_VIEWER_SCAN_MAX_NODES, SystemClock.elapsedRealtime() - started
+        )
+        return false
     }
 
     private fun isInstagramSearchScreen(root: AccessibilityNodeInfo, event: AccessibilityEvent? = null): Boolean {
@@ -8235,39 +8610,92 @@ class SwitchlyAccessibilityService : AccessibilityService() {
     }
 
     private fun isYouTubePictureInPictureWindowVisible(event: AccessibilityEvent? = null): Boolean {
-        val activeWindows = runCatching { windows }.getOrNull().orEmpty()
-        val hasPictureInPictureWindow = activeWindows.any { window ->
-            runCatching {
-                (AccessibilityWindowInfo::class.java
-                    .getMethod("isInPictureInPictureMode")
-                    .invoke(window) as? Boolean) == true
-            }.getOrDefault(false)
-        }
-        if (!hasPictureInPictureWindow) {
-            return false
-        }
-
-        // Never call AccessibilityWindowInfo.root here.
-        // That Binder call is the direct root cause of production YouTube ANRs on some OEMs.
-        // Instead combine PiP-window metadata with direct package evidence that is already available from the event/current active root.
+        val nowElapsed = SystemClock.elapsedRealtime()
         val eventPkg = event?.packageName?.toString()?.trim().orEmpty()
-        if (eventPkg == PACKAGE_YOUTUBE) {
-            return true
-        }
-
         val source = runCatching { event?.source }.getOrNull()
-        if (isRootDirectlyFromPackage(source, PACKAGE_YOUTUBE)) {
-            return true
+        val directYouTubeContext =
+            eventPkg == PACKAGE_YOUTUBE ||
+                isRootDirectlyFromPackage(source, PACKAGE_YOUTUBE) ||
+                currentTopPkg == PACKAGE_YOUTUBE
+
+        scheduleYouTubePipWindowProbe(event, directYouTubeContext)
+
+        // The expensive AccessibilityService.windows Binder call runs only on the dedicated
+        // binder worker. The main Accessibility callback consumes short-lived cached evidence.
+        return directYouTubeContext && nowElapsed <= youtubePipWindowEvidenceUntilElapsed
+    }
+
+    private fun scheduleYouTubePipWindowProbe(
+        event: AccessibilityEvent?,
+        directYouTubeContext: Boolean
+    ) {
+        val type = event?.eventType ?: return
+        if (type != AccessibilityEvent.TYPE_WINDOWS_CHANGED &&
+            type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        ) {
+            return
         }
 
-        val active = runCatching { rootInActiveWindow }.getOrNull()
-        if (isRootDirectlyFromPackage(active, PACKAGE_YOUTUBE)) {
-            return true
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (youtubePipWindowProbeInFlight ||
+            nowElapsed - lastYouTubePipWindowProbeAtElapsed < YOUTUBE_PIP_WINDOW_PROBE_COOLDOWN_MS
+        ) {
+            return
+        }
+        val worker = accessibilityBinderWorker ?: return
+        lastYouTubePipWindowProbeAtElapsed = nowElapsed
+        youtubePipWindowProbeInFlight = true
+
+        val posted = worker.post {
+            val hasPictureInPictureWindow = runCatching {
+                windows.orEmpty().any { window ->
+                    runCatching {
+                        (AccessibilityWindowInfo::class.java
+                            .getMethod("isInPictureInPictureMode")
+                            .invoke(window) as? Boolean) == true
+                    }.getOrDefault(false)
+                }
+            }.getOrDefault(false)
+
+            youtubePipWindowProbeInFlight = false
+            if (hasPictureInPictureWindow && directYouTubeContext) {
+                youtubePipWindowEvidenceUntilElapsed =
+                    SystemClock.elapsedRealtime() + YOUTUBE_PIP_WINDOW_EVIDENCE_TTL_MS
+                handler.post { enforceAsyncYouTubePipWindowEvidence() }
+            } else if (!hasPictureInPictureWindow) {
+                youtubePipWindowEvidenceUntilElapsed = 0L
+            }
+        }
+        if (!posted) {
+            youtubePipWindowProbeInFlight = false
+        }
+    }
+
+    private fun enforceAsyncYouTubePipWindowEvidence() {
+        if (SystemClock.elapsedRealtime() > youtubePipWindowEvidenceUntilElapsed ||
+            !SwitchModeStore.isEnabled(this) ||
+            !inAppSurfaceRuleEnabled(BlockingToggleKeys.KEY_BLOCK_YT_PIP) ||
+            surfaceGuardActive(PACKAGE_YOUTUBE, "yt:pip", System.currentTimeMillis())
+        ) {
+            return
         }
 
-        // maybeBlockYouTubePipOutsideYouTube() runs before currentTopPkg is updated for the new transition.
-        // If YouTube was the previous foreground package and a real PiP window now exists, this is sufficient evidence without inspecting that window's root.
-        return currentTopPkg == PACKAGE_YOUTUBE
+        val now = System.currentTimeMillis()
+        if (now - lastYouTubeFloatingPlayerBlockAt < 420L) {
+            return
+        }
+        lastYouTubeFloatingPlayerBlockAt = now
+        appendBlockingLog(
+            category = "pip_block",
+            key = "yt-pip-async-window",
+            message = "pkg=$PACKAGE_YOUTUBE source=async_window_probe",
+            throttleMs = 1_000L
+        )
+        showYouTubeFloatingPlayerBlock(
+            surfaceKey = "yt:pip",
+            reason = "async_window_probe",
+            killPictureInPicture = true,
+        )
     }
 
     private fun isYouTubeShortsScreen(root: AccessibilityNodeInfo, event: AccessibilityEvent? = null): Boolean {

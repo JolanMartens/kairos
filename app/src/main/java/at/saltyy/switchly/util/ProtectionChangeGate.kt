@@ -493,7 +493,7 @@ object ProtectionChangeGate {
 
     /**
      * Pending weakening changes may only be accepted early when Switchly is genuinely fully off.
-     * Temporary Disable / Enable and Emergency Unlock are deliberately excluded so they cannot turn an already-protected delayed change into an instant bypass.
+     * Temporary Disable/Enable and Emergency Unlock are deliberately excluded so they cannot turn an already-protected delayed change into an instant bypass.
      */
     fun canApplyPendingNow(context: Context): Boolean {
         return !SwitchModeStore.isBaseEnabled(context) &&

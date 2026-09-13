@@ -41,6 +41,10 @@
     <string name="schedules_choose_type">Zeitplan-Typ wählen</string>
     <string name="schedule_item_title_placeholder">Arbeit</string>
     <string name="schedule_item_subtitle_placeholder">Mo–Fr - 08:00–16:00</string>
+
+    <!-- ====================================================== -->
+    <!-- Time schedule options -->
+    <!-- ====================================================== -->
     <string name="schedules_time_mode">Zeitmodus</string>
     <string name="schedules_time_mode_single">Einzelzeit</string>
     <string name="schedules_time_mode_range">Zeitspanne</string>
@@ -56,6 +60,10 @@
     <string name="day_short_sat">Sa</string>
     <string name="day_short_sun">So</string>
     <string name="schedules_time_range_fmt">%1$s-%2$s</string>
+
+    <!-- ====================================================== -->
+    <!-- Connection trigger setup -->
+    <!-- ====================================================== -->
     <string name="schedules_bt_enable_bt">Bitte schalte zuerst Bluetooth ein.</string>
     <string name="schedules_bt_name_hint">Bluetooth-Gerätename (exakt)</string>
     <string name="schedules_bt_pick_paired">Gekoppeltes Gerät auswählen</string>
@@ -75,6 +83,10 @@
     <string name="schedules_wifi_ssid_hint">WLAN-SSID (exakt)</string>
     <string name="schedules_wifi_enter_manually">Manuell eingeben</string>
     <string name="schedules_wifi_pick_action">WLAN auswählen</string>
+
+    <!-- ====================================================== -->
+    <!-- Schedule health and insights -->
+    <!-- ====================================================== -->
     <string name="schedules_health_info_title">Zeitplan-Status</string>
     <string name="schedules_health_info_body">Dieses Banner bleibt Zeitplan-Konflikten oder Automationszuständen vorbehalten, die Aufmerksamkeit brauchen. Fehlende Trigger-Berechtigungen werden direkt in der Zeitplan-Info und im Setup-Status angezeigt.</string>
     <string name="schedules_health_action_title">Empfohlene Aktion</string>
@@ -92,6 +104,10 @@
     <string name="schedules_overlap_warning_message_fmt">Das überschneidet sich mit „%1$s“. Der spätere Zeitplan kann das aktive Profil überschreiben.\n\nTrotzdem speichern?</string>
     <string name="schedules_overlap_enabled_message_fmt">Überschneidet sich mit „%1$s“. Wenn beide Zeitpläne passen, nutzt Switchly die Zeitplan-Priorität und protokolliert die Entscheidung.</string>
     <string name="schedules_overlap_warning_save">Trotzdem speichern</string>
+
+    <!-- ====================================================== -->
+    <!-- Schedule restrictions and disabled states -->
+    <!-- ====================================================== -->
     <string name="schedules_dialog_nfc_lock_hint">NFC-Sperre aktiv: Diese Aktion kann den Switchly-Status erst nach dem Entsperren per NFC/QR ändern.</string>
     <string name="schedules_nfc_lock_add_dialog_hint">NFC-Sperre ist aktiv. Derzeit werden nur Aktionen angezeigt, die Switchly nicht deaktivieren.</string>
     <string name="schedules_dialog_nfc_lock_filtered_hint">NFC-Sperre ist aktiv. Konfliktierende Deaktivierungs-/Umschaltaktionen sind ausgeblendet.</string>
@@ -159,6 +175,10 @@
     <string name="schedules_location_not_set">Es wurde noch kein Standort ausgewählt.</string>
     <string name="schedules_location_selected_fmt">%1$s · %2$dm</string>
     <string name="schedules_location_coords_fmt">%1$.5f, %2$.5f</string>
+
+    <!-- ====================================================== -->
+    <!-- Location radius and cooldown -->
+    <!-- ====================================================== -->
     <string name="schedules_location_radius_title">Radius</string>
     <string name="schedules_location_radius_100">100 m</string>
     <string name="schedules_location_radius_250">250 m</string>
@@ -168,12 +188,20 @@
     <string name="schedules_location_cooldown_5">5 Minuten</string>
     <string name="schedules_location_cooldown_15">15 Minuten</string>
     <string name="schedules_location_cooldown_30">30 Minuten</string>
+
+    <!-- ====================================================== -->
+    <!-- Location picker -->
+    <!-- ====================================================== -->
     <string name="schedules_location_picker_body">Suche nach einem Ort oder füge Koordinaten ein.</string>
     <string name="schedules_location_picker_hint">Adresse oder Koordinaten</string>
     <string name="schedules_location_picker_helper">Beispiel: 48.2082, 16.3738 oder Wien Stephansplatz</string>
     <string name="schedules_location_picker_invalid">Gib zuerst eine Adresse oder Koordinaten ein.</string>
     <string name="schedules_location_picker_not_found">Dieser Ort konnte nicht gefunden werden.</string>
     <string name="schedules_location_choose">Standort auswählen</string>
+
+    <!-- ====================================================== -->
+    <!-- Location selection methods -->
+    <!-- ====================================================== -->
     <string name="schedules_location_method_title">Standort auswählen</string>
     <string name="schedules_location_method_picker">Standort-Picker</string>
     <string name="schedules_location_method_search">Ort suchen oder einfügen</string>
@@ -189,6 +217,10 @@
     <string name="schedules_location_map_picker_search_action">Auf Karte suchen</string>
     <string name="schedules_location_map_picker_no_selection">Tippe auf die Karte, um einen Standort auszuwählen.</string>
     <string name="schedules_location_map_picker_selected">Ausgewählt: %1$s</string>
+
+    <!-- ====================================================== -->
+    <!-- Premium map picker -->
+    <!-- ====================================================== -->
     <string name="schedules_location_picker_premium_title">Standortauswahl ist Premium</string>
     <string name="schedules_location_picker_premium_message">Schalte standortbasierte Zeitpläne und die visuelle Standortauswahl mit Switchly Premium frei.</string>
     <string name="schedules_location_map_picker_load_failed">Karte nicht verfügbar. Prüfe Verbindung, VPN, Private DNS oder Adblocker. Suche und manuelle Auswahl funktionieren weiterhin.</string>
@@ -266,5 +298,21 @@
     <string name="schedules_test_result_nfc_lock">Deaktivieren wäre blockiert, weil NFC erforderlich ist</string>
     <string name="schedules_test_result_emergency">während des Notfallmodus blockiert</string>
     <string name="schedules_test_result_temp_override">würde den Basiszustand des Zeitplans aktualisieren; die temporäre Aktion bleibt aktiv</string>
+
+
+    <!-- ====================================================== -->
+    <!-- Schedule preview -->
+    <!-- ====================================================== -->
+    <string name="schedules_preview_title">Automation prüfen</string>
+    <string name="schedules_preview_profile">Profil</string>
+    <string name="schedules_preview_action">Aktion</string>
+    <string name="schedules_preview_when">Auslöser</string>
+    <string name="schedules_preview_time">Zeit</string>
+    <string name="schedules_preview_note">Notiz</string>
+    <string name="schedules_preview_wifi_fmt">WLAN: %1$s</string>
+    <string name="schedules_preview_bt_fmt">Bluetooth: %1$s</string>
+    <string name="schedules_preview_location_fmt">Standort: %1$s</string>
+    <string name="schedules_preview_once">Einmaliger Zeitplan</string>
+    <string name="schedules_preview_weekly">Wöchentlicher Zeitplan</string>
 
 </resources>

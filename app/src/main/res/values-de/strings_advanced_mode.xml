@@ -17,14 +17,6 @@
     <!-- ====================================================== -->
     <string name="advanced_mode_tile_status">Aktuelle Einrichtung</string>
     <string name="advanced_mode_tile_release_diagnostics">Release-Diagnose</string>
-    <string name="advanced_mode_section_release_checks">Release-Prüfungen</string>
-    <string name="advanced_mode_release_status_ok">Signatur OK</string>
-    <string name="advanced_mode_release_status_warning">Signatur-Warnung</string>
-    <string name="advanced_mode_release_status_error">Signatur-Fehler</string>
-    <string name="advanced_mode_release_status_na">Debug-Build</string>
-    <string name="advanced_mode_upgrade_status_observed">Upgrade erkannt</string>
-    <string name="advanced_mode_upgrade_status_not_observed">kein Upgrade erkannt</string>
-    <string name="advanced_mode_release_diagnostics_summary">%1$s · %2$s</string>
     <string name="advanced_mode_tile_summary">Zweck</string>
     <string name="advanced_mode_tile_recommendation">Empfehlung</string>
     <string name="advanced_mode_tile_receiver">Admin-Receiver-Komponente</string>
@@ -36,13 +28,29 @@
     <string name="advanced_mode_tile_docs">Offizielle Doku und Referenz</string>
 
     <!-- ====================================================== -->
-    <!-- Advanced mode status and commands -->
+    <!-- Release diagnostics -->
+    <!-- ====================================================== -->
+    <string name="advanced_mode_section_release_checks">Release-Prüfungen</string>
+    <string name="advanced_mode_release_status_ok">Signatur OK</string>
+    <string name="advanced_mode_release_status_warning">Signatur-Warnung</string>
+    <string name="advanced_mode_release_status_error">Signatur-Fehler</string>
+    <string name="advanced_mode_release_status_na">Debug-Build</string>
+    <string name="advanced_mode_upgrade_status_observed">Upgrade erkannt</string>
+    <string name="advanced_mode_upgrade_status_not_observed">Kein Upgrade erkannt</string>
+    <string name="advanced_mode_release_diagnostics_summary">%1$s · %2$s</string>
+
+    <!-- ====================================================== -->
+    <!-- Managed device status -->
     <!-- ====================================================== -->
     <string name="advanced_mode_status_standard">Normaler App-Modus. Keine Managed-Device-Eigentümerschaft ist aktiv.</string>
     <string name="advanced_mode_status_device_admin">Der Deinstallationsschutz ist aktiv.</string>
     <string name="advanced_mode_status_profile_owner">Profile Owner ist aktiv.</string>
     <string name="advanced_mode_status_device_owner">Device Owner ist aktiv.</string>
     <string name="advanced_mode_status_updated_toast">Managed-Device-Status aktualisiert</string>
+
+    <!-- ====================================================== -->
+    <!-- ADB actions and documentation -->
+    <!-- ====================================================== -->
     <string name="advanced_mode_add_admin_explanation">Aktiviert Switchly-Geräteadmin für den Deinstallationsschutz. Direkte Deinstallationsversuche schlagen dann fehl, Android erlaubt jedoch weiterhin das Deaktivieren von Geräteadmin in den Systemeinstellungen.</string>
     <string name="advanced_mode_open_admin_failed">Android-Geräteadmin-Bildschirm konnte nicht geöffnet werden</string>
     <string name="advanced_mode_command_copied">Befehl kopiert</string>
@@ -53,5 +61,26 @@
     <!-- Developer mode -->
     <!-- ====================================================== -->
     <string name="developer_mode_unlocked_toast">Developer-Modus freigeschaltet</string>
+
+    <!-- ====================================================== -->
+    <!-- Experimental feature flags -->
+    <!-- ====================================================== -->
+    <string name="advanced_mode_section_feature_flags">Experimentelle 2.3-Flags</string>
+    <string name="feature_flag_on">An</string>
+    <string name="feature_flag_off">Aus</string>
+    <string name="feature_flag_state_summary">%1$s · %2$s</string>
+    <string name="feature_flag_scaffold_summary">%1$s · Nur vorbereitet · %2$s</string>
+
+    <string name="feature_flag_diagnostic_timeline">Diagnose-Ereignisverlauf</string>
+    <string name="feature_flag_diagnostic_timeline_summary">Ergänzt lokale Betriebsereignisse in Support-Berichten.</string>
+
+    <string name="feature_flag_automation_preview">Automation-Vorschau beim Speichern</string>
+    <string name="feature_flag_automation_preview_summary">Zeigt vor dem Speichern von Zeitplänen eine Zusammenfassung.</string>
+
+    <string name="feature_flag_automation_v2">Automation-Engine v2</string>
+    <string name="feature_flag_automation_v2_summary">Vorbereiteter Schalter für die schrittweise 2.3.x-Automation-Engine.</string>
+
+    <string name="feature_flag_continuous_usage">Trigger für kontinuierliche Nutzung</string>
+    <string name="feature_flag_continuous_usage_summary">Vorbereiteter Schalter für den kommenden Trigger nach kontinuierlicher Gerätenutzung.</string>
 
 </resources>

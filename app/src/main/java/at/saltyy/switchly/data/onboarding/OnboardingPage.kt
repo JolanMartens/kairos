@@ -55,7 +55,7 @@ data class OnboardingPage(
     }
 
     enum class OptionalPreview {
-        HIDDEN_APPS, HOME_MODES, DISPLAY, APP_LOCK, FEATURE_ACCESS, FAQ, SUPPORT
+        KEYS, FEATURE_ACCESS, APP_LOCK, DISPLAY, HOME, FAQ, HIDDEN_APPS, SUPPORT
     }
 
     enum class Level {

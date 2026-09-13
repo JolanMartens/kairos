@@ -87,6 +87,10 @@
     <string name="widget_focus_now_applied">Switchly enabled.</string>
     <string name="widget_focus_already_active">Switchly is already active.</string>
     <string name="widget_action_requires_permissions">Finish permissions first.</string>
+
+    <!-- ====================================================== -->
+    <!-- Widget actions -->
+    <!-- ====================================================== -->
     <string name="widget_pause_15">15 min</string>
     <string name="widget_pause_30">30 min</string>
     <string name="widget_pause_60">1 hour</string>
@@ -102,6 +106,10 @@
     <string name="widget_blocked_notifications_name">Blocked notifications</string>
     <string name="widget_pause_blocker_name">Pause Switchly</string>
     <string name="widget_next_schedule_name">Next schedule</string>
+
+    <!-- ====================================================== -->
+    <!-- Widget descriptions and previews -->
+    <!-- ====================================================== -->
     <string name="widget_scanner_desc">Quick access to Switchly, QR, barcode, NFC, focus, and blocked notifications.</string>
     <string name="widget_qr_desc">Open the Switchly QR scanner.</string>
     <string name="widget_barcode_desc">Open the Switchly barcode scanner.</string>

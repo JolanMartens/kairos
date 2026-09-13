@@ -1,17 +1,19 @@
 # Firestore rules for cloud backups
-> For the complete Switchly production rules, use the repository-root `firestore.rules` and see `docs/FIRESTORE_PRODUCTION_RULES.md`. The snippet below documents only the nested backup paths.
+> For the complete production rules, use the repository-root `firestore.rules` and read [`FIRESTORE_PRODUCTION_RULES.md`](./FIRESTORE_PRODUCTION_RULES.md). The snippet here documents only nested backup paths.
 
-Switchly stores backup metadata in:
+## Backup paths
+Backup metadata:
 ```text
 switchly_users/{uid}/backups/{backupId}
 ```
 
-Full backups additionally store the compressed statistics archive in:
+Full backups may additionally store compressed statistics chunks at:
 ```text
 switchly_users/{uid}/backups/{backupId}/stats_chunks/{chunkId}
 ```
 
-Merge the nested matches below into the existing Firestore rules. Do not replace unrelated Premium, redeem-code or server-side rules.
+## Required nested rules
+Merge these matches into the existing production rules. Do not replace unrelated Premium, redeem-code, or server-managed entitlement rules.
 ```firestore
 match /switchly_users/{uid}/backups/{backupId} {
   allow read, create, update, delete: if request.auth != null
@@ -24,6 +26,8 @@ match /switchly_users/{uid}/backups/{backupId} {
 }
 ```
 
-The backup list orders only by `created_at`, and statistics chunks order only by `index`. Firestore's automatic single-field indexes cover both queries; no composite index is required.
+## Query/index behavior
+The backup list orders by `created_at`. Statistics chunks order by `index`. Firestore's automatic single-field indexes cover these queries; no composite index is required for this layout.
 
-After each successful upload, Switchly keeps the newest 10 versioned backups and deletes older backup documents together with their `stats_chunks` subcollection documents.
+## Retention
+After a successful upload, Switchly keeps the newest 10 versioned cloud backups and removes older backup documents together with their `stats_chunks` documents.

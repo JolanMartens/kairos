@@ -21,10 +21,13 @@ package at.saltyy.switchly.premium
 
 import android.app.Activity
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import at.saltyy.switchly.BuildConfig
 import at.saltyy.switchly.R
 import at.saltyy.switchly.data.prefs.AppLogStore
+import at.saltyy.switchly.data.prefs.BillingDiagnosticsStore
 import at.saltyy.switchly.security.PlayIntegrityRuntime
 import at.saltyy.switchly.util.ReleaseDiagnostics
 import com.android.billingclient.api.AcknowledgePurchaseParams
@@ -41,6 +44,7 @@ import com.android.billingclient.api.PurchasesUpdatedListener
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryProductDetailsResult
 import com.android.billingclient.api.QueryPurchasesParams
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Billing integration used by [PremiumManager].
@@ -91,6 +95,9 @@ object PremiumRuntime : PurchasesUpdatedListener {
     private const val AUTO_REFRESH_MIN_INTERVAL_MS = 15 * 60_000L
     private const val BILLING_FAILURE_LOG_WINDOW_MS = 6 * 60 * 60_000L
     private const val PURCHASE_LAUNCH_STALE_AFTER_MS = 60_000L
+    private const val BILLING_QUERY_STAGE_TIMEOUT_MS = 12_000L
+
+    private val billingHandler = Handler(Looper.getMainLooper())
 
     // Setup & connection
     private fun ensureClient(
@@ -140,6 +147,12 @@ object PremiumRuntime : PurchasesUpdatedListener {
                     "Billing",
                     "Setup finished code=${result.responseCode} message=${result.debugMessage.ifBlank { "-" }}"
                 )
+                BillingDiagnosticsStore.recordSetup(
+                    context.applicationContext,
+                    ready = result.responseCode == BillingClient.BillingResponseCode.OK,
+                    responseCode = result.responseCode,
+                    message = result.debugMessage,
+                )
                 val callbacks = synchronized(connectionLock) {
                     if (connectingClient !== client) {
                         emptyList()
@@ -179,6 +192,7 @@ object PremiumRuntime : PurchasesUpdatedListener {
                 val message = "Google Play Billing service disconnected."
                 Log.w(TAG, message)
                 AppLogStore.append(context.applicationContext, "Billing", message)
+                BillingDiagnosticsStore.recordDisconnected(context.applicationContext)
                 // Automatic service reconnection is enabled on this client.
                 // Keep the client and pending callbacks intact so the next Billing API call can reconnect internally.
             }
@@ -440,6 +454,7 @@ object PremiumRuntime : PurchasesUpdatedListener {
                 "Purchase requested product=$productId playBilling=${BuildConfig.SWITCHLY_PLAY_BILLING_ENABLED} " +
                     "variant=${BuildConfig.SWITCHLY_APK_VARIANT} installer=${installer ?: "-"}"
             )
+            BillingDiagnosticsStore.recordPurchaseRequested(activity.applicationContext, installer)
 
             PlayIntegrityRuntime.requestSoftCheck(activity, "play_purchase_requested", force = true)
         }
@@ -474,6 +489,7 @@ object PremiumRuntime : PurchasesUpdatedListener {
             clearPurchaseLaunch(launchGeneration)
             Log.e(TAG, diagnosticMessage)
             AppLogStore.append(activity.applicationContext, "Billing", diagnosticMessage)
+            BillingDiagnosticsStore.recordStage(activity.applicationContext, "purchase_failed", diagnosticMessage)
             activity.runOnUiThread { onResult?.invoke(false, userMessage) }
         }
 
@@ -502,6 +518,7 @@ object PremiumRuntime : PurchasesUpdatedListener {
                 "Billing",
                 "Purchase stage=$stage disconnected; creating a fresh Billing client and retrying once after setup"
             )
+            BillingDiagnosticsStore.recordStage(activity.applicationContext, "reconnect_$stage", diagnosticMessage)
             resetClient()
             // Keep the same purchase generation while reconnecting.
             // This prevents a gap where the UI/runtime can treat the retry as a second independent purchase, and ensureClient() waits for Billing setup to complete before the queries and launchBillingFlow() are attempted again.
@@ -528,6 +545,26 @@ object PremiumRuntime : PurchasesUpdatedListener {
                 result.debugMessage.contains("duplicate", ignoreCase = true)
         }
 
+        fun stageCompletionGuard(stage: String): Pair<AtomicBoolean, Runnable> {
+            val completed = AtomicBoolean(false)
+            val timeout = Runnable {
+                if (completed.compareAndSet(false, true) && isCurrentPurchaseLaunch(launchGeneration)) {
+                    val diagnostic = "Google Play Billing timed out during $stage after ${BILLING_QUERY_STAGE_TIMEOUT_MS}ms."
+                    AppLogStore.append(activity.applicationContext, "Billing", diagnostic)
+                    BillingDiagnosticsStore.recordStage(activity.applicationContext, "timeout_$stage", diagnostic)
+                    failConnection(diagnostic)
+                }
+            }
+            billingHandler.postDelayed(timeout, BILLING_QUERY_STAGE_TIMEOUT_MS)
+            return completed to timeout
+        }
+
+        fun finishStage(guard: Pair<AtomicBoolean, Runnable>): Boolean {
+            if (!guard.first.compareAndSet(false, true)) return false
+            billingHandler.removeCallbacks(guard.second)
+            return true
+        }
+
         ensureClient(
             activity,
             onReady = {
@@ -541,7 +578,11 @@ object PremiumRuntime : PurchasesUpdatedListener {
                     return@ensureClient
                 }
 
+                val ownedQueryGuard = stageCompletionGuard("owned_purchase_query")
                 queryOwnedPremium(client) { ownedResult, alreadyOwned ->
+                    if (!finishStage(ownedQueryGuard)) {
+                        return@queryOwnedPremium
+                    }
                     if (!isCurrentPurchaseLaunch(launchGeneration)) {
                         return@queryOwnedPremium
                     }
@@ -574,6 +615,7 @@ object PremiumRuntime : PurchasesUpdatedListener {
                         .setProductList(productList)
                         .build()
 
+                    val productQueryGuard = stageCompletionGuard("product_details")
                     client.queryProductDetailsAsync(
                         params,
                         object : ProductDetailsResponseListener {
@@ -581,6 +623,9 @@ object PremiumRuntime : PurchasesUpdatedListener {
                                 billingResult: BillingResult,
                                 result: QueryProductDetailsResult
                             ) {
+                                if (!finishStage(productQueryGuard)) {
+                                    return
+                                }
                                 if (!isCurrentPurchaseLaunch(launchGeneration)) {
                                     return
                                 }
@@ -604,6 +649,12 @@ object PremiumRuntime : PurchasesUpdatedListener {
                                         "unfetched=${result.unfetchedDiagnostics()}"
                                 )
                                 val details = result.productDetailsList.firstOrNull { it.productId == productId }
+                                BillingDiagnosticsStore.recordProductLoaded(
+                                    activity.applicationContext,
+                                    loaded = details != null,
+                                    responseCode = billingResult.responseCode,
+                                    message = billingResult.debugMessage,
+                                )
                                 if (details == null) {
                                     failGeneric(
                                         "Google Play returned no product details for '$productId'. " +
@@ -643,75 +694,144 @@ object PremiumRuntime : PurchasesUpdatedListener {
                                     .setProductDetailsParamsList(productDetailsParams)
                                     .build()
 
-                                activity.runOnUiThread {
-                                    if (!isCurrentPurchaseLaunch(launchGeneration)) {
-                                        return@runOnUiThread
-                                    }
-                                    if (activity.isFinishing || activity.isDestroyed) {
-                                        failGeneric(
-                                            "Google Play purchase flow could not open because the Premium screen was closing."
-                                        )
-                                        return@runOnUiThread
-                                    }
-
-                                    runCatching {
-                                        val response = client.launchBillingFlow(activity, flowParams)
-                                        val installer = ReleaseDiagnostics.snapshot(activity).installerPackage
-                                        AppLogStore.append(
-                                            activity.applicationContext,
-                                            "Billing",
-                                            "Purchase flow launch code=${response.responseCode} " +
-                                                "message=${response.debugMessage.ifBlank { "-" }} " +
-                                                "clientReady=${client.isReady} installer=${installer ?: "-"}"
-                                        )
-                                        if (BuildConfig.DEBUG) {
-                                            Log.d(
-                                                TAG,
-                                                "launchBillingFlow result: ${response.responseCode} ${response.debugMessage}"
-                                            )
+                                fun launchPreparedBillingFlow(
+                                    launchClient: BillingClient,
+                                    allowDirectReconnectRetry: Boolean,
+                                ) {
+                                    activity.runOnUiThread {
+                                        if (!isCurrentPurchaseLaunch(launchGeneration)) {
+                                            return@runOnUiThread
                                         }
-                                        when (response.responseCode) {
-                                            BillingClient.BillingResponseCode.OK -> {
-                                                // Keep the guard active until Play Billing calls onPurchasesUpdated
-                                                // or the Premium screen resumes after the billing UI closes.
-                                                onResult?.invoke(true, null)
-                                            }
+                                        if (activity.isFinishing || activity.isDestroyed) {
+                                            failGeneric(
+                                                "Google Play purchase flow could not open because the Premium screen was closing."
+                                            )
+                                            return@runOnUiThread
+                                        }
 
-                                            BillingClient.BillingResponseCode.SERVICE_DISCONNECTED -> {
-                                                val diagnostic =
-                                                    "Google Play purchase flow did not open code=${response.responseCode} " +
-                                                        "message=${response.debugMessage.ifBlank { "-" }}"
-                                                retryDisconnectedStage("launch_billing_flow", diagnostic)
-                                            }
-
-                                            BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> {
-                                                restoreOwnedPurchase(
-                                                    "Google Play reports Premium is already owned; restoring purchase."
+                                        runCatching {
+                                            val response = launchClient.launchBillingFlow(activity, flowParams)
+                                            val installer = ReleaseDiagnostics.snapshot(activity).installerPackage
+                                            AppLogStore.append(
+                                                activity.applicationContext,
+                                                "Billing",
+                                                "Purchase flow launch code=${response.responseCode} " +
+                                                    "message=${response.debugMessage.ifBlank { "-" }} " +
+                                                    "clientReady=${launchClient.isReady} installer=${installer ?: "-"} " +
+                                                    "directRetry=${!allowDirectReconnectRetry}"
+                                            )
+                                            BillingDiagnosticsStore.recordLaunchResult(
+                                                activity.applicationContext,
+                                                response.responseCode,
+                                                response.debugMessage,
+                                            )
+                                            if (BuildConfig.DEBUG) {
+                                                Log.d(
+                                                    TAG,
+                                                    "launchBillingFlow result: ${response.responseCode} ${response.debugMessage}"
                                                 )
                                             }
+                                            when (response.responseCode) {
+                                                BillingClient.BillingResponseCode.OK -> {
+                                                    // Keep the guard active until Play Billing calls onPurchasesUpdated or the Premium screen resumes after the billing UI closes.
+                                                    onResult?.invoke(true, null)
+                                                }
 
-                                            else -> {
-                                                if (isDuplicateQuickAttempt(response)) {
-                                                    restoreOwnedPurchase(
-                                                        "Google Play is still processing the previous purchase attempt. " +
-                                                            "Checking existing purchases."
-                                                    )
-                                                } else {
-                                                    failGeneric(
-                                                        "Google Play purchase flow did not open " +
-                                                            "code=${response.responseCode} " +
+                                                BillingClient.BillingResponseCode.SERVICE_DISCONNECTED -> {
+                                                    val diagnostic =
+                                                        "Google Play purchase flow did not open code=${response.responseCode} " +
                                                             "message=${response.debugMessage.ifBlank { "-" }}"
+                                                    if (!allowDirectReconnectRetry) {
+                                                        failConnection(
+                                                            "$diagnostic; direct reconnect retry was already used."
+                                                        )
+                                                        return@runCatching
+                                                    }
+
+                                                    AppLogStore.append(
+                                                        activity.applicationContext,
+                                                        "Billing",
+                                                        "Purchase stage=launch_billing_flow disconnected; " +
+                                                            "reconnecting and directly retrying the already prepared purchase flow once"
+                                                    )
+                                                    BillingDiagnosticsStore.recordDirectLaunchRetry(
+                                                        activity.applicationContext,
+                                                        diagnostic,
+                                                    )
+                                                    resetClient()
+                                                    ensureClient(
+                                                        activity,
+                                                        onReady = {
+                                                            if (!isCurrentPurchaseLaunch(launchGeneration)) {
+                                                                return@ensureClient
+                                                            }
+                                                            val freshClient = billingClient
+                                                            if (freshClient == null || !freshClient.isReady) {
+                                                                failConnection(
+                                                                    "Google Play reconnected after launch failure but the fresh Billing client was not ready."
+                                                                )
+                                                                return@ensureClient
+                                                            }
+                                                            AppLogStore.append(
+                                                                activity.applicationContext,
+                                                                "Billing",
+                                                                "Direct purchase flow retry after reconnect; " +
+                                                                    "reusing already loaded ProductDetails and offer token"
+                                                            )
+                                                            BillingDiagnosticsStore.recordStage(
+                                                                activity.applicationContext,
+                                                                "billing_ui_direct_retry_ready",
+                                                                "Fresh Billing client ready; retrying launchBillingFlow directly.",
+                                                            )
+                                                            launchPreparedBillingFlow(
+                                                                freshClient,
+                                                                allowDirectReconnectRetry = false,
+                                                            )
+                                                        },
+                                                        onError = { failure ->
+                                                            failConnection(
+                                                                "Google Play reconnect for direct purchase retry failed " +
+                                                                    "code=${failure.responseCode} " +
+                                                                    "message=${failure.debugMessage.ifBlank { "-" }}"
+                                                            )
+                                                        },
                                                     )
                                                 }
+
+                                                BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> {
+                                                    restoreOwnedPurchase(
+                                                        "Google Play reports Premium is already owned; restoring purchase."
+                                                    )
+                                                }
+
+                                                else -> {
+                                                    if (isDuplicateQuickAttempt(response)) {
+                                                        restoreOwnedPurchase(
+                                                            "Google Play is still processing the previous purchase attempt. " +
+                                                                "Checking existing purchases."
+                                                        )
+                                                    } else {
+                                                        failGeneric(
+                                                            "Google Play purchase flow did not open " +
+                                                                "code=${response.responseCode} " +
+                                                                "message=${response.debugMessage.ifBlank { "-" }}"
+                                                        )
+                                                    }
+                                                }
                                             }
+                                        }.onFailure { throwable ->
+                                            failGeneric(
+                                                "Google Play purchase flow crashed: " +
+                                                    (throwable.message ?: throwable::class.java.simpleName)
+                                            )
                                         }
-                                    }.onFailure { throwable ->
-                                        failGeneric(
-                                            "Google Play purchase flow crashed: " +
-                                                (throwable.message ?: throwable::class.java.simpleName)
-                                        )
                                     }
                                 }
+
+                                launchPreparedBillingFlow(
+                                    client,
+                                    allowDirectReconnectRetry = true,
+                                )
                             }
                         }
                     )
@@ -767,6 +887,13 @@ object PremiumRuntime : PurchasesUpdatedListener {
         purchases: MutableList<Purchase>?
     ) {
         clearPurchaseLaunch()
+        appContext?.let { context ->
+            BillingDiagnosticsStore.recordStage(
+                context,
+                "purchase_updated",
+                "code=${billingResult.responseCode} purchases=${purchases?.size ?: 0} message=${billingResult.debugMessage.ifBlank { "-" }}",
+            )
+        }
         if (billingResult.responseCode == BillingClient.BillingResponseCode.OK && purchases != null) {
             handlePurchases(purchases)
         } else if (billingResult.responseCode == BillingClient.BillingResponseCode.USER_CANCELED) {
@@ -802,6 +929,13 @@ object PremiumRuntime : PurchasesUpdatedListener {
                         .build()
                     client.acknowledgePurchase(params) { result ->
                         if (BuildConfig.DEBUG) Log.d(TAG, "acknowledgePurchase: ${result.responseCode} ${result.debugMessage}")
+                        ctx?.let { context ->
+                            BillingDiagnosticsStore.recordStage(
+                                context,
+                                "purchase_acknowledged",
+                                "code=${result.responseCode} message=${result.debugMessage.ifBlank { "-" }}",
+                            )
+                        }
                     }
                 }
             }

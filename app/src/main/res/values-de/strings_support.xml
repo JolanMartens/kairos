@@ -12,6 +12,10 @@
     <string name="support_copied">E-Mail kopiert</string>
     <string name="support_copy_latest_logs">Neueste Logs kopieren</string>
     <string name="support_logs_copied">Neueste Logs kopiert</string>
+
+    <!-- ====================================================== -->
+    <!-- Support report contents -->
+    <!-- ====================================================== -->
     <string name="support_choose_report_data">Anzuhängende Daten auswählen</string>
     <string name="support_include_debug">Debug-Infos anhängen</string>
     <string name="support_include_debug_summary">App, Gerät, Berechtigungen, Switchly-Status, Zeitpläne und Laufzeitstatus</string>
@@ -25,6 +29,10 @@
     <string name="support_include_logs">Logs anhängen</string>
     <string name="support_include_logs_summary">Nimmt aktuelle Switchly-Ereignisse und Diagnose-Logs in den angehängten Supportbericht auf</string>
     <string name="support_latest_logs_heading">Neueste Logs</string>
+
+    <!-- ====================================================== -->
+    <!-- Support response time -->
+    <!-- ====================================================== -->
     <string name="support_response_time_short">Antwortzeit: bis zu 7 Tage</string>
     <string name="support_response_time_title">Support-Antwortzeit</string>
     <string name="support_response_time_details">Switchly wird von einer einzelnen Person entwickelt und unterstützt. Ich lese Support-Nachrichten und Fehlerberichte so schnell wie möglich; Antworten können je nach Auslastung bis zu 7 Tage dauern.\n\nFüge bei Problemen mit Schutz, Zeitplänen, Premium oder Berechtigungen möglichst Diagnoseinformationen hinzu. Das erleichtert die Fehlersuche.</string>
@@ -41,6 +49,10 @@
     <string name="support_hero_title">Wie können wir helfen?</string>
     <string name="support_diagnostics_section">Diagnose</string>
     <string name="support_contact_section">Kontakt</string>
+
+    <!-- ====================================================== -->
+    <!-- Support diagnostics and logs -->
+    <!-- ====================================================== -->
     <string name="support_view_logs_title">Logs ansehen</string>
     <string name="support_view_logs_desc">Öffnet eine Live-Ansicht der letzten 250 internen Switchly-Log-Zeilen.</string>
     <string name="support_logs_view_title">Support-Logs</string>
@@ -48,6 +60,10 @@
     <string name="support_logs_view_refresh">Aktualisieren</string>
     <string name="support_logs_view_copy">Logs kopieren</string>
     <string name="support_logs_view_empty">Keine aktuellen App-Logs.</string>
+
+    <!-- ====================================================== -->
+    <!-- Support contact links -->
+    <!-- ====================================================== -->
     <string name="support_email_label">Support-E-Mail</string>
     <string name="support_discord_label">Discord</string>
     <string name="support_gitlab_issues_label">GitLab-Issues</string>
@@ -56,6 +72,10 @@
     <string name="support_copy_gitlab_issues">GitLab-Issues-Link kopieren</string>
     <string name="support_gitlab_issues_copied">GitLab-Issues-Link kopiert</string>
     <string name="support_no_email_app">Keine E-Mail-App verfügbar</string>
+
+    <!-- ====================================================== -->
+    <!-- Support email and clipboard fallback -->
+    <!-- ====================================================== -->
     <string name="support_report_clipboard_label">Switchly-Supportbericht</string>
     <string name="support_email_report_attached_body">Hallo,\n\nBitte beschreibe dein Problem oben. Die ausgewählten Switchly-Diagnosedaten sind als switchly-support-report.md angehängt.</string>
     <string name="support_email_fallback_copied">E-Mail-App konnte nicht geöffnet werden. Der Supportbericht wurde in die Zwischenablage kopiert.</string>

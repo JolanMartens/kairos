@@ -84,6 +84,10 @@
     <string name="onb_permissions_hub_mode_desc_advanced_protection">Set up the permissions for %1$s. Android Advanced Protection is active, so Accessibility may be unavailable. Usage Access enables Switchly’s limited basic app-blocking fallback; full website and in-app protection still requires Accessibility.</string>
     <string name="onb_required_permissions_hub">Please enable Accessibility and Usage Access before continuing. The other items can be set up now or later.</string>
     <string name="onb_required_permissions_hub_advanced_protection">Advanced Protection is active. Enable Usage Access to continue with limited basic app blocking. Full website and in-app protection still requires Accessibility.</string>
+
+    <!-- ====================================================== -->
+    <!-- Permission cards -->
+    <!-- ====================================================== -->
     <string name="onb_perm_accessibility_title">Accessibility</string>
     <string name="onb_perm_accessibility_desc">Required for core app and website blocking.</string>
     <string name="onb_perm_usage_title">Usage Access</string>
@@ -107,11 +111,21 @@
     <!-- ====================================================== -->
     <!-- Optional keys setup -->
     <!-- ====================================================== -->
-    <string name="onb_keys_title_selected">Set up your selected keys</string>
-    <string name="onb_keys_desc_selected">You chose %1$s as control channel(s). Set them up now, or skip and do it later.</string>
     <string name="onb_keys_action">Open Keys &amp; codes</string>
-    <string name="onb_keys_point_actions">NFC, QR and barcodes can enable, disable or toggle Switchly.</string>
-    <string name="onb_keys_point_manage">Keys &amp; codes is where your NFC, QR, and barcode items are stored.</string>
+
+    <string name="onb_optional_keys_title">Keys &amp; codes</string>
+    <string name="onb_optional_keys_desc">You enabled %1$s. Each tag or code can have its own action, such as enable, disable, toggle, a temporary mode, or a profile where supported.</string>
+    <string name="onb_optional_keys_channel_nfc">NFC</string>
+    <string name="onb_optional_keys_channel_qr">QR</string>
+    <string name="onb_optional_keys_channel_barcode">Barcode</string>
+    <string name="onb_optional_keys_join_two">%1$s and %2$s</string>
+    <string name="onb_optional_keys_join_three">%1$s, %2$s and %3$s</string>
+    <string name="onb_optional_keys_nfc_title">NFC tags</string>
+    <string name="onb_optional_keys_nfc_desc">Write or pair tags with their own action: enable, disable, toggle, temporary mode, or a profile where supported.</string>
+    <string name="onb_optional_keys_qr_title">QR codes</string>
+    <string name="onb_optional_keys_qr_desc">Create QR codes for separate actions such as enable, disable, toggle, temporary mode, or a profile.</string>
+    <string name="onb_optional_keys_barcode_title">Barcodes</string>
+    <string name="onb_optional_keys_barcode_desc">Assign supported barcodes their own Switchly action instead of treating every scan the same way.</string>
 
     <!-- ====================================================== -->
     <!-- Optional schedule setup -->
@@ -155,7 +169,7 @@
     <string name="onb_page_desc_placeholder">Description</string>
 
     <string name="onb_home_customize_title">Choose your Home layout</string>
-    <string name="onb_home_customize_desc">Choose a Home mode or use Custom to arrange cards and their contents.</string>
+    <string name="onb_home_customize_desc">Standard is used by default. Change the Home layout here only if you want a simpler, more detailed, or custom dashboard.</string>
 
     <!-- ====================================================== -->
     <!-- Usage loading and Home mode selection -->
@@ -171,8 +185,6 @@
     <string name="onb_optional_setup_action">Explore optional setup</string>
     <string name="onb_optional_hidden_apps_title">Hidden apps</string>
     <string name="onb_optional_hidden_apps_desc">Hide selected apps from Usage &amp; Insights or from the App Picker.</string>
-    <string name="onb_optional_home_modes_title">Home modes</string>
-    <string name="onb_optional_home_modes_desc">Choose Default, Custom, Simple or Advanced Home.</string>
     <string name="onb_optional_display_title">Widgets &amp; shortcuts</string>
     <string name="onb_optional_display_desc">Add Android Quick Settings tiles and Home screen widgets.</string>
     <string name="onb_optional_app_lock_title">App lock &amp; uninstall protection</string>
@@ -192,26 +204,44 @@
     <string name="onb_optional_hidden_picker_row_title">App Picker</string>
     <string name="onb_optional_hidden_picker_row_desc">Keep selected apps out of app-selection lists.</string>
     <string name="onb_optional_hidden_count">Hidden: %1$d</string>
-    <string name="onb_optional_home_mode_tap">Tap to select</string>
+
+    <!-- ====================================================== -->
+    <!-- Optional display setup -->
+    <!-- ====================================================== -->
     <string name="onb_optional_display_tiles_title">Quick Settings tiles</string>
     <string name="onb_optional_display_tiles_desc">Add control, QR and barcode shortcuts to Android Quick Settings.</string>
     <string name="onb_optional_display_widgets_title">Android widgets</string>
     <string name="onb_optional_display_widgets_desc">Add scanner, schedule, timer and notification widgets to the Home screen.</string>
+
+    <!-- ====================================================== -->
+    <!-- Optional protection setup -->
+    <!-- ====================================================== -->
     <string name="onb_optional_app_lock_row_title">Switchly app lock</string>
     <string name="onb_optional_app_lock_row_desc">Require your PIN or biometrics before Switchly can be opened.</string>
     <string name="onb_optional_uninstall_row_title">Uninstall protection</string>
     <string name="onb_optional_uninstall_row_desc">Add Android Device Admin friction before Switchly can be removed.</string>
+
+    <!-- ====================================================== -->
+    <!-- Optional help setup -->
+    <!-- ====================================================== -->
     <string name="onb_optional_faq_background_title">Background access checklist</string>
     <string name="onb_optional_faq_background_desc">Check battery mode, Accessibility, auto-start and the permissions needed for reliable protection.</string>
     <string name="onb_optional_faq_device_steps_title">Device-specific background steps</string>
     <string name="onb_optional_faq_device_steps_desc">Open manufacturer-specific guidance for Xiaomi, Redmi, POCO, Samsung, Oppo and more.</string>
+
+    <!-- ====================================================== -->
+    <!-- Optional support setup -->
+    <!-- ====================================================== -->
     <string name="onb_optional_support_report_title">Report a problem</string>
     <string name="onb_optional_support_report_desc">Create a support request with useful logs and device details.</string>
     <string name="onb_optional_support_feedback_title">Send feedback</string>
     <string name="onb_optional_support_feedback_desc">Share an idea, unclear wording or anything that could feel better.</string>
 
+
+    <!-- ====================================================== -->
+    <!-- Optional setup actions -->
+    <!-- ====================================================== -->
     <string name="onb_optional_manage_hidden_action">Manage hidden apps</string>
-    <string name="onb_optional_home_settings_action">Open Home settings</string>
     <string name="onb_optional_display_more_action">More display options</string>
     <string name="onb_optional_protection_settings_action">Open protection settings</string>
     <string name="onb_optional_access_more_action">More access controls</string>

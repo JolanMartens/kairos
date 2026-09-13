@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@menu/menu_bottom_main,@drawable/switchly_home_nav,@drawable/dashboard_24,@drawable/apps_24,@drawable/bar_chart_24,@drawable/tune_24" />

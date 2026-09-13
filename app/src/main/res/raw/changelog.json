@@ -1,12 +1,30 @@
 {
     "releases": [
         {
+            "version": "v2.3.0",
+            "date": "September 10, 2026",
+            "releaseType": "public",
+            "body": [
+                "Started the 2.3.x foundation with a versioned settings schema, staged feature flags, and a canonical protection-state provider for upcoming automation and trigger work.",
+                "Added a local diagnostic event timeline that connects protection, profile, NFC, QR/barcode, Billing, blocking, schedule, and other operational events in Support reports.",
+                "Expanded Google Play Billing diagnostics with purchase-request, connection, product-loading, reconnect, and launch-flow state to make device-specific Premium purchase failures easier to investigate.",
+                "Expanded NFC diagnostics so unrelated or unpaired tags are tracked as intentionally ignored events instead of misleading failures.",
+                "Added bounded Accessibility scan/root-lookup performance diagnostics and a hard time budget for generic synchronous node scans to reduce ANR risk on slower OEM implementations.",
+                "Improved blocked-screen explanations with a concise Blocked by summary while keeping the detailed rule/profile/source dialog available.",
+                "Added an automation review step before schedules are saved, backed by a reusable preview formatter for future 2.3.x automation rules.",
+                "Added privacy-conscious Crashlytics context keys for protection state, control mode, active-profile hash, Accessibility state, managed/device-admin state, OEM/API context, build variant, release channel, and settings schema.",
+                "Simplified the release workflow so lint runs separately before release packaging, keeping lint findings and build failures distinct while release-apk/public-release-apk focus only on producing artifacts.",
+                "Marked the new branch as the configurable 2.3.x beta channel and exposed staged feature flags in Developer mode, while keeping larger triggers such as Continuous Usage and Automation Engine v2 scaffold-only and disabled by default until their implementations land.",
+                "Fixed a BlockerActivity lifecycle race where a new blocker intent could arrive while a disabled or finishing blocker screen had not initialized its views yet, preventing a production lateinit crash."
+            ]
+        },
+        {
             "version": "v2.2.9",
             "date": "September 9, 2026",
             "releaseType": "public",
             "body": [
                 "Centralized protection-sensitive edits behind a Protection Change Gate and added an optional delay for changes that weaken active protection, while stricter changes remain immediate and profile switching/deletion stay protected until Switchly is disabled.",
-                "Added persistent pending protection changes with scheduled application, restart/reboot recovery, individual or bulk cancellation, immediate Apply now / Apply all now actions while Switchly is genuinely fully disabled, and clearer in-app feedback from the Advanced Protection screen.",
+                "Added persistent pending protection changes with scheduled application, restart/reboot recovery, individual or bulk cancellation, immediate Apply now/Apply all now actions while Switchly is genuinely fully disabled, and clearer in-app feedback from the Advanced Protection screen.",
                 "Added Premium custom Protection Change Delay durations from 1 minute up to 7 days while keeping Off, 15 minutes, 1 hour, 6 hours, and 24 hours available to everyone.",
                 "Reworked protected Settings, Website rules, In-app rules, Control modes, and Advanced Protection controls so restricted actions remain visibly dimmed but tappable where useful, allowing Switchly to explain why an edit is blocked instead of presenting dead controls, and added confirmation previews when switching App rules between Block selected and Allow selected in either direction.",
                 "Improved profile-specific App rules and In-app rules interaction: apps pinned by active In-app rules now offer a direct option to remove those rules from the current profile and block the entire app instead, without changing the default separation between whole-app and In-app blocking.",

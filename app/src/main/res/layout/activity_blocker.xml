@@ -73,6 +73,16 @@
             android:textColor="?attr/colorOnSurface"
             android:textSize="14sp" />
 
+        <TextView
+            android:id="@+id/blocker_reason_summary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_close"
             style="@style/Switchly.Button"

@@ -27,9 +27,8 @@ import at.saltyy.switchly.auth.AuthRuntime.AuthAction
 
 /**
  * Simple facade for authentication.
- *
- * All real work is done in [AuthRuntime]. This keeps the rest of the app
- * decoupled from Firebase/Credential Manager details.
+ * All real work is done in [AuthRuntime].
+ * This keeps the rest of the app decoupled from Firebase/Credential Manager details.
  */
 object Auth {
 

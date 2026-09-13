@@ -41,6 +41,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import at.saltyy.switchly.R
+import at.saltyy.switchly.ui.EdgeToEdgeUtils
 import at.saltyy.switchly.blocking.BlockingRuntime
 import at.saltyy.switchly.data.prefs.DomainBlockStore
 import at.saltyy.switchly.data.prefs.DomainLimitStore
@@ -220,6 +221,7 @@ class ManageBlockedWebsitesActivity : AppCompatActivity() {
         ThemeUtils.applyAccentTheme(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_manage_blocked_websites)
+        EdgeToEdgeUtils.setupClassic(activity = this, toolbar = findViewById(R.id.toolbar))
 
         toolbar = findViewById(R.id.toolbar)
         setSupportActionBar(toolbar)

@@ -26,6 +26,7 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.core.net.toUri
 import at.saltyy.switchly.R
+import at.saltyy.switchly.data.prefs.FeatureFlagStore
 import at.saltyy.switchly.receiver.DPMReceiver
 import at.saltyy.switchly.util.AndroidSystemPackages
 import at.saltyy.switchly.util.ReleaseDiagnostics
@@ -63,6 +64,33 @@ class AdvancedModeActivity : TilesInfoActivity() {
             dpm?.isAdminActive(adminComponentName) == true -> "device_admin"
             else -> "standard"
         }
+    }
+
+    private fun featureFlagTile(
+        flag: FeatureFlagStore.Flag,
+        titleRes: Int,
+        summaryRes: Int,
+        scaffoldOnly: Boolean = false,
+    ): Tile {
+        val enabled = FeatureFlagStore.isEnabled(this, flag)
+        val state = if (enabled) getString(R.string.feature_flag_on) else getString(R.string.feature_flag_off)
+        val summary = getString(summaryRes)
+        val subtitle = if (scaffoldOnly) {
+            getString(R.string.feature_flag_scaffold_summary, state, summary)
+        } else {
+            getString(R.string.feature_flag_state_summary, state, summary)
+        }
+        return Tile(
+            title = getString(titleRes),
+            subtitle = subtitle,
+            sectionTitle = getString(R.string.advanced_mode_section_feature_flags),
+            iconRes = R.drawable.tune_24,
+            onClick = {
+                FeatureFlagStore.setEnabled(this, flag, !enabled)
+                refreshTiles()
+            },
+            enableLongPressCopy = false,
+        )
     }
 
     override fun tiles(): List<Tile> {
@@ -129,6 +157,28 @@ class AdvancedModeActivity : TilesInfoActivity() {
                     append("Upgrade observed: ").append(releaseDiagnostics.upgradeObserved).append('\n')
                     append("Installer: ").append(releaseDiagnostics.installerPackage ?: "-")
                 },
+            ),
+            featureFlagTile(
+                FeatureFlagStore.Flag.DIAGNOSTIC_TIMELINE,
+                R.string.feature_flag_diagnostic_timeline,
+                R.string.feature_flag_diagnostic_timeline_summary,
+            ),
+            featureFlagTile(
+                FeatureFlagStore.Flag.AUTOMATION_SAVE_PREVIEW,
+                R.string.feature_flag_automation_preview,
+                R.string.feature_flag_automation_preview_summary,
+            ),
+            featureFlagTile(
+                FeatureFlagStore.Flag.AUTOMATION_ENGINE_V2,
+                R.string.feature_flag_automation_v2,
+                R.string.feature_flag_automation_v2_summary,
+                scaffoldOnly = true,
+            ),
+            featureFlagTile(
+                FeatureFlagStore.Flag.CONTINUOUS_USAGE_TRIGGER,
+                R.string.feature_flag_continuous_usage,
+                R.string.feature_flag_continuous_usage_summary,
+                scaffoldOnly = true,
             ),
             Tile(
                 title = getString(R.string.advanced_mode_tile_constraints),

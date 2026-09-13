@@ -472,7 +472,7 @@ class InAppRulesActivity : AppCompatActivity() {
         return when {
             lastDetected <= 0L -> getString(R.string.in_app_app_diagnostic_never, version)
             info != null && info.lastUpdateTime > lastDetected ->
-                getString(R.string.in_app_app_diagnostic_stale, version)
+                getString(R.string.in_app_app_diagnostic_version_only, version)
             else -> getString(
                 R.string.in_app_app_diagnostic_detected,
                 version,

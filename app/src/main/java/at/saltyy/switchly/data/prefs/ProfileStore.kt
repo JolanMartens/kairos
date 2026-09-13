@@ -24,6 +24,7 @@ import android.content.Intent
 import androidx.core.content.edit
 import at.saltyy.switchly.util.AppBlockSafety
 import at.saltyy.switchly.util.PersistentStatusNotifier
+import at.saltyy.switchly.util.CrashlyticsContext
 
 // Persists and retrieves profile state.
 object ProfileStore {
@@ -206,7 +207,12 @@ object ProfileStore {
         val sp = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val all = getProfiles(context)
         if (name in all) {
+            val previous = sp.getString(KEY_CURRENT, null).orEmpty()
             sp.edit { putString(KEY_CURRENT, name) }
+            if (previous != name) {
+                DiagnosticsTimelineStore.record(context, "Profiles", "Active profile changed", "fromSet=${previous.isNotBlank()} toSet=true")
+                CrashlyticsContext.syncAsync(context, "profile_changed")
+            }
             PersistentStatusNotifier.refresh(context)
         }
     }

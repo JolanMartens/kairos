@@ -7,12 +7,20 @@
     <string name="in_app_rules_title">In-app rules</string>
     <string name="in_app_rules_info_title">In-app rules</string>
     <string name="in_app_rules_info_body">In-app rules apply only to the selected profile.\n\nChoose a mode:\n• Block selected: Only selected sections are blocked.\n• Allow selected: Selected sections stay available; other supported sections of that app are blocked.\n\nStatus:\n• Available: Supported for the installed app version.\n• Experimental: May vary by app version, language, entry point, or device.\n• Disabled: The app is not installed or the rule cannot currently be used.\n• Coming soon: Planned, but not yet enforceable.\n\nSwitchly detects these sections using Accessibility. For YouTube Shorts, 2.2.5 combines navigation state, screen geometry and multiple Accessibility text/content-description signals instead of relying on a single internal view ID. Short delayed re-checks help when YouTube loads controls asynchronously. Changes to supported apps can still affect detection.\n\nYouTube Shorts can use two layers together: Switchly keeps its own Shorts detection and blocking active, while YouTube’s native Settings → Time management → Shorts feed limit → 0 can add a second layer. Switchly also recognizes the native limit-reached screen as an additional high-confidence Shorts signal. The YouTube limit can still be dismissed, so Switchly remains the primary enforcement layer.</string>
+
+    <!-- ====================================================== -->
+    <!-- YouTube native limit helper -->
+    <!-- ====================================================== -->
     <string name="in_app_youtube_native_limit_compact_title">Extra Shorts protection</string>
     <string name="in_app_youtube_native_limit_compact_summary">YouTube limit · 0 min recommended</string>
     <string name="in_app_youtube_native_limit_compact_action">Set up</string>
     <string name="in_app_youtube_native_limit_guide_title">YouTube Shorts feed limit</string>
-    <string name="in_app_youtube_native_limit_guide_body">In YouTube, open Settings → Time management → Shorts feed limit and set it to 0 minutes. Keep Switchly’s Shorts rule enabled as the primary blocking layer. YouTube’s own limit is an additional layer and can still be dismissed.</string>
+    <string name="in_app_youtube_native_limit_guide_body">1. Open YouTube Settings.\n2. Open Time management.\n3. Open Shorts feed limit.\n4. Set the limit to 0 minutes.\n\nKeep Switchly’s Shorts rule enabled as the primary blocking layer. YouTube’s own limit is only an extra layer and can still be dismissed.</string>
     <string name="in_app_youtube_open_youtube">Open YouTube</string>
+
+    <!-- ====================================================== -->
+    <!-- In-app rule mode -->
+    <!-- ====================================================== -->
     <string name="in_app_rule_mode_title">In-app rule mode</string>
     <string name="in_app_rule_mode_block">Block selected</string>
     <string name="in_app_rule_mode_allow">Allow selected</string>
@@ -31,6 +39,10 @@
     <string name="in_app_rule_allow_confirm_action">Use Allow selected</string>
     <string name="in_app_rule_block_surface_fmt">Block %1$s</string>
     <string name="in_app_rule_allow_surface_fmt">Allow %1$s</string>
+
+    <!-- ====================================================== -->
+    <!-- Supported apps and surfaces -->
+    <!-- ====================================================== -->
     <string name="in_app_rules_profile_subtitle">Rules for: %1$s</string>
     <string name="in_app_rules_youtube">YouTube</string>
     <string name="in_app_rules_instagram">Instagram</string>
@@ -53,9 +65,13 @@
     <string name="in_app_surface_spotlight_label">Spotlight</string>
     <string name="in_app_surface_following_label">Following</string>
     <string name="in_app_surface_always_block">Always block</string>
+
+    <!-- ====================================================== -->
+    <!-- Detection diagnostics -->
+    <!-- ====================================================== -->
     <string name="in_app_app_diagnostic_never">v%1$s · not detected yet</string>
     <string name="in_app_app_diagnostic_detected">v%1$s · detected %2$s</string>
-    <string name="in_app_app_diagnostic_stale">v%1$s · detection may be outdated</string>
+    <string name="in_app_app_diagnostic_version_only">v%1$s</string>
     <string name="in_app_status_supported">Available</string>
     <string name="in_app_status_experimental">Experimental</string>
     <string name="in_app_status_planned">Coming soon</string>

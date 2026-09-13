@@ -36,9 +36,11 @@ import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import at.saltyy.switchly.R
+import at.saltyy.switchly.ui.EdgeToEdgeUtils
 import at.saltyy.switchly.data.prefs.AutomationModeStore
 import at.saltyy.switchly.data.prefs.QrScanCountStore
 import at.saltyy.switchly.data.prefs.ScanCodeStore
+import at.saltyy.switchly.feature.settings.ControlModeGuidance
 import at.saltyy.switchly.nfc.InternalScanDispatchGuard
 import at.saltyy.switchly.nfc.NfcEntryActivity
 import at.saltyy.switchly.util.ScanFeedback
@@ -79,9 +81,15 @@ class QrScanActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        EdgeToEdgeUtils.enableEdgeToEdgeOnly(this)
 
         if (!canOpenScanner()) {
-            finish()
+            ControlModeGuidance.show(
+                activity = this,
+                source = "QR",
+                blockedMessageRes = R.string.mode_blocked_qr_action,
+                finishOnDismiss = true,
+            )
             return
         }
 
@@ -104,7 +112,6 @@ class QrScanActivity : AppCompatActivity() {
             return true
         }
         if (!allowDirectOpen() && !AutomationModeStore.isQrAllowed(this)) {
-            ScanFeedback.error(this, "QR", "control_mode_blocked", getString(R.string.mode_blocked_qr_action))
             return false
         }
         return true
@@ -188,8 +195,12 @@ class QrScanActivity : AppCompatActivity() {
         }
 
         if (!allowDirectOpen() && !AutomationModeStore.isQrAllowed(this)) {
-            ScanFeedback.error(this, "QR", "control_mode_blocked", getString(R.string.mode_blocked_qr_action))
-            finish()
+            ControlModeGuidance.show(
+                activity = this,
+                source = "QR",
+                blockedMessageRes = R.string.mode_blocked_qr_action,
+                finishOnDismiss = true,
+            )
             return
         }
 

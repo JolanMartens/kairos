@@ -67,6 +67,7 @@ import androidx.core.graphics.drawable.toDrawable
 import androidx.core.net.toUri
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
+import androidx.core.view.isNotEmpty
 import androidx.core.view.iterator
 import androidx.core.widget.TextViewCompat
 import androidx.lifecycle.Lifecycle
@@ -101,6 +102,7 @@ import at.saltyy.switchly.data.prefs.SwitchModeStore
 import at.saltyy.switchly.data.prefs.UsageLimitStore
 import at.saltyy.switchly.data.prefs.UsageLimitResetStore
 import at.saltyy.switchly.data.prefs.UsageLimitSessionRuntimeStore
+import at.saltyy.switchly.feature.faq.FaqActivity
 import at.saltyy.switchly.feature.inbox.BlockedInboxActivity
 import at.saltyy.switchly.feature.onboarding.OnboardingActivity
 import at.saltyy.switchly.feature.picker.AppPickerActivity
@@ -112,6 +114,7 @@ import at.saltyy.switchly.feature.settings.ManageBarcodesActivity
 import at.saltyy.switchly.feature.settings.ManageBlockedWebsitesActivity
 import at.saltyy.switchly.feature.settings.PermissionsActivity
 import at.saltyy.switchly.feature.settings.InAppRulesActivity
+import at.saltyy.switchly.feature.settings.ControlModeGuidance
 import at.saltyy.switchly.feature.settings.SettingsActivity
 import at.saltyy.switchly.feature.settings.ToggleOptionsActivity
 import at.saltyy.switchly.feature.settings.HomeModeDialogHelper
@@ -344,6 +347,7 @@ class MainActivity : AppCompatActivity() {
 
         val toolbar = findViewById<MaterialToolbar>(R.id.toolbar)
         val bottomNav = findViewById<BottomNavigationView>(R.id.bottomNav)
+        ensureBottomNavMenu(bottomNav)
 
         // Classic system-bars for the main screen:
         // - Bottom nav sits flush (no extra inset padding)
@@ -556,6 +560,9 @@ class MainActivity : AppCompatActivity() {
         }
         rvBlocked.isNestedScrollingEnabled = false
         rvBlocked.setHasFixedSize(false)
+        // This list is refreshed frequently and lives inside the parent scroll container.
+        // Disabling change/add/remove animations avoids RecyclerView's temporary-detach race on some OEM builds while keeping the list visually stable.
+        rvBlocked.itemAnimator = null
         rvBlocked.adapter = blockedAdapter
 
         // React to global enable/disable state
@@ -701,6 +708,35 @@ class MainActivity : AppCompatActivity() {
             }
         }
         livePrefsListener = null
+    }
+
+    private fun ensureBottomNavMenu(bottomNav: BottomNavigationView) {
+        if (bottomNav.menu.isNotEmpty()) return
+
+        val inflated = runCatching {
+            bottomNav.inflateMenu(R.menu.menu_bottom_main)
+        }.isSuccess
+
+        if (inflated) return
+
+        // A navigation icon/menu resource should never prevent MainActivity from starting.
+        // Keep a text-first fallback so navigation remains usable even if an OEM/resource shrinker combination fails to resolve one of the normal menu drawables.
+        bottomNav.menu.clear()
+        addBottomNavFallbackItem(bottomNav, R.id.nav_home, 0, R.string.nav_home, R.drawable.dashboard_24)
+        addBottomNavFallbackItem(bottomNav, R.id.nav_rules, 1, R.string.nav_rules, R.drawable.apps_24)
+        addBottomNavFallbackItem(bottomNav, R.id.nav_activity, 2, R.string.nav_activity, R.drawable.bar_chart_24)
+        addBottomNavFallbackItem(bottomNav, R.id.nav_settings, 3, R.string.nav_settings, R.drawable.tune_24)
+    }
+
+    private fun addBottomNavFallbackItem(
+        bottomNav: BottomNavigationView,
+        itemId: Int,
+        order: Int,
+        @StringRes titleRes: Int,
+        @DrawableRes iconRes: Int
+    ) {
+        val item = bottomNav.menu.add(Menu.NONE, itemId, order, titleRes)
+        runCatching { item.setIcon(iconRes) }
     }
 
     private fun setupBottomNav(bottomNav: BottomNavigationView) {
@@ -1127,7 +1163,11 @@ class MainActivity : AppCompatActivity() {
             } else {
                 R.string.mode_blocked_button_action
             }
-            Toast.makeText(this, getString(msg), Toast.LENGTH_SHORT).show()
+            ControlModeGuidance.show(
+                activity = this,
+                source = "Home",
+                blockedMessageRes = msg,
+            )
             return
         }
 
@@ -1154,6 +1194,40 @@ class MainActivity : AppCompatActivity() {
         updateSwitchState()
     }
 
+    private fun showBlockedTemporaryPauseGuidance() {
+        val qrAllowed = AutomationModeStore.isQrAllowed(this)
+        val nfcAllowed = AutomationModeStore.isNfcAllowed(this)
+
+        val messageRes = when {
+            qrAllowed && nfcAllowed -> R.string.mode_blocked_temp_pause_message_qr_nfc
+            qrAllowed -> R.string.mode_blocked_temp_pause_message_qr
+            nfcAllowed -> R.string.mode_blocked_temp_pause_message_nfc
+            else -> R.string.mode_blocked_temp_pause_message_other
+        }
+
+        val builder = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.mode_blocked_temp_pause_title)
+            .setMessage(messageRes)
+            .setNegativeButton(R.string.close, null)
+            .setNeutralButton(R.string.mode_blocked_temp_pause_setup_help) { _, _ ->
+                startActivity(
+                    FaqActivity.intent(
+                        this,
+                        category = FaqActivity.CATEGORY_NFC_QR,
+                        questionResId = R.string.faq_q_temp_pause_control_mode
+                    )
+                )
+            }
+
+        if (qrAllowed) {
+            builder.setPositiveButton(R.string.mode_blocked_temp_pause_scan_qr) { _, _ ->
+                openQrScannerDirectly()
+            }
+        }
+
+        builder.showAccented()
+    }
+
     private enum class TempSheetMode { DISABLE, ENABLE }
     private data class PauseUntilOption(
         val label: String,
@@ -1172,11 +1246,15 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (!canUseTemporaryAction) {
-            Toast.makeText(
-                this,
-                getString(R.string.mode_blocked_button_action),
-                Toast.LENGTH_SHORT
-            ).show()
+            if (enabledNow && tempDisableRemaining <= 0L) {
+                showBlockedTemporaryPauseGuidance()
+            } else {
+                ControlModeGuidance.show(
+                    activity = this,
+                    source = "Home",
+                    blockedMessageRes = R.string.mode_blocked_button_action,
+                )
+            }
             return false
         }
 

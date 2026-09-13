@@ -31,10 +31,8 @@ import androidx.appcompat.app.AlertDialog
 import at.saltyy.switchly.R
 import at.saltyy.switchly.blocking.BlockingRuntime
 import at.saltyy.switchly.data.prefs.AutomationModeStore
-import at.saltyy.switchly.data.prefs.SwitchModeStore
 import at.saltyy.switchly.feature.about.AdvancedModeActivity
 import at.saltyy.switchly.feature.about.TilesInfoActivity
-import at.saltyy.switchly.feature.premium.PremiumInfoActivity
 import at.saltyy.switchly.premium.PremiumManager
 import at.saltyy.switchly.receiver.DPMReceiver
 import at.saltyy.switchly.ui.LockedUi
@@ -43,6 +41,7 @@ import at.saltyy.switchly.ui.dialog.styleSwitchlyDialogButtons
 import at.saltyy.switchly.util.EditingLockGuard
 import at.saltyy.switchly.util.ProtectionChangeGate
 import at.saltyy.switchly.util.ProtectionFeedback
+import at.saltyy.switchly.util.ProtectionStateProvider
 import java.util.Locale
 
 class AdvancedProtectionActivity : TilesInfoActivity() {
@@ -61,7 +60,8 @@ class AdvancedProtectionActivity : TilesInfoActivity() {
         val uninstallProtectionActive = dpm?.isAdminActive(admin) == true ||
             dpm?.isDeviceOwnerApp(packageName) == true ||
             dpm?.isProfileOwnerApp(packageName) == true
-        val protectionEnabled = SwitchModeStore.isEnabled(this)
+        val protectionState = ProtectionStateProvider.snapshot(this)
+        val protectionEnabled = protectionState.effectiveEnabled
         val broadSettingsGuard = AutomationModeStore.isUninstallFrictionEnabled(this)
 
         val delayMinutes = ProtectionChangeGate.getDelayMinutes(this)
@@ -184,7 +184,8 @@ class AdvancedProtectionActivity : TilesInfoActivity() {
     }
 
     private fun showProtectionDiagnosticsDialog() {
-        val protectionEnabled = SwitchModeStore.isEnabled(this)
+        val protectionState = ProtectionStateProvider.snapshot(this)
+        val protectionEnabled = protectionState.effectiveEnabled
         val accessibilityActive = BlockingRuntime.isAccessibilityActive(this)
         val dpm = getSystemService(DevicePolicyManager::class.java)
         val admin = ComponentName(this, DPMReceiver::class.java)
@@ -201,6 +202,9 @@ class AdvancedProtectionActivity : TilesInfoActivity() {
         val message = buildString {
             append(getString(R.string.app_name)).append(": ")
                 .append(getString(if (protectionEnabled) R.string.advanced_protection_state_on else R.string.advanced_protection_state_off))
+            append("\n")
+            append(getString(R.string.advanced_protection_canonical_state_label)).append(": ")
+                .append(protectionState.state.name.lowercase().replace('_', ' '))
             append("\n")
             append(getString(R.string.advanced_protection_accessibility_title)).append(": ")
                 .append(getString(if (accessibilityActive) R.string.advanced_protection_state_active else R.string.advanced_protection_state_inactive))
@@ -224,24 +228,19 @@ class AdvancedProtectionActivity : TilesInfoActivity() {
         val presets = ProtectionChangeGate.delayOptionsMinutes
         val current = ProtectionChangeGate.getDelayMinutes(this)
         val isPremium = PremiumManager.isPremium(this)
-        val customLabel = if (isPremium) {
-            getString(R.string.protection_change_delay_custom)
-        } else {
-            getString(R.string.protection_change_delay_custom_premium)
-        }
-        val labels = (presets.map(::delayLabel) + customLabel).toTypedArray()
-        val selectedIndex = presets.indexOf(current).takeIf { it >= 0 } ?: presets.size
+        val labels = buildList {
+            addAll(presets.map(::delayLabel))
+            if (isPremium) add(getString(R.string.protection_change_delay_custom))
+        }.toTypedArray()
+        val selectedIndex = presets.indexOf(current).takeIf { it >= 0 }
+            ?: if (isPremium) presets.size else -1
 
         AlertDialog.Builder(this)
             .setTitle(R.string.protection_change_delay_title)
             .setSingleChoiceItems(labels, selectedIndex) { dialog, which ->
-                if (which == presets.size) {
+                if (isPremium && which == presets.size) {
                     dialog.dismiss()
-                    if (isPremium) {
-                        showCustomDelayDialog(current)
-                    } else {
-                        showCustomDelayPremiumDialog()
-                    }
+                    showCustomDelayDialog(current)
                     return@setSingleChoiceItems
                 }
 
@@ -254,17 +253,6 @@ class AdvancedProtectionActivity : TilesInfoActivity() {
                 }
             }
             .setNegativeButton(R.string.cancel, null)
-            .showAccented()
-    }
-
-    private fun showCustomDelayPremiumDialog() {
-        AlertDialog.Builder(this)
-            .setTitle(R.string.protection_change_delay_custom_premium_title)
-            .setMessage(R.string.protection_change_delay_custom_premium_message)
-            .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.usage_details_premium_action) { _, _ ->
-                startActivity(Intent(this, PremiumInfoActivity::class.java))
-            }
             .showAccented()
     }
 
@@ -446,7 +434,6 @@ class AdvancedProtectionActivity : TilesInfoActivity() {
             else -> getString(R.string.protection_pending_item_unknown)
         }
     }
-
 
     private fun delayLabel(minutes: Int): String = when (minutes) {
         0 -> getString(R.string.protection_change_delay_off)

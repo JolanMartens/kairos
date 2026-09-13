@@ -52,6 +52,7 @@ class AppInfoActivity : TilesInfoActivity() {
 
         val buildType = if (BuildConfig.DEBUG) "Debug" else "Release"
         val apkVariant = BuildConfig.SWITCHLY_APK_VARIANT
+        val releaseChannel = BuildConfig.SWITCHLY_RELEASE_CHANNEL
 
         val website = getString(R.string.about_website_url)
         val store = getString(R.string.about_store_url)
@@ -78,6 +79,12 @@ class AppInfoActivity : TilesInfoActivity() {
                 showOpenButton = true,
                 iconRes = R.drawable.cloud_download_24,
                 actionIconRes = R.drawable.cloud_download_24
+            ),
+            Tile(
+                getString(R.string.about_release_channel_label),
+                releaseChannel,
+                sectionTitle = getString(R.string.about_section_build),
+                iconRes = R.drawable.info_24
             ),
             Tile(
                 getString(R.string.about_apk_variant_label),

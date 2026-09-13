@@ -29,6 +29,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import at.saltyy.switchly.R
+import at.saltyy.switchly.auth.AccountSignInFlow
 import at.saltyy.switchly.premium.PremiumManager
 import at.saltyy.switchly.premium.PremiumRedeemRuntime
 import at.saltyy.switchly.theme.AccentColor
@@ -161,6 +162,13 @@ class PremiumRedeemActivity : AppCompatActivity() {
                     showStatus(getString(R.string.premium_redeem_success), isError = false)
                     redeemButton.text = getString(R.string.close)
                     redeemButton.setOnClickListener { finish() }
+                } else if (result.reason == PremiumRedeemRuntime.Reason.SIGN_IN_REQUIRED) {
+                    showStatus(messageForReason(result.reason), isError = true)
+                    AccountSignInFlow.show(
+                        activity = this,
+                        reason = getString(R.string.premium_redeem_error_sign_in_required),
+                        onSignedIn = { redeemCurrentCode() },
+                    )
                 } else {
                     showStatus(messageForReason(result.reason), isError = true)
                 }

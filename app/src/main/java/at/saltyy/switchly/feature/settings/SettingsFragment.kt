@@ -70,6 +70,8 @@ import androidx.recyclerview.widget.RecyclerView
 import at.saltyy.switchly.BuildConfig
 import at.saltyy.switchly.R
 import at.saltyy.switchly.auth.AccountDeletion
+import at.saltyy.switchly.auth.AccountSignInFlow
+import at.saltyy.switchly.auth.Auth
 import at.saltyy.switchly.blocking.BlockingRuntime
 import at.saltyy.switchly.data.prefs.ActivityHistoryLogStore
 import at.saltyy.switchly.data.prefs.AppLogStore
@@ -97,6 +99,7 @@ import at.saltyy.switchly.feature.faq.FaqActivity
 import at.saltyy.switchly.feature.inbox.BlockedInboxActivity
 import at.saltyy.switchly.feature.profiles.ManageProfilesActivity
 import at.saltyy.switchly.feature.schedule.SchedulesActivity
+import at.saltyy.switchly.feature.premium.PremiumInfoActivity
 import at.saltyy.switchly.feature.settings.ManagePairedTagsActivity
 import at.saltyy.switchly.feature.support.SupportActivity
 import at.saltyy.switchly.nfc.NfcWriterActivity
@@ -530,45 +533,47 @@ class SettingsFragment : PreferenceFragmentCompat() {
         // Backup as standalone prefs
         findPreference<Preference>("pref_cloud_backup")?.apply {
             setOnPreferenceClickListener {
-                showBackupSelectionFlow { selection ->
-                    confirmAction(
-                        title = getString(R.string.settings_confirm_backup_title),
-                        message = backupConfirmMessage(
-                            selection = selection,
-                            fullMessageRes = R.string.settings_confirm_backup_message_with_categories,
-                            includedOnlyMessageRes = R.string.settings_confirm_backup_message_with_included_categories,
-                        ),
-                        positiveText = getString(R.string.settings_confirm_backup_title),
-                    ) {
-                        val backupCtx = context ?: return@confirmAction
-                        val loadingDialog = showProgressDialog(
-                            backupCtx,
-                            R.string.pref_cloud_backup_title,
-                            R.string.cloud_backup_loading
-                        )
-                        val startBackup = {
-                            CloudSyncRuntime.pushLocalState(backupCtx, selection) { ok, err ->
-                                val c = context ?: return@pushLocalState
-                                if (!isAdded) return@pushLocalState
-                                if (loadingDialog.isShowing) loadingDialog.dismiss()
-                                val msg = if (ok) {
-                                    PreferenceManager.getDefaultSharedPreferences(c).edit {
-                                        putLong("pref_last_backup_epoch_ms", System.currentTimeMillis())
-                                    }
-                                    updateGooglePrefSummary()
-                                    updateCloudPrefVisibility()
-                                    if (err.isNullOrBlank()) {
-                                        getString(R.string.cloud_backup_ok)
+                runAfterCloudSignIn(R.string.cloud_sign_in_to_backup) {
+                    showBackupSelectionFlow { selection ->
+                        confirmAction(
+                            title = getString(R.string.settings_confirm_backup_title),
+                            message = backupConfirmMessage(
+                                selection = selection,
+                                fullMessageRes = R.string.settings_confirm_backup_message_with_categories,
+                                includedOnlyMessageRes = R.string.settings_confirm_backup_message_with_included_categories,
+                            ),
+                            positiveText = getString(R.string.settings_confirm_backup_title),
+                        ) {
+                            val backupCtx = context ?: return@confirmAction
+                            val loadingDialog = showProgressDialog(
+                                backupCtx,
+                                R.string.pref_cloud_backup_title,
+                                R.string.cloud_backup_loading,
+                            )
+                            val startBackup = {
+                                CloudSyncRuntime.pushLocalState(backupCtx, selection) { ok, err ->
+                                    val c = context ?: return@pushLocalState
+                                    if (!isAdded) return@pushLocalState
+                                    if (loadingDialog.isShowing) loadingDialog.dismiss()
+                                    val msg = if (ok) {
+                                        PreferenceManager.getDefaultSharedPreferences(c).edit {
+                                            putLong("pref_last_backup_epoch_ms", System.currentTimeMillis())
+                                        }
+                                        updateGooglePrefSummary()
+                                        updateCloudPrefVisibility()
+                                        if (err.isNullOrBlank()) {
+                                            getString(R.string.cloud_backup_ok)
+                                        } else {
+                                            getString(R.string.cloud_backup_ok_cleanup_warning)
+                                        }
                                     } else {
-                                        getString(R.string.cloud_backup_ok_cleanup_warning)
+                                        getString(R.string.cloud_error_fmt, err ?: getString(R.string.error_unknown))
                                     }
-                                } else {
-                                    getString(R.string.cloud_error_fmt, err ?: getString(R.string.error_unknown))
+                                    Toast.makeText(c, msg, Toast.LENGTH_SHORT).show()
                                 }
-                                Toast.makeText(c, msg, Toast.LENGTH_SHORT).show()
                             }
+                            if (view?.post { startBackup() } != true) startBackup()
                         }
-                        if (view?.post { startBackup() } != true) startBackup()
                     }
                 }
                 true
@@ -579,15 +584,21 @@ class SettingsFragment : PreferenceFragmentCompat() {
         findPreference<Preference>("pref_cloud_restore")?.apply {
             setOnPreferenceClickListener {
                 if (isRestrictedSettingsAccess()) {
-                    Toast.makeText(requireContext(), R.string.settings_restricted_action_unavailable, Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        requireContext(),
+                        R.string.settings_restricted_action_unavailable,
+                        Toast.LENGTH_SHORT,
+                    ).show()
                     return@setOnPreferenceClickListener true
                 }
-                confirmAction(
-                    title = getString(R.string.settings_confirm_restore_title),
-                    message = getString(R.string.settings_confirm_restore_message),
-                    positiveText = getString(R.string.settings_confirm_restore_title),
-                ) {
-                    startRestoreFlowWithChoice()
+                runAfterCloudSignIn(R.string.cloud_sign_in_to_restore) {
+                    confirmAction(
+                        title = getString(R.string.settings_confirm_restore_title),
+                        message = getString(R.string.settings_confirm_restore_message),
+                        positiveText = getString(R.string.settings_confirm_restore_title),
+                    ) {
+                        startRestoreFlowWithChoice()
+                    }
                 }
                 true
             }
@@ -635,7 +646,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
         // Delete backups
         findPreference<Preference>("pref_cloud_delete_backups")?.apply {
             setOnPreferenceClickListener {
-                showDeleteBackupsDialog()
+                runAfterCloudSignIn(R.string.cloud_sign_in_to_manage) {
+                    showDeleteBackupsDialog()
+                }
                 true
             }
         }
@@ -759,15 +772,56 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
-    // Hide/show cloud backup actions depending on login state. File backup stays available offline.
+    // Keep cloud actions discoverable in Firebase builds.
+    // If the user is signed out, tapping one opens the account flow and resumes the original action after successful sign-in.
     private fun updateCloudPrefVisibility() {
-        val loggedIn = BuildConfig.SWITCHLY_FIREBASE_ENABLED && at.saltyy.switchly.auth.Auth.uid() != null
+        val firebaseEnabled = BuildConfig.SWITCHLY_FIREBASE_ENABLED
+        val loggedIn = firebaseEnabled && Auth.uid() != null
         findPreference<PreferenceScreen>("screen_backup")?.isVisible = true
-        findPreference<Preference>("pref_cloud_backup")?.isVisible = loggedIn
-        findPreference<Preference>("pref_cloud_restore")?.isVisible = loggedIn
-        findPreference<Preference>("pref_cloud_delete_backups")?.isVisible = loggedIn
+        findPreference<Preference>("pref_cloud_backup")?.apply {
+            isVisible = firebaseEnabled
+            summary = getString(
+                if (loggedIn) R.string.pref_cloud_backup_summary
+                else R.string.pref_cloud_backup_summary_signed_out
+            )
+        }
+        findPreference<Preference>("pref_cloud_restore")?.apply {
+            isVisible = firebaseEnabled
+            summary = getString(
+                if (loggedIn) R.string.pref_cloud_restore_summary
+                else R.string.pref_cloud_restore_summary_signed_out
+            )
+        }
+        findPreference<Preference>("pref_cloud_delete_backups")?.apply {
+            isVisible = firebaseEnabled
+            summary = getString(
+                if (loggedIn) R.string.pref_cloud_delete_backups_summary
+                else R.string.pref_cloud_delete_backups_summary_signed_out
+            )
+        }
         findPreference<Preference>("pref_file_backup")?.isVisible = true
         findPreference<Preference>("pref_file_restore")?.isVisible = true
+    }
+
+    private fun runAfterCloudSignIn(@androidx.annotation.StringRes reasonRes: Int, action: () -> Unit) {
+        if (!BuildConfig.SWITCHLY_FIREBASE_ENABLED) {
+            return
+        }
+        if (Auth.uid() != null) {
+            action()
+            return
+        }
+        val host = activity ?: return
+        AccountSignInFlow.show(
+            activity = host,
+            reason = getString(reasonRes),
+            onSignedIn = signedIn@{
+                if (!isAdded) return@signedIn
+                updateGooglePrefSummary()
+                updateCloudPrefVisibility()
+                action()
+            },
+        )
     }
 
     private fun tintCategoryViewsInList() {
@@ -1349,7 +1403,14 @@ class SettingsFragment : PreferenceFragmentCompat() {
     private fun showCustomColorPicker() {
         val ctx = requireContext()
         if (!PremiumManager.isPremium(ctx)) {
-            Toast.makeText(ctx, R.string.premium_required_for_theme, Toast.LENGTH_SHORT).show()
+            MaterialAlertDialogBuilder(ctx)
+                .setTitle(R.string.usage_details_premium_title)
+                .setMessage(R.string.premium_required_for_theme)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.usage_details_premium_action) { _, _ ->
+                    startActivity(Intent(ctx, PremiumInfoActivity::class.java))
+                }
+                .showAccented()
             return
         }
 

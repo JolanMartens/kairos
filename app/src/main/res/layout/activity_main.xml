@@ -564,6 +564,5 @@
         android:paddingTop="0dp"
         android:paddingBottom="0dp"
         android:background="?attr/colorSurface"
-        app:labelVisibilityMode="labeled"
-        app:menu="@menu/menu_bottom_main" />
+        app:labelVisibilityMode="labeled" />
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

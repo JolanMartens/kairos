@@ -24,6 +24,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.core.content.pm.ShortcutManagerCompat
 import at.saltyy.switchly.data.prefs.AppLogStore
+import at.saltyy.switchly.ui.EdgeToEdgeUtils
 import at.saltyy.switchly.feature.inbox.BlockedInboxActivity
 import at.saltyy.switchly.feature.scan.UnifiedScanActivity
 import at.saltyy.switchly.nfc.NfcWriterActivity
@@ -39,10 +40,11 @@ class ScanLauncherActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        EdgeToEdgeUtils.enableEdgeToEdgeOnly(this)
         handleIntent(intent)
     }
 
-    override fun onNewIntent(intent: Intent?) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         handleIntent(intent)

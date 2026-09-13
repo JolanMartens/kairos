@@ -2,18 +2,16 @@ import groovy.json.JsonSlurper
 import java.io.File
 import java.util.Locale
 import java.util.Properties
-import com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("com.google.devtools.ksp")
     id("com.google.gms.google-services") apply false
     id("com.google.firebase.crashlytics") apply false
 }
 
-val switchlyVersionCode = 229
-val switchlyVersionName = "2.2.9"
+val switchlyVersionCode = 230
+val switchlyVersionName = "2.3.0"
 
 val switchlySecretPropertiesFile = rootProject.file("signing.properties")
 val switchlySecretProperties = Properties().apply {
@@ -98,6 +96,14 @@ if (googleServicesJsonExists) {
     apply(plugin = "com.google.firebase.crashlytics")
 }
 
+// Offline never initializes Firebase.
+// If an official multi-flavor build has Firebase inputs, keep Crashlytics mapping upload disabled for the offline release without relying on a product-flavor extension (which also keeps public builds and the AGP 9 new DSL safe).
+plugins.withId("com.google.firebase.crashlytics") {
+    tasks.matching { it.name == "uploadCrashlyticsMappingFileOfflineRelease" }.configureEach {
+        enabled = false
+    }
+}
+
 val mapsApiKey = switchlySecretProperty("MAPS_API_KEY").switchlyTrimmedUnquoted()
 val externalCheckoutUrl = switchlySecretProperty("SWITCHLY_EXTERNAL_CHECKOUT_URL")
 val externalCustomerPortalUrl = switchlySecretProperty("SWITCHLY_EXTERNAL_CUSTOMER_PORTAL_URL")
@@ -130,6 +136,7 @@ val externalPaymentProvider = switchlySecretProperty("SWITCHLY_EXTERNAL_PAYMENT_
 val switchlyWebsiteUrl = switchlySecretProperty("SWITCHLY_WEBSITE_URL")
 val switchlyDownloadsUrl = switchlySecretProperty("SWITCHLY_DOWNLOADS_URL")
 val switchlySupportEmail = switchlySecretProperty("SWITCHLY_DEV_EMAIL")
+val switchlyReleaseChannel = providers.gradleProperty("SWITCHLY_RELEASE_CHANNEL").orElse("beta")
 
 val releaseStoreFile = switchlySecretProperty("SWITCHLY_RELEASE_STORE_FILE")
 val releaseStorePassword = switchlySecretProperty("SWITCHLY_RELEASE_STORE_PASSWORD")
@@ -144,7 +151,7 @@ val releaseSigningConfigured = listOf(
 
 android {
     namespace = "at.saltyy.switchly"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "at.saltyy.switchly"
@@ -163,12 +170,34 @@ android {
         buildConfigField("String", "SWITCHLY_GOOGLE_WEB_CLIENT_ID", buildConfigString(googleWebClientId.get()))
         buildConfigField("boolean", "SWITCHLY_HAS_MAPS_API_KEY", mapsApiKey.get().isNotBlank().toString())
         buildConfigField("boolean", "SWITCHLY_RELEASE_SIGNING_CONFIGURED", releaseSigningConfigured.toString())
+        buildConfigField("String", "SWITCHLY_RELEASE_CHANNEL", buildConfigString(switchlyReleaseChannel.get()))
     }
 
     flavorDimensions += "services"
 
     productFlavors {
+        // Direct Google + Firebase APK.
+        // Website/direct distribution uses hosted external Premium checkout instead of Google Play Billing.
         create("full") {
+            dimension = "services"
+
+            buildConfigField("Boolean", "SWITCHLY_FIREBASE_ENABLED", "true")
+            buildConfigField("Boolean", "SWITCHLY_GOOGLE_SIGN_IN_ENABLED", "true")
+            buildConfigField("Boolean", "SWITCHLY_PLAY_BILLING_ENABLED", "false")
+            buildConfigField("Boolean", "SWITCHLY_EXTERNAL_PAYMENTS_ENABLED", "true")
+            buildConfigField("Boolean", "SWITCHLY_REDEEM_CODES_ENABLED", "false")
+            buildConfigField("Boolean", "SWITCHLY_ONLINE_REDEEM_CODES_ENABLED", "false")
+            buildConfigField("Boolean", "SWITCHLY_OFFLINE_REDEEM_CODES_ENABLED", "false")
+            buildConfigField("String", "SWITCHLY_REDEEM_API_URL", buildConfigString(""))
+            buildConfigField("String", "SWITCHLY_OFFLINE_REDEEM_CODE_ALLOWLIST", buildConfigString(""))
+            buildConfigField("String", "SWITCHLY_EXTERNAL_PAYMENT_PROVIDER", buildConfigString(externalPaymentProvider.get()))
+            buildConfigField("String", "SWITCHLY_EXTERNAL_CHECKOUT_URL", buildConfigString(externalCheckoutUrl.get()))
+            buildConfigField("String", "SWITCHLY_EXTERNAL_CUSTOMER_PORTAL_URL", buildConfigString(externalCustomerPortalUrl.get()))
+            buildConfigField("String", "SWITCHLY_APK_VARIANT", buildConfigString("full"))
+        }
+
+        // Dedicated Google Play artifact. Keep Play Billing isolated from direct-download APKs.
+        create("playStore") {
             dimension = "services"
 
             buildConfigField("Boolean", "SWITCHLY_FIREBASE_ENABLED", "true")
@@ -183,7 +212,7 @@ android {
             buildConfigField("String", "SWITCHLY_EXTERNAL_PAYMENT_PROVIDER", buildConfigString("google-play"))
             buildConfigField("String", "SWITCHLY_EXTERNAL_CHECKOUT_URL", buildConfigString(""))
             buildConfigField("String", "SWITCHLY_EXTERNAL_CUSTOMER_PORTAL_URL", buildConfigString(""))
-            buildConfigField("String", "SWITCHLY_APK_VARIANT", buildConfigString("full"))
+            buildConfigField("String", "SWITCHLY_APK_VARIANT", buildConfigString("play-store"))
         }
 
         create("firebaseEmail") {
@@ -206,14 +235,6 @@ android {
 
         create("offline") {
             dimension = "services"
-
-            // Crashlytics is intentionally not applied in public/offline builds without google-services.json.
-            // Configure the flavor extension only when the plugin is actually present, while still disabling mapping uploads for official offline builds that are configured with Firebase inputs.
-            if (googleServicesJsonExists) {
-                configure<CrashlyticsExtension> {
-                    mappingFileUploadEnabled = false
-                }
-            }
 
             buildConfigField("Boolean", "SWITCHLY_FIREBASE_ENABLED", "false")
             buildConfigField("Boolean", "SWITCHLY_GOOGLE_SIGN_IN_ENABLED", "false")
@@ -270,11 +291,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlin {
-        compilerOptions {
-            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-        }
+    lint {
+        // targetSdk 36 is intentional for 2.3.0.
+        // compileSdk 37 keeps Android 17 APIs available without opting into target-37 behavior changes before that migration is tested.
+        disable += "OldTargetApi"
     }
+
 }
 
 // Values needed by gradle/switchly-release.gradle.kts.
@@ -294,8 +316,10 @@ dependencies {
     // AndroidX core, UI, and preferences
     add("implementation", "androidx.preference:preference-ktx:1.2.1")
     add("implementation", "androidx.core:core-ktx:1.18.0")
-    add("implementation", "androidx.appcompat:appcompat:1.7.1")
-    add("implementation", "com.google.android.material:material:1.13.0")
+    add("implementation", "androidx.activity:activity-ktx:1.13.0")
+    add("implementation", "androidx.appcompat:appcompat:1.8.0")
+    add("implementation", "androidx.recyclerview:recyclerview:1.4.0")
+    add("implementation", "com.google.android.material:material:1.14.0")
 
     // Local statistics archive (Room). SharedPreferences remain the compatibility cache while
     // Room stores the durable, structured copy used for long-range history and backup/restore.
@@ -310,26 +334,26 @@ dependencies {
     // Firebase BOM + modules.
     // These remain available to all flavors because shared source files reference Firebase types.
     // Runtime behavior is controlled by per-flavor BuildConfig flags; offline does not initialize Firebase.
-    add("implementation", platform("com.google.firebase:firebase-bom:34.13.0"))
+    add("implementation", platform("com.google.firebase:firebase-bom:34.18.0"))
     add("implementation", "com.google.firebase:firebase-auth")
     add("implementation", "com.google.firebase:firebase-firestore")
     add("implementation", "com.google.firebase:firebase-crashlytics")
 
-    // Google Sign-In, location, maps, and Credential Manager
-    add("implementation", "com.google.android.gms:play-services-auth:21.5.1")
-    add("implementation", "com.google.android.gms:play-services-location:21.3.0")
+    // Location, maps, and Credential Manager. Google sign-in is implemented through
+    // Credential Manager/googleid, so do not keep a separate legacy play-services-auth dependency.
+    add("implementation", "com.google.android.gms:play-services-location:21.4.0")
     add("implementation", "com.google.android.gms:play-services-maps:20.0.0")
     add("implementation", "androidx.credentials:credentials:1.6.0")
     add("implementation", "androidx.credentials:credentials-play-services-auth:1.6.0")
     add("implementation", "com.google.android.libraries.identity.googleid:googleid:1.2.0")
 
     // Play Billing + Play Store in-app updates
-    add("implementation", "com.android.billingclient:billing-ktx:8.3.0")
+    add("implementation", "com.android.billingclient:billing-ktx:9.1.0")
     add("implementation", "com.google.android.play:app-update-ktx:2.1.0")
     add("implementation", "com.google.android.play:integrity:1.6.0")
 
     // CameraX
-    val camerax = "1.6.1"
+    val camerax = "1.6.2"
     add("implementation", "androidx.camera:camera-core:$camerax")
     add("implementation", "androidx.camera:camera-camera2:$camerax")
     add("implementation", "androidx.camera:camera-lifecycle:$camerax")
@@ -338,11 +362,11 @@ dependencies {
     // Provides com.google.common.util.concurrent.ListenableFuture for CameraX
     add("implementation", "com.google.guava:guava:33.5.0-android")
 
-    // Barcode scanning and QR generation
-    // full/firebaseEmail target devices that have Play Services, so they use the unbundled scanner whose model is hosted by Play Services (smaller APK).
-    // offline must work with no Play Services present, so it bundles the model.
+    // Barcode scanning and QR generation.
+    // Firebase/Play Services flavors use the smaller unbundled scanner; offline bundles the model.
     add("fullImplementation", "com.google.android.gms:play-services-mlkit-barcode-scanning:18.3.1")
     add("firebaseEmailImplementation", "com.google.android.gms:play-services-mlkit-barcode-scanning:18.3.1")
+    add("playStoreImplementation", "com.google.android.gms:play-services-mlkit-barcode-scanning:18.3.1")
     add("offlineImplementation", "com.google.mlkit:barcode-scanning:17.3.0")
     add("implementation", "com.google.zxing:core:3.5.4")
 }

@@ -28,6 +28,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.TextView
@@ -143,7 +144,13 @@ class LocationMapPickerActivity : AppCompatActivity() {
         btnSearch.setOnClickListener { runSearch() }
         btnUseSelection.setOnClickListener { finishWithSelection() }
 
-        setupMap(hasInitialPoint)
+        // Do not instantiate Google Maps while setContentView()/onCreate is still running.
+        // Maps can perform module/binder setup during fragment creation; deferring it until the first layout lets the Activity become responsive before that work begins.
+        findViewById<View>(R.id.mapFragment).post {
+            if (!isFinishing && !isDestroyed) {
+                setupMap(hasInitialPoint)
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -154,15 +161,31 @@ class LocationMapPickerActivity : AppCompatActivity() {
     }
 
     private fun setupMap(hasInitialPoint: Boolean) {
-        val startLatLng = pickedLatLng ?: LatLng(48.2082, 16.3738)
-        val mapFragment = supportFragmentManager
+        val existing = supportFragmentManager
             .findFragmentById(R.id.mapFragment) as? SupportMapFragment
-
-        if (mapFragment == null) {
-            showMapUnavailableMessage()
+        if (existing != null) {
+            attachMap(existing, hasInitialPoint)
             return
         }
 
+        val fragment = SupportMapFragment.newInstance()
+        runCatching {
+            supportFragmentManager.beginTransaction()
+                .replace(R.id.mapFragment, fragment)
+                .runOnCommit {
+                    if (!isFinishing && !isDestroyed) {
+                        attachMap(fragment, hasInitialPoint)
+                    }
+                }
+                .commit()
+        }.onFailure {
+            showMapUnavailableMessage()
+        }
+    }
+
+    private fun attachMap(mapFragment: SupportMapFragment, hasInitialPoint: Boolean) {
+        val startLatLng = pickedLatLng ?: LatLng(48.2082, 16.3738)
+        mapLoadHandler.removeCallbacks(mapLoadTimeout)
         mapLoadHandler.postDelayed(mapLoadTimeout, MAP_LOAD_TIMEOUT_MS)
 
         mapFragment.getMapAsync { map ->

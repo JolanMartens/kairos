@@ -27,6 +27,10 @@
     <string name="permissions_usage_access_desc">Erforderlich für Bildschirmzeit-Statistiken und tägliche App-Limits. Aktiviere den Zugriff auf „App-Nutzungsdaten“ für Switchly.</string>
     <string name="permissions_battery_oem_note">Manche Geräte bieten keine Akkuoption „Uneingeschränkt“ an. Wenn du für Switchly bereits die höchstmögliche Hintergrund- oder Akku-Einstellung aktiviert hast, ist das auf deinem Gerät möglicherweise bereits das Maximum.</string>
     <string name="permissions_exact_alarms_note">Wenn exakte Alarme nicht erlaubt sind, können zeitbasierte Zeitpläne verspätet oder nicht zur richtigen Zeit ausgeführt werden.</string>
+
+    <!-- ====================================================== -->
+    <!-- Battery and exact alarm access -->
+    <!-- ====================================================== -->
     <string name="permissions_battery_title">Akku-Optimierung</string>
     <string name="permissions_battery_desc">Setze Switchly auf Uneingeschränkt/Nicht optimiert. Androids „Optimiert“-Modus kann Zeitpläne, Geofences, Empfänger und Hintergrundzuverlässigkeit trotzdem verzögern.</string>
     <string name="permissions_battery_allowed">Uneingeschränkt</string>
@@ -36,6 +40,10 @@
     <string name="permissions_exact_alarms_summary">Erforderlich, damit zeitbasierte Zeitpläne zuverlässig zur richtigen Zeit ausgeführt werden.</string>
     <string name="permissions_exact_alarms_allowed">Erlaubt</string>
     <string name="permissions_exact_alarms_not_allowed">Nicht erlaubt</string>
+
+    <!-- ====================================================== -->
+    <!-- NFC launch access -->
+    <!-- ====================================================== -->
     <string name="permissions_nfc_title">Per NFC starten</string>
     <string name="permissions_nfc_status_manual">Manuell prüfen</string>
     <string name="permissions_nfc_status_not_allowed">Startberechtigung fehlt</string>
@@ -49,6 +57,10 @@
     <string name="permissions_location_desc">Erforderlich für WLAN- und Standort-Zeitpläne. WLAN-Auslöser benötigen Standortzugriff, um den Netzwerknamen zu lesen. Standort-Zeitpläne benötigen einen präzisen Standort und „Immer erlauben“ für zuverlässige Geofences im Hintergrund.</string>
     <string name="permissions_bluetooth_title">Bluetooth (Geräte in der Nähe)</string>
     <string name="permissions_bluetooth_desc">Benötigt für Bluetooth-basierte Zeitpläne unter Android 12+. Du kannst das hier schon vor dem Erstellen eines Zeitplans aktivieren.</string>
+
+    <!-- ====================================================== -->
+    <!-- Notification permissions -->
+    <!-- ====================================================== -->
     <string name="permissions_notifications_title">Benachrichtigungen</string>
     <string name="permissions_notifications_desc">Erforderlich, damit Switchly Statusmeldungen und Erinnerungen in den Benachrichtigungen anzeigen kann.</string>
     <string name="permissions_notification_access_title">Benachrichtigungszugriff</string>

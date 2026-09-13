@@ -43,6 +43,7 @@ import androidx.core.content.edit
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceManager
 import at.saltyy.switchly.R
+import at.saltyy.switchly.ui.EdgeToEdgeUtils
 import at.saltyy.switchly.data.prefs.AppLogStore
 import at.saltyy.switchly.data.prefs.BlockingToggleKeys
 import at.saltyy.switchly.data.prefs.NfcDiagnosticsStore
@@ -137,6 +138,7 @@ class NfcWriteWaitingActivity : AppCompatActivity() {
         at.saltyy.switchly.ui.ThemeUtils.applyAccentTheme(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_nfc_write_wait)
+        EdgeToEdgeUtils.setupStandalone(activity = this, root = findViewById(android.R.id.content))
 
         progress = findViewById(R.id.waitProgress)
         tvTitle = findViewById(R.id.waitTitle)

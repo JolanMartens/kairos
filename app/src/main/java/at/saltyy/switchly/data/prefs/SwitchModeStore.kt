@@ -26,6 +26,7 @@ import at.saltyy.switchly.feature.widget.ActiveTimerWidgetProvider
 import at.saltyy.switchly.util.ManagedDevicePolicyHelper
 import at.saltyy.switchly.util.PersistentStatusNotifier
 import at.saltyy.switchly.util.getLongCompat
+import at.saltyy.switchly.util.CrashlyticsContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -111,6 +112,13 @@ object SwitchModeStore {
             }
             SwitchlyActionCountStore.incrementToday(ctx, scheduleAction)
         }
+        DiagnosticsTimelineStore.record(
+            ctx,
+            "Protection",
+            if (enabledAfter) "Protection enabled" else "Protection disabled",
+            "source=${if (causedBySchedule) "schedule" else "manual_or_external"}",
+        )
+        CrashlyticsContext.syncAsync(ctx, "protection_state_changed")
     }
 
     private fun syncActiveSinceForEffectiveState(ctx: Context, enabledNow: Boolean = isEnabled(ctx)) {

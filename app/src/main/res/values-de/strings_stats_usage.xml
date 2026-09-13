@@ -144,6 +144,10 @@
     <string name="usage_range_week">Woche</string>
     <string name="usage_range_month">Monat</string>
     <string name="usage_range_year">Jahr</string>
+
+    <!-- ====================================================== -->
+    <!-- Usage access and row actions -->
+    <!-- ====================================================== -->
     <string name="usage_access_needed_desc">Bitte aktiviere für Switchly den Zugriff auf „App-Nutzungsdaten“, um deine Bildschirmzeit-Statistiken anzuzeigen.</string>
     <string name="usage_open_settings">Einstellungen öffnen</string>
     <string name="usage_row_tap_hint_app">Tippe auf eine App-Zeile, um Details zu öffnen.</string>
@@ -155,6 +159,10 @@
     <string name="usage_total_screen_time">Gesamte Bildschirmzeit</string>
     <string name="usage_app_placeholder">App</string>
     <string name="statistics_usage_subtitle_web">Webseiten</string>
+
+    <!-- ====================================================== -->
+    <!-- App launch statistics -->
+    <!-- ====================================================== -->
     <string name="usage_launch_stats_title">Öffnungen</string>
     <string name="usage_launch_stats_loading">Öffnungen werden geladen…</string>
     <string name="usage_timeline_title">Nutzungs-Timeline</string>
@@ -177,6 +185,10 @@
         <item quantity="one">%1$d Öffnung</item>
         <item quantity="other">%1$d Öffnungen</item>
     </plurals>
+
+    <!-- ====================================================== -->
+    <!-- Screen unlock statistics -->
+    <!-- ====================================================== -->
     <string name="screen_unlocks_info_title">Entsperrungen</string>
     <string name="screen_unlocks_info_body">Fasst Geräteentsperrungen zu Sitzungen zusammen und zeigt die bis zum nächsten Sperren verwendeten Apps und Websites. Dafür ist Nutzungszugriff erforderlich. Sehr kurze Sitzungen oder Systemaktivitäten können fehlen.</string>
     <string name="screen_unlocks_permission_needed">Nutzungszugriff wird für Entsperr-Einblicke benötigt.</string>
@@ -200,6 +212,10 @@
         <item quantity="one">%1$d Eintrag genutzt</item>
         <item quantity="other">%1$d Einträge genutzt</item>
     </plurals>
+
+    <!-- ====================================================== -->
+    <!-- Website timeline -->
+    <!-- ====================================================== -->
     <string name="website_timeline_title">Website-Timeline</string>
     <string name="website_timeline_empty">Keine Website-Nutzung für diesen Zeitraum gefunden.</string>
     <string name="website_timeline_row">%1$s · %2$s</string>
@@ -238,6 +254,10 @@
     <string name="stats_range_clear">Zurücksetzen</string>
     <string name="activity_history_info_title">Aktivitätsverlauf</string>
     <string name="activity_history_info_message">Der Aktivitätsverlauf zeigt aktuelle Switchly-Ereignisse, darunter Profilwechsel, Zeitpläne, Standort, WLAN/Bluetooth, NFC, QR, Barcode, temporäre Aktionen, manuelle Steuerung und Notfall-Entsperrungen. Nutze die Zeitraum-Chips und Sortieren &amp; Filtern, um die Timeline einzugrenzen.</string>
+
+    <!-- ====================================================== -->
+    <!-- Activity history filters -->
+    <!-- ====================================================== -->
     <string name="activity_history_type_all">Alle</string>
     <string name="activity_history_type_profiles">Profile</string>
     <string name="activity_history_type_schedules">Zeitpläne</string>
@@ -289,6 +309,10 @@
     <string name="activity_history_manual_changed_title">Manuelle Eingabe hat Switchly geändert</string>
     <string name="activity_history_temporary_changed_title">Temporärer Modus hat Switchly geändert</string>
     <string name="activity_history_emergency_changed_title">Notfall-Entsperrung hat Switchly geändert</string>
+
+    <!-- ====================================================== -->
+    <!-- Activity history detail fields -->
+    <!-- ====================================================== -->
     <string name="activity_history_action_line">Aktion: %1$s</string>
     <string name="activity_history_profile_line">Profil: %1$s</string>
     <string name="activity_history_duration_line">Dauer: %1$s</string>

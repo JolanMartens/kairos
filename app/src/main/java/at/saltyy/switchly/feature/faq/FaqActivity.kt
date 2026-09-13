@@ -380,6 +380,7 @@ class FaqActivity : AppCompatActivity() {
                     item(R.string.faq_q_idiot_nfc_how, R.string.faq_a_idiot_nfc_how, R.drawable.nfc_24),
                     item(R.string.faq_q_idiot_nfc, R.string.faq_a_idiot_nfc, R.drawable.nfc_24),
                     item(R.string.faq_q_idiot_qr, R.string.faq_a_idiot_qr, R.drawable.qr_code_24),
+                    item(R.string.faq_q_temp_pause_control_mode, R.string.faq_a_temp_pause_control_mode, R.drawable.schedule_24),
                     item(R.string.faq_q_custom_action_uri, R.string.faq_a_custom_action_uri, R.drawable.info_24),
                     item(R.string.faq_q_barcode_setup, R.string.faq_a_barcode_setup, R.drawable.barcode_24),
                     item(R.string.faq_q_nfc_tag_types, R.string.faq_a_nfc_tag_types, R.drawable.nfc_24),
@@ -460,6 +461,7 @@ class FaqActivity : AppCompatActivity() {
     companion object {
         const val CATEGORY_GETTING_STARTED = "start"
         const val CATEGORY_BACKGROUND_ACCESS = "background"
+        const val CATEGORY_NFC_QR = "tags"
         private const val EXTRA_CATEGORY = "extra_category"
         private const val EXTRA_QUESTION_RES_ID = "extra_question_res_id"
 

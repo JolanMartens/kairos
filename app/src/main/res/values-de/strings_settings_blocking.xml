@@ -54,6 +54,10 @@
     <string name="pref_mode_mixed_title">Gemischter Modus</string>
     <string name="pref_mode_mixed_summary">Nutze Kanal-Schalter für Zeitplan, NFC, QR und manuelle Steuerung.</string>
     <string name="toggle_detail_mode_mixed">Flexibler Modus mit kanalweiser Steuerung. Öffne „Kanal-Berechtigungen“, um aktive Steuerpfade festzulegen.</string>
+
+    <!-- ====================================================== -->
+    <!-- Control mode restrictions and guidance -->
+    <!-- ====================================================== -->
     <string name="mode_already_active_fmt">%1$s ist bereits aktiv.</string>
     <string name="mode_one_must_stay_active">Ein Modus muss aktiv bleiben.</string>
     <string name="control_settings_requires_switchly_disabled">Deaktiviere Switchly, um Kontrollmodi und zugehörige Steuerungseinstellungen zu ändern.</string>
@@ -64,6 +68,16 @@
     <string name="mode_blocked_tile_action">Die Schnelleinstellungen-Steuerung ist im aktuellen Modus nicht verfügbar.</string>
     <string name="mode_blocked_button_action">Manuelle Buttons sind durch den aktuellen Steuerungsmodus deaktiviert.</string>
     <string name="mode_blocked_button_disable_enable_only">Manuelle Buttons können Switchly hier nur einschalten. Zum Ausschalten nutze die erlaubte Steuerungsmethode.</string>
+    <string name="control_mode_blocked_guidance_title">Steuerungsmethode blockiert diese Aktion</string>
+    <string name="control_mode_blocked_guidance_message">%1$s\n\nÖffne die Kontrollmodi, um die erlaubten Aktionen zu prüfen. Falls Switchly aktiv ist, deaktiviere es zuerst mit einer bereits erlaubten Methode, bevor du Schutz- und Steuerungseinstellungen änderst.</string>
+    <string name="control_mode_blocked_open_controls">Steuerungseinstellungen</string>
+    <string name="mode_blocked_temp_pause_title">Temporäre Pause nutzt deine Steuerungsmethode</string>
+    <string name="mode_blocked_temp_pause_message_qr">Manuelle temporäre Pausen sind durch die aktuelle Steuerungsmethode deaktiviert.\n\n1. Deaktiviere Switchly vollständig mit deiner aktuell erlaubten Steuerungsmethode.\n2. Öffne die QR-Einrichtung.\n3. Wähle Temporär deaktivieren und eine Dauer.\n4. Aktiviere Switchly wieder.\n\nScanne diesen QR-Code, wenn du die zeitgesteuerte Pause starten möchtest.</string>
+    <string name="mode_blocked_temp_pause_message_nfc">Manuelle temporäre Pausen sind durch die aktuelle Steuerungsmethode deaktiviert.\n\n1. Deaktiviere Switchly vollständig mit deiner aktuell erlaubten Steuerungsmethode.\n2. Öffne die NFC-Einrichtung.\n3. Wähle Temporär deaktivieren und eine Dauer.\n4. Aktiviere Switchly wieder.\n\nTippe diesen NFC-Tag an, wenn du die zeitgesteuerte Pause starten möchtest.</string>
+    <string name="mode_blocked_temp_pause_message_qr_nfc">Manuelle temporäre Pausen sind durch die aktuelle Steuerungsmethode deaktiviert.\n\n1. Deaktiviere Switchly vollständig mit deiner aktuell erlaubten Steuerungsmethode.\n2. Öffne die QR- oder NFC-Einrichtung.\n3. Wähle Temporär deaktivieren und eine Dauer.\n4. Aktiviere Switchly wieder.\n\nDer vorbereitete QR-Code oder NFC-Tag kann danach die zeitgesteuerte Pause starten, ohne manuelle Steuerung freizugeben.</string>
+    <string name="mode_blocked_temp_pause_message_other">Manuelle temporäre Pausen sind im aktuellen Steuerungsmodus deaktiviert und können diese Auswahl nicht umgehen. Öffne die Einrichtungshilfe, um eine erlaubte QR-/NFC-Aktion für „Temporär deaktivieren“ einzurichten oder den Steuerungsmodus zu ändern, während Switchly vollständig deaktiviert ist.</string>
+    <string name="mode_blocked_temp_pause_scan_qr">Pausen-QR scannen</string>
+    <string name="mode_blocked_temp_pause_setup_help">Einrichtungshilfe</string>
 
     <!-- ====================================================== -->
     <!-- Mixed mode channels -->
@@ -80,6 +94,10 @@
     <string name="pref_mixed_allow_barcode_title">Barcode-Steuerung</string>
     <string name="pref_mixed_allow_barcode_summary">Erlaubt Barcode-Aktionen zur Steuerung von Switchly.</string>
     <string name="toggle_detail_mixed_allow_barcode">Wenn aktiviert, werden gespeicherte Barcode-Aktionen im gemischten Modus akzeptiert.</string>
+
+    <!-- ====================================================== -->
+    <!-- Mixed mode manual controls -->
+    <!-- ====================================================== -->
     <string name="pref_mixed_allow_button_title">Manuelle Steuerung</string>
     <string name="pref_mixed_allow_button_summary">Erlaubt Home-Buttons und Schnelleinstellungen-Kacheln, Switchly ein- und auszuschalten.</string>
     <string name="toggle_detail_mixed_allow_button">Wenn aktiviert, können Home-Buttons und Schnelleinstellungen-Kacheln Switchly vollständig steuern, also auch ausschalten. Deaktiviere das, wenn manuelle Steuerung nur den Fokus starten soll; dann wird die separate Nur-Aktivieren-Option angezeigt.</string>
@@ -96,6 +114,10 @@
     <string name="pref_allow_temporary_pause_protection_changes_confirm_message">Temporäres Deaktivieren und Notfall-Entsperrung entsperren dann auch Profile, Regeln und geschützte Einstellungen, solange die Pause aktiv ist. Dadurch sind diese Wiederherstellungsmodi weniger streng. Du kannst die Option jederzeit wieder ausschalten.</string>
     <string name="pref_allow_temporary_pause_protection_changes_confirm_action">Änderungen erlauben</string>
     <string name="mixed_channels_locked_while_switchly_enabled">Deaktiviere Switchly, um Steuerungsmethoden und Zugriffsregeln zu bearbeiten.</string>
+
+    <!-- ====================================================== -->
+    <!-- Mixed mode editing permissions -->
+    <!-- ====================================================== -->
     <string name="pref_mixed_allow_app_picking_title">App-Auswahl erlauben</string>
     <string name="pref_mixed_allow_app_picking_summary">Erlaubt das Öffnen der App-Regeln, während Switchly aktiv ist. Es sind nur Änderungen erlaubt, die den Schutz verstärken.</string>
     <string name="toggle_detail_mixed_allow_app_picking">Wenn aktiviert, können App-Regeln auch bei aktivem Switchly geöffnet werden. Bestehender Schutz kann weiterhin nicht entfernt werden: Bei Ausgewählte blockieren sind nur Ergänzungen möglich, bei Ausgewählte erlauben nur das Entfernen erlaubter Ausnahmen.</string>
@@ -182,14 +204,18 @@
     <string name="emergency_ended_toast">Notfallmodus beendet.</string>
     <string name="emergency_enabled_toast">Notfall aktiv — Switchly für %1$d Min deaktiviert</string>
     <string name="emergency_used_today">Du kannst die Notfall-Entsperrung nur einmal pro Tag verwenden.</string>
+
+    <!-- ====================================================== -->
+    <!-- Emergency PIN -->
+    <!-- ====================================================== -->
     <string name="emergency_pin_title">Notfall-PIN festlegen</string>
-    <string name="emergency_pin_message">Diese separate PIN wird nur für die Notfall-Entsperrung verwendet und unterscheidet sich von deiner App-PIN.</string>
+    <string name="emergency_pin_message">Diese separate PIN wird nur für die Notfall-Entsperrung verwendet und unterscheidet sich von deiner App-PIN. Verwende mindestens 4 Ziffern.</string>
     <string name="emergency_pin_enter_current_title">Aktuelle Notfall-PIN eingeben</string>
     <string name="emergency_pin_enter_current_message">Gib deine aktuelle Notfall-PIN ein, um fortzufahren. Sie ist von deiner App-PIN getrennt.</string>
     <string name="emergency_pin_change_verify_message">Gib deine aktuelle Notfall-PIN ein, bevor du eine neue festlegst.</string>
     <string name="emergency_pin_enter_current_hint">Aktuelle PIN eingeben</string>
-    <string name="emergency_pin_choose_hint">PIN wählen (mind. 4 Ziffern)</string>
-    <string name="emergency_pin_confirm_hint">Notfall-PIN bestätigen</string>
+    <string name="emergency_pin_choose_hint">Neue Notfall-PIN</string>
+    <string name="emergency_pin_confirm_hint">PIN bestätigen</string>
     <string name="emergency_pin_incorrect">Falsche PIN.</string>
     <string name="emergency_pin_mismatch">Die PINs stimmen nicht überein.</string>
     <string name="emergency_pin_too_short">Die PIN muss mindestens 4 Ziffern haben.</string>
@@ -288,6 +314,10 @@
     <string name="toast_disable_switchly_to_switch_profiles">Deaktiviere Switchly, bevor du Profile wechselst.</string>
     <string name="toast_disable_switchly_to_edit_websites">Deaktiviere Switchly, bevor du Website-Regeln bearbeitest.</string>
     <string name="toast_disable_switchly_to_edit_app_limits">Deaktiviere Switchly, bevor du App-Limits bearbeitest.</string>
+
+    <!-- ====================================================== -->
+    <!-- Home builder labels -->
+    <!-- ====================================================== -->
     <string name="home_custom_protection_control">Schutzsteuerung</string>
     <string name="home_custom_protection_control_summary">Hauptkarte mit Schutzstatus, Steuerung, Profil und Entsperraktionen.</string>
     <string name="home_custom_active_timer">Aktive Zeit</string>

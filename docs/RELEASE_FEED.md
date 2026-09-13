@@ -1,11 +1,13 @@
 # Switchly release feed integration
 Switchly can enrich the Google Play update prompt with public metadata from:
-`https://release.saltyy.at/data/releases.json`
+```text
+https://release.saltyy.at/data/releases.json
+```
 
-Google Play remains the source of truth for whether an update is available. The release feed is optional; if it cannot be reached, Switchly falls back to the normal generic update prompt. The last successful JSON response is cached locally for later update checks.
+Google Play remains the source of truth for whether an update is available. The release feed is optional. If it cannot be reached, Switchly falls back to the generic update prompt and may reuse the last successfully cached feed response.
 
-## Existing release timeline fields
-The parser already understands the current release timeline shape:
+## Current timeline fields
+The parser understands the existing release-site shape:
 ```json
 {
   "date": "2026-08-17",
@@ -17,10 +19,10 @@ The parser already understands the current release timeline shape:
 }
 ```
 
-Only entries where `title` is `Switchly`, `type` is `app`, and the subtitle is an Android app entry are considered.
+Only entries that identify Switchly as an Android app release are considered.
 
-## Optional richer update fields
-Future Switchly entries may include these fields without breaking the release website:
+## Optional richer fields
+Future entries can include richer update metadata without breaking the public release site:
 ```json
 {
   "version": "3.0.0",
@@ -35,15 +37,16 @@ Future Switchly entries may include these fields without breaking the release we
 }
 ```
 
-- `versionCode`: lets the app match Play's exact target version without inferring it from SemVer.
-- `updateType`: `maintenance`/`patch`/`hotfix`, `feature`/`minor`, or `major`.
-- `breaking`: only set this when the release really contains compatibility or behavior changes users should review. A major version is not automatically treated as breaking.
-- `highlights`: concise bullets shown directly in the update dialog. Without this array, Switchly derives a compact preview from `desc`.
+Field behavior:
+- `versionCode` matches the exact Play target version without inferring it from SemVer;
+- `updateType` can classify maintenance/patch/hotfix, feature/minor, or major releases;
+- `breaking` is explicit and should be set only when users need to review compatibility or behavior changes;
+- `highlights` contains concise bullets for the update dialog. Without it, Switchly derives a short preview from `desc`.
 
-## Update classification fallback
+## Classification fallback
 If `updateType` is absent, Switchly compares semantic versions:
-- `2.2.4 → 2.2.5`: Maintenance update
-- `2.1.6 → 2.2.5`: Feature update
-- `2.x.x → 3.0.0`: Major update
+- `2.2.4 → 2.2.5` → maintenance update;
+- `2.1.6 → 2.2.5` → feature update;
+- `2.x.x → 3.0.0` → major update.
 
-`breaking` is never inferred from the major version alone.
+A major version alone does not imply `breaking=true`.

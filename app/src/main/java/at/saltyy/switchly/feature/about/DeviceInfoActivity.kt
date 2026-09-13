@@ -43,7 +43,7 @@ class DeviceInfoActivity : TilesInfoActivity() {
             add(Tile(getString(R.string.about_api_level_label), apiLevel, sectionTitle = getString(R.string.about_section_system), iconRes = R.drawable.memory_24))
             add(Tile(getString(R.string.about_security_patch_label), securityPatch.ifBlank { "-" }, sectionTitle = getString(R.string.about_section_system), iconRes = R.drawable.security_24))
             add(Tile(getString(R.string.about_manufacturer_label), manufacturer.ifBlank { "-" }, sectionTitle = getString(R.string.about_section_device), iconRes = R.drawable.factory_24))
-            add(Tile(getString(R.string.about_model_label), model.ifBlank { "-" }, sectionTitle = getString(R.string.about_section_device), iconRes = R.drawable.devices_24))
+            add(Tile(getString(R.string.about_model_label), model.ifBlank { "-" }, sectionTitle = getString(R.string.about_section_device), iconRes = R.drawable.mobile_24))
             if (!brand.equals(manufacturer, ignoreCase = true)) {
                 add(Tile(getString(R.string.about_brand_label), brand.ifBlank { "-" }, sectionTitle = getString(R.string.about_section_device), iconRes = R.drawable.layers_24))
             }

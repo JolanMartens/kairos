@@ -48,6 +48,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import at.saltyy.switchly.R
+import at.saltyy.switchly.ui.EdgeToEdgeUtils
 import at.saltyy.switchly.blocking.BlockingRuntime
 import at.saltyy.switchly.data.prefs.ProfileStore
 import at.saltyy.switchly.data.prefs.AttemptLimitStore
@@ -59,6 +60,7 @@ import at.saltyy.switchly.data.prefs.UsageLimitStore
 import at.saltyy.switchly.data.prefs.UsageLimitResetStore
 import at.saltyy.switchly.feature.settings.ManageBlockedWebsitesActivity
 import at.saltyy.switchly.feature.settings.InAppRulesActivity
+import at.saltyy.switchly.feature.settings.AppLockSettingsActivity
 import at.saltyy.switchly.feature.usage.QuickLimitDialogs
 import at.saltyy.switchly.theme.AccentColor
 import at.saltyy.switchly.theme.CustomAccentApplier
@@ -181,6 +183,7 @@ class AppPickerActivity : AppCompatActivity() {
         ThemeUtils.applyAccentTheme(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_app_picker)
+        EdgeToEdgeUtils.setupClassic(activity = this, toolbar = findViewById(R.id.toolbar))
         CustomAccentApplier.applyIfNeeded(this)
 
         val toolbar = findViewById<MaterialToolbar>(R.id.toolbar)
@@ -1055,7 +1058,9 @@ class AppPickerActivity : AppCompatActivity() {
                             .setTitle(R.string.app_picker_settings_requirements_title)
                             .setMessage(R.string.app_picker_settings_requirements_message)
                             .setNegativeButton(android.R.string.cancel, null)
-                            .setPositiveButton(android.R.string.ok) { _, _ -> }
+                            .setPositiveButton(R.string.app_picker_settings_requirements_setup_action) { _, _ ->
+                                startActivity(Intent(this, AppLockSettingsActivity::class.java))
+                            }
                             .showAccented()
                         return
                     }

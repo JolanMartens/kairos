@@ -33,6 +33,7 @@ import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import at.saltyy.switchly.R
+import at.saltyy.switchly.ui.EdgeToEdgeUtils
 import at.saltyy.switchly.data.prefs.AppLogStore
 import at.saltyy.switchly.security.AppLockManager
 import at.saltyy.switchly.security.AppLockStore
@@ -64,6 +65,7 @@ class AppLockActivity : AppCompatActivity() {
         }
 
         setContentView(R.layout.activity_app_lock)
+        EdgeToEdgeUtils.setupStandalone(activity = this, root = findViewById(android.R.id.content))
         CustomAccentApplier.applyIfNeeded(this)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {

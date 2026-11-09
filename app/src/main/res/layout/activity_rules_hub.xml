@@ -45,23 +45,26 @@
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardManageProfiles"
-                style="@style/Switchly.Card"
+                style="@style/Switchly.ListRowCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="0dp"
                 android:foreground="?attr/selectableItemBackground"
                 android:clickable="true"
                 android:focusable="true">
 
                 <LinearLayout
+                    android:background="@drawable/row_hairline"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:minHeight="72dp"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:padding="16dp">
+                    android:paddingTop="14dp"
+                    android:paddingBottom="14dp">
 
                     <ImageView
+                        android:visibility="gone"
                         android:layout_width="24dp"
                         android:layout_height="24dp"
                         android:contentDescription="@string/rules_profiles_title"
@@ -71,7 +74,7 @@
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
+                        android:layout_marginStart="0dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -80,7 +83,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/rules_profiles_title"
                             android:textSize="16sp"
-                            android:textStyle="bold" />
+                            android:fontFamily="sans-serif-medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -110,23 +113,26 @@
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardManageApps"
-                style="@style/Switchly.Card"
+                style="@style/Switchly.ListRowCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="0dp"
                 android:foreground="?attr/selectableItemBackground"
                 android:clickable="true"
                 android:focusable="true">
 
                 <LinearLayout
+                    android:background="@drawable/row_hairline"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:minHeight="72dp"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:padding="16dp">
+                    android:paddingTop="14dp"
+                    android:paddingBottom="14dp">
 
                     <ImageView
+                        android:visibility="gone"
                         android:layout_width="24dp"
                         android:layout_height="24dp"
                         android:contentDescription="@string/rules_apps_title"
@@ -136,7 +142,7 @@
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
+                        android:layout_marginStart="0dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -145,7 +151,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/rules_apps_title"
                             android:textSize="16sp"
-                            android:textStyle="bold" />
+                            android:fontFamily="sans-serif-medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -168,23 +174,26 @@
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardManageWebsites"
-                style="@style/Switchly.Card"
+                style="@style/Switchly.ListRowCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="0dp"
                 android:foreground="?attr/selectableItemBackground"
                 android:clickable="true"
                 android:focusable="true">
 
                 <LinearLayout
+                    android:background="@drawable/row_hairline"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:minHeight="72dp"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:padding="16dp">
+                    android:paddingTop="14dp"
+                    android:paddingBottom="14dp">
 
                     <ImageView
+                        android:visibility="gone"
                         android:layout_width="24dp"
                         android:layout_height="24dp"
                         android:contentDescription="@string/rules_websites_title"
@@ -194,7 +203,7 @@
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
+                        android:layout_marginStart="0dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -203,7 +212,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/rules_websites_title"
                             android:textSize="16sp"
-                            android:textStyle="bold" />
+                            android:fontFamily="sans-serif-medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -226,23 +235,26 @@
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardInAppBlocking"
-                style="@style/Switchly.Card"
+                style="@style/Switchly.ListRowCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="0dp"
                 android:foreground="?attr/selectableItemBackground"
                 android:clickable="true"
                 android:focusable="true">
 
                 <LinearLayout
+                    android:background="@drawable/row_hairline"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:minHeight="72dp"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:padding="16dp">
+                    android:paddingTop="14dp"
+                    android:paddingBottom="14dp">
 
                     <ImageView
+                        android:visibility="gone"
                         android:layout_width="24dp"
                         android:layout_height="24dp"
                         android:contentDescription="@string/rules_inapp_title"
@@ -252,7 +264,7 @@
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
+                        android:layout_marginStart="0dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -261,7 +273,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/rules_inapp_title"
                             android:textSize="16sp"
-                            android:textStyle="bold" />
+                            android:fontFamily="sans-serif-medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -284,23 +296,26 @@
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardSchedules"
-                style="@style/Switchly.Card"
+                style="@style/Switchly.ListRowCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="0dp"
                 android:foreground="?attr/selectableItemBackground"
                 android:clickable="true"
                 android:focusable="true">
 
                 <LinearLayout
+                    android:background="@drawable/row_hairline"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:minHeight="72dp"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:padding="16dp">
+                    android:paddingTop="14dp"
+                    android:paddingBottom="14dp">
 
                     <ImageView
+                        android:visibility="gone"
                         android:layout_width="24dp"
                         android:layout_height="24dp"
                         android:contentDescription="@string/rules_schedules_title"
@@ -310,7 +325,7 @@
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
+                        android:layout_marginStart="0dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -319,7 +334,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/rules_schedules_title"
                             android:textSize="16sp"
-                            android:textStyle="bold" />
+                            android:fontFamily="sans-serif-medium" />
 
                         <TextView
                             android:layout_width="match_parent"

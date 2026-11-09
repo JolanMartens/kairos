@@ -200,4 +200,5 @@
 
     <string name="block_reason_summary_fmt">Blocked by: %1$s</string>
 
+    <string name="home_protection_label">Protection</string>
 </resources>

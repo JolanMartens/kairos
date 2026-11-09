@@ -47,24 +47,27 @@
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardSwitchlyOverview"
-                style="@style/Switchly.Card"
+                style="@style/Switchly.ListRowCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="0dp"
                 android:foreground="?attr/selectableItemBackground"
                 android:clickable="true"
                 android:focusable="true"
                 app:cardElevation="1dp">
 
                 <LinearLayout
+                    android:background="@drawable/row_hairline"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:minHeight="72dp"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:padding="16dp">
+                    android:paddingTop="14dp"
+                    android:paddingBottom="14dp">
 
                     <ImageView
+                        android:visibility="gone"
                         android:id="@+id/ivSwitchlyOverviewIcon"
                         android:layout_width="24dp"
                         android:layout_height="24dp"
@@ -74,7 +77,7 @@
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
+                        android:layout_marginStart="0dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -83,7 +86,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/switchly_overview_title"
                             android:textSize="16sp"
-                            android:textStyle="bold" />
+                            android:fontFamily="sans-serif-medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -106,24 +109,27 @@
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardAppWebsiteUsage"
-                style="@style/Switchly.Card"
+                style="@style/Switchly.ListRowCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="0dp"
                 android:foreground="?attr/selectableItemBackground"
                 android:clickable="true"
                 android:focusable="true"
                 app:cardElevation="1dp">
 
                 <LinearLayout
+                    android:background="@drawable/row_hairline"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:minHeight="72dp"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:padding="16dp">
+                    android:paddingTop="14dp"
+                    android:paddingBottom="14dp">
 
                     <ImageView
+                        android:visibility="gone"
                         android:id="@+id/ivAppWebsiteUsageIcon"
                         android:layout_width="24dp"
                         android:layout_height="24dp"
@@ -133,7 +139,7 @@
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
+                        android:layout_marginStart="0dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -142,7 +148,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/activity_entry_app_website_usage"
                             android:textSize="16sp"
-                            android:textStyle="bold" />
+                            android:fontFamily="sans-serif-medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -165,24 +171,27 @@
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardMostUsedApps"
-                style="@style/Switchly.Card"
+                style="@style/Switchly.ListRowCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="0dp"
                 android:foreground="?attr/selectableItemBackground"
                 android:clickable="true"
                 android:focusable="true"
                 app:cardElevation="1dp">
 
                 <LinearLayout
+                    android:background="@drawable/row_hairline"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:minHeight="72dp"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:padding="16dp">
+                    android:paddingTop="14dp"
+                    android:paddingBottom="14dp">
 
                     <ImageView
+                        android:visibility="gone"
                         android:id="@+id/ivMostUsedAppsIcon"
                         android:layout_width="24dp"
                         android:layout_height="24dp"
@@ -192,7 +201,7 @@
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
+                        android:layout_marginStart="0dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -201,7 +210,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/activity_entry_most_used_apps"
                             android:textSize="16sp"
-                            android:textStyle="bold" />
+                            android:fontFamily="sans-serif-medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -224,24 +233,27 @@
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardActiveTime"
-                style="@style/Switchly.Card"
+                style="@style/Switchly.ListRowCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="0dp"
                 android:foreground="?attr/selectableItemBackground"
                 android:clickable="true"
                 android:focusable="true"
                 app:cardElevation="1dp">
 
                 <LinearLayout
+                    android:background="@drawable/row_hairline"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:minHeight="72dp"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:padding="16dp">
+                    android:paddingTop="14dp"
+                    android:paddingBottom="14dp">
 
                     <ImageView
+                        android:visibility="gone"
                         android:id="@+id/ivActiveTimeIcon"
                         android:layout_width="24dp"
                         android:layout_height="24dp"
@@ -251,7 +263,7 @@
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
+                        android:layout_marginStart="0dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -260,7 +272,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/activity_entry_active_time"
                             android:textSize="16sp"
-                            android:textStyle="bold" />
+                            android:fontFamily="sans-serif-medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -283,24 +295,27 @@
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardAppLaunches"
-                style="@style/Switchly.Card"
+                style="@style/Switchly.ListRowCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="0dp"
                 android:foreground="?attr/selectableItemBackground"
                 android:clickable="true"
                 android:focusable="true"
                 app:cardElevation="1dp">
 
                 <LinearLayout
+                    android:background="@drawable/row_hairline"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:minHeight="72dp"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:padding="16dp">
+                    android:paddingTop="14dp"
+                    android:paddingBottom="14dp">
 
                     <ImageView
+                        android:visibility="gone"
                         android:id="@+id/ivAppLaunchesIcon"
                         android:layout_width="24dp"
                         android:layout_height="24dp"
@@ -310,7 +325,7 @@
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
+                        android:layout_marginStart="0dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -319,7 +334,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/activity_entry_app_launches"
                             android:textSize="16sp"
-                            android:textStyle="bold" />
+                            android:fontFamily="sans-serif-medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -342,24 +357,27 @@
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardScreenUnlocks"
-                style="@style/Switchly.Card"
+                style="@style/Switchly.ListRowCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="0dp"
                 android:foreground="?attr/selectableItemBackground"
                 android:clickable="true"
                 android:focusable="true"
                 app:cardElevation="1dp">
 
                 <LinearLayout
+                    android:background="@drawable/row_hairline"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:minHeight="72dp"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:padding="16dp">
+                    android:paddingTop="14dp"
+                    android:paddingBottom="14dp">
 
                     <ImageView
+                        android:visibility="gone"
                         android:id="@+id/ivScreenUnlocksIcon"
                         android:layout_width="24dp"
                         android:layout_height="24dp"
@@ -369,7 +387,7 @@
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
+                        android:layout_marginStart="0dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -378,7 +396,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/activity_entry_screen_unlocks"
                             android:textSize="16sp"
-                            android:textStyle="bold" />
+                            android:fontFamily="sans-serif-medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -401,24 +419,27 @@
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardActivityHistory"
-                style="@style/Switchly.Card"
+                style="@style/Switchly.ListRowCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="0dp"
                 android:foreground="?attr/selectableItemBackground"
                 android:clickable="true"
                 android:focusable="true"
                 app:cardElevation="1dp">
 
                 <LinearLayout
+                    android:background="@drawable/row_hairline"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:minHeight="72dp"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:padding="16dp">
+                    android:paddingTop="14dp"
+                    android:paddingBottom="14dp">
 
                     <ImageView
+                        android:visibility="gone"
                         android:id="@+id/ivActivityHistoryIcon"
                         android:layout_width="24dp"
                         android:layout_height="24dp"
@@ -428,7 +449,7 @@
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
+                        android:layout_marginStart="0dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -437,7 +458,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/activity_entry_activity_history"
                             android:textSize="16sp"
-                            android:textStyle="bold" />
+                            android:fontFamily="sans-serif-medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -467,24 +488,27 @@
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardBlockedNotifications"
-                style="@style/Switchly.Card"
+                style="@style/Switchly.ListRowCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="0dp"
                 android:foreground="?attr/selectableItemBackground"
                 android:clickable="true"
                 android:focusable="true"
                 app:cardElevation="1dp">
 
                 <LinearLayout
+                    android:background="@drawable/row_hairline"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:minHeight="72dp"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:padding="16dp">
+                    android:paddingTop="14dp"
+                    android:paddingBottom="14dp">
 
                     <ImageView
+                        android:visibility="gone"
                         android:id="@+id/ivBlockedNotificationsIcon"
                         android:layout_width="24dp"
                         android:layout_height="24dp"
@@ -494,7 +518,7 @@
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
+                        android:layout_marginStart="0dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -503,7 +527,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/blocked_inbox_title"
                             android:textSize="16sp"
-                            android:textStyle="bold" />
+                            android:fontFamily="sans-serif-medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -532,7 +556,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
-        android:background="?attr/colorSurface"
+        android:background="@color/switchly_bg"
         app:labelVisibilityMode="labeled"
         app:menu="@menu/menu_bottom_main" />
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

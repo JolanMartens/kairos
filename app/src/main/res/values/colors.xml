@@ -15,11 +15,15 @@
     <color name="switchly_text_primary">#FF111827</color>
     <color name="switchly_text_secondary">#FF4B5563</color>
 
+    <color name="switchly_on_accent">#FF07130C</color>
+    <color name="switchly_dialog_bg">#FF161616</color>
+    <color name="switchly_nav_inactive">#FF8E8E8A</color>
+
     <!-- =========================
          ACCENT PALETTE
          ========================= -->
-    <color name="accent_default_green">#2E8B57</color>
-    <color name="accent_green">#2E8B57</color>
+    <color name="accent_default_green">#5BD48F</color>
+    <color name="accent_green">#5BD48F</color>
     <color name="accent_blue">#FF1565C0</color>
     <color name="accent_teal">#FF00897B</color>
     <color name="accent_purple">#FF6A1B9A</color>
@@ -32,7 +36,7 @@
     <!-- =========================
          SEMANTIC STATES
          ========================= -->
-    <color name="status_ok">#FF2E8B57</color>
+    <color name="status_ok">#FF5BD48F</color>
     <color name="status_error">#FFD32F2F</color>
     <color name="status_neutral">#FF90A4AE</color>
     <color name="status_border">#3390A4AE</color>

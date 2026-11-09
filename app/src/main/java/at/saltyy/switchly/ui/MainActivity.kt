@@ -986,21 +986,35 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Power disc: filled with the accent while protection is on, dark with a hairline ring while off. */
+    private fun styleToggleDisc(
+        accent: Int = AccentColor.getAccentColorInt(this),
+        onAccent: Int = if (ColorUtils.calculateLuminance(accent) > 0.35) Color.BLACK else Color.WHITE,
+    ) {
+        val enabled = SwitchModeStore.isEnabled(this)
+        val ring = ContextCompat.getColor(this, R.color.switchly_card_stroke)
+        val surface = ContextCompat.getColor(this, R.color.switchly_bg)
+        val onSurface = ContextCompat.getColor(this, R.color.switchly_text_primary)
+        val fg = if (enabled) onAccent else onSurface
+        btnToggle.backgroundTintList = ColorStateList.valueOf(if (enabled) accent else surface)
+        btnToggle.strokeColor = ColorStateList.valueOf(if (enabled) accent else ring)
+        btnToggle.setTextColor(fg)
+        btnToggle.iconTint = ColorStateList.valueOf(fg)
+    }
+
     private fun applyAccentToButtons() {
         val accent = AccentColor.getAccentColorInt(this)
         val tint = ColorStateList.valueOf(accent)
-        val onAccent = if (ColorUtils.calculateLuminance(accent) > 0.52) {
+        val onAccent = if (ColorUtils.calculateLuminance(accent) > 0.35) {
             Color.BLACK
         } else {
             Color.WHITE
         }
 
-        btnToggle.backgroundTintList = tint
-        btnToggle.setTextColor(onAccent)
-        btnFinishSetup.backgroundTintList = tint
-        btnFinishSetup.setTextColor(onAccent)
+        styleToggleDisc(accent, onAccent)
+        btnFinishSetup.backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
+        btnFinishSetup.setTextColor(accent)
         // Make the icon match the button text (otherwise it may stay default/black).
-        btnFinishSetup.iconTint = ColorStateList.valueOf(onAccent)
 
         // Inline info/hint rows should look like normal text (not accent-colored).
         // Tint their icons to the text color for consistency.
@@ -1814,7 +1828,7 @@ class MainActivity : AppCompatActivity() {
 
         val groups = linkedMapOf(
             ToggleOptionsActivity.KEY_HOME_CUSTOM_ACTIVE_TIMER to listOf(layoutProtectionStatus),
-            ToggleOptionsActivity.KEY_HOME_CUSTOM_MAIN_BUTTON to listOf(btnToggle, tvNfcLockedHint),
+            ToggleOptionsActivity.KEY_HOME_CUSTOM_MAIN_BUTTON to listOf(btnToggle, findViewById<View>(R.id.tvProtectionLabel), tvSwitchMode, tvActiveDuration, tvNfcLockedHint),
             ToggleOptionsActivity.KEY_HOME_CUSTOM_ACTIVE_PROFILE to listOf(rowActiveProfile),
             ToggleOptionsActivity.KEY_HOME_CUSTOM_CONTROL_MODE to listOf(tvControlModeHint),
             ToggleOptionsActivity.KEY_HOME_CUSTOM_TEMPORARY to listOf(tvTempHint),
@@ -2564,7 +2578,9 @@ class MainActivity : AppCompatActivity() {
 
         // Icon + button
         ivStatusIcon.setImageResource(if (enabled) R.drawable.lock_24 else R.drawable.lock_open_24)
-        btnToggle.text = if (enabled) getString(R.string.dashboard_toggle_disable) else getString(R.string.dashboard_toggle_enable)
+        btnToggle.text = ""
+        btnToggle.contentDescription = if (enabled) getString(R.string.dashboard_toggle_disable) else getString(R.string.dashboard_toggle_enable)
+        styleToggleDisc()
 
         val locked = enabled && !emergencyActive && SwitchModeStore.isNfcRequiredForDisable(this)
         tvNfcLockedHint.visibility = if (locked) View.VISIBLE else View.GONE
@@ -2588,32 +2604,18 @@ class MainActivity : AppCompatActivity() {
             enabled -> getString(R.string.state_enabled)
             else -> getString(R.string.state_disabled)
         }
-        val sb = StringBuilder()
-        sb.append(getString(R.string.protection_status_label, stateWord))
-
-        when {
-            emergencyActive -> {
-                sb.append("  •  ")
-                sb.append(getString(R.string.emergency_enabled_inline, emergencyRemMinutes))
-            }
-            emergencyPaused -> {
-                sb.append("  •  ")
-                sb.append(getString(R.string.emergency_paused_inline, emergencyRemMinutes))
-            }
+        val extraLine = when {
+            emergencyActive -> getString(R.string.emergency_enabled_inline, emergencyRemMinutes)
+            emergencyPaused -> getString(R.string.emergency_paused_inline, emergencyRemMinutes)
+            else -> null
         }
-
-        val full = sb.toString()
+        val full = if (extraLine != null) stateWord + "\n" + extraLine else stateWord
         val span = SpannableString(full)
-        val start = full.indexOf(stateWord)
-        if (start >= 0) {
-            val color =
-                if (enabled) AccentColor.getAccentColorInt(this)
-                else ContextCompat.getColor(this, R.color.status_error)
-
+        if (extraLine != null) {
             span.setSpan(
-                ForegroundColorSpan(color),
-                start,
-                start + stateWord.length,
+                android.text.style.RelativeSizeSpan(0.36f),
+                stateWord.length,
+                full.length,
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
             )
         }

@@ -83,7 +83,8 @@ object AccentColor {
         }
     }
 
-    fun getToolbarColor(context: Context): Int = getAccentColorInt(context)
+    // Minimal flat top bar: follows the app background instead of the accent color.
+    fun getToolbarColor(context: Context): Int = ContextCompat.getColor(context, R.color.switchly_bg)
 
     fun getActiveColor(context: Context): ColorStateList = ColorStateList.valueOf(getAccentColorInt(context))
 }

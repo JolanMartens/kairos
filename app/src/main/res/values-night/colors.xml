@@ -2,19 +2,19 @@
 <resources>
 
     <!-- App -->
-    <color name="switchly_bg">#FF121212</color>
-    <color name="contact_text">#FFF5F7FA</color>
-    <color name="switchly_text_primary">#FFF5F7FA</color>
-    <color name="switchly_text_secondary">#FFC7CDD6</color>
+    <color name="switchly_bg">#FF0A0A0A</color>
+    <color name="contact_text">#FFF4F4F2</color>
+    <color name="switchly_text_primary">#FFF4F4F2</color>
+    <color name="switchly_text_secondary">#FF9A9A96</color>
 
     <!-- Cards -->
-    <color name="switchly_card_bg">#FF24272D</color>
-    <color name="switchly_card_stroke">#26FFFFFF</color>
-    <color name="switchly_divider">#26FFFFFF</color>
+    <color name="switchly_card_bg">#FF0A0A0A</color>
+    <color name="switchly_card_stroke">#FF232323</color>
+    <color name="switchly_divider">#FF1E1E1E</color>
 
     <!-- Unavailable app row -->
-    <color name="unavailable_row_bg">#FF20242B</color>
-    <color name="unavailable_row_stroke">#26FFFFFF</color>
+    <color name="unavailable_row_bg">#FF111111</color>
+    <color name="unavailable_row_stroke">#FF232323</color>
     <color name="unavailable_chip_bg">#FF2A3038</color>
     <color name="unavailable_chip_text">#FFE3E8EE</color>
 

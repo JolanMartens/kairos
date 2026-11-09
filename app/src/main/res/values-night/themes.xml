@@ -18,6 +18,15 @@
         <!-- Status bar -->
         <item name="android:windowLightStatusBar">false</item>
 
+        <!-- Flat page background shared with the top bar and bottom nav -->
+        <item name="android:windowBackground">@color/switchly_bg</item>
+        <item name="android:colorBackground">@color/switchly_bg</item>
+        <item name="colorBackgroundFloating">@color/switchly_dialog_bg</item>
+        <item name="colorSurface">@color/switchly_bg</item>
+        <item name="colorOnSurface">@color/switchly_text_primary</item>
+        <item name="elevationOverlayEnabled">false</item>
+        <item name="colorOnPrimary">@color/switchly_on_accent</item>
+
         <!-- Explicit typography mapping for classic MaterialComponents theme.
              Layouts reference these attrs so the API-34 compatibility overlay can replace only typography on malformed frameworks without changing normal text colors/contrast. 
              Keep normal devices visually identical to the original explicit MaterialComponents/Material3 appearances. -->
@@ -41,6 +50,7 @@
         <item name="materialButtonOutlinedStyle">@style/Switchly.OutlinedButton</item>
         <item name="floatingActionButtonStyle">@style/Switchly.Fab</item>
         <item name="materialCardViewStyle">@style/Switchly.Card</item>
+        <item name="bottomNavigationStyle">@style/Switchly.BottomNav</item>
 
         <!-- Toolbar/ActionBar -->
         <item name="toolbarStyle">@style/Switchly.TopBar</item>
@@ -63,6 +73,7 @@
 
     <!-- Dialog overlay that keeps controls in sync with the current accent theme. -->
     <style name="ThemeOverlay.Switchly.Dialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
+        <item name="colorSurface">@color/switchly_dialog_bg</item>
         <item name="colorControlActivated">?attr/colorPrimary</item>
         <item name="colorControlHighlight">?attr/colorPrimary</item>
         <item name="colorAccent">?attr/colorPrimary</item>
@@ -70,36 +81,42 @@
 
     <!-- Accent variants inherit from Theme.Switchly -->
     <style name="Theme.Switchly.Accent.Blue" parent="Theme.Switchly">
+        <item name="colorOnPrimary">@android:color/white</item>
         <item name="colorPrimary">@color/accent_blue</item>
         <item name="colorPrimaryVariant">@color/accent_blue</item>
         <item name="colorSecondary">@color/accent_blue</item>
     </style>
 
     <style name="Theme.Switchly.Accent.Orange" parent="Theme.Switchly">
+        <item name="colorOnPrimary">@android:color/white</item>
         <item name="colorPrimary">@color/accent_orange</item>
         <item name="colorPrimaryVariant">@color/accent_orange</item>
         <item name="colorSecondary">@color/accent_orange</item>
     </style>
 
     <style name="Theme.Switchly.Accent.Purple" parent="Theme.Switchly">
+        <item name="colorOnPrimary">@android:color/white</item>
         <item name="colorPrimary">@color/accent_purple</item>
         <item name="colorPrimaryVariant">@color/accent_purple</item>
         <item name="colorSecondary">@color/accent_purple</item>
     </style>
 
     <style name="Theme.Switchly.Accent.Red" parent="Theme.Switchly">
+        <item name="colorOnPrimary">@android:color/white</item>
         <item name="colorPrimary">@color/accent_red</item>
         <item name="colorPrimaryVariant">@color/accent_red</item>
         <item name="colorSecondary">@color/accent_red</item>
     </style>
 
     <style name="Theme.Switchly.Accent.Pink" parent="Theme.Switchly">
+        <item name="colorOnPrimary">@android:color/white</item>
         <item name="colorPrimary">@color/accent_pink</item>
         <item name="colorPrimaryVariant">@color/accent_pink</item>
         <item name="colorSecondary">@color/accent_pink</item>
     </style>
 
     <style name="Theme.Switchly.Accent.Teal" parent="Theme.Switchly">
+        <item name="colorOnPrimary">@android:color/white</item>
         <item name="colorPrimary">@color/accent_teal</item>
         <item name="colorPrimaryVariant">@color/accent_teal</item>
         <item name="colorSecondary">@color/accent_teal</item>
@@ -112,6 +129,7 @@
     </style>
 
     <style name="Theme.Switchly.Accent.Gray" parent="Theme.Switchly">
+        <item name="colorOnPrimary">@android:color/white</item>
         <item name="colorPrimary">@color/accent_gray</item>
         <item name="colorPrimaryVariant">@color/accent_gray</item>
         <item name="colorSecondary">@color/accent_gray</item>

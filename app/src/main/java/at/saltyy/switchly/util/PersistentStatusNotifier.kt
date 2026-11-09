@@ -204,6 +204,12 @@ object PersistentStatusNotifier {
             views.setViewVisibility(R.id.notifFocusLabel, android.view.View.GONE)
             views.setChronometerCountDown(R.id.notifFocusTimer, countDown)
             views.setChronometer(R.id.notifFocusTimer, base, null, true)
+            // Also expose the timer through the standard notification fields so apps that read them
+            // (for example LiveBridge, which turns notifications into Live Updates / Now Bar) can use it.
+            notificationBuilder
+                .setWhen(System.currentTimeMillis() + if (countDown) tempCountdownRemaining else -(System.currentTimeMillis() - activeSince))
+                .setUsesChronometer(true)
+                .setChronometerCountDown(countDown)
         } else {
             views.setViewVisibility(R.id.notifFocusTimer, android.view.View.GONE)
             views.setViewVisibility(R.id.notifFocusLabel, android.view.View.VISIBLE)

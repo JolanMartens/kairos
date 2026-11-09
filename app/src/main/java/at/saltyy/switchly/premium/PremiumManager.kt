@@ -35,6 +35,7 @@ import at.saltyy.switchly.R
  */
 object PremiumManager {
 
+    private const val PERSONAL_BUILD_ALWAYS_PREMIUM = true
     private const val TAG = "PremiumManager"
     private const val PREFS = "switchly_prefs"
 
@@ -61,6 +62,11 @@ object PremiumManager {
             BuildConfig.SWITCHLY_REDEEM_CODES_ENABLED
 
     fun isPremium(ctx: Context): Boolean {
+        // Personal fork: Premium is always enabled.
+        @Suppress("ConstantConditionIf")
+        if (PERSONAL_BUILD_ALWAYS_PREMIUM) {
+            return true
+        }
         if (!isPremiumSupportedBuild()) {
             return false
         }

@@ -83,7 +83,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/rules_profiles_title"
                             android:textSize="16sp"
-                            android:fontFamily="sans-serif-medium" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -151,7 +151,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/rules_apps_title"
                             android:textSize="16sp"
-                            android:fontFamily="sans-serif-medium" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -212,7 +212,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/rules_websites_title"
                             android:textSize="16sp"
-                            android:fontFamily="sans-serif-medium" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -273,7 +273,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/rules_inapp_title"
                             android:textSize="16sp"
-                            android:fontFamily="sans-serif-medium" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -334,7 +334,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/rules_schedules_title"
                             android:textSize="16sp"
-                            android:fontFamily="sans-serif-medium" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <TextView
                             android:layout_width="match_parent"

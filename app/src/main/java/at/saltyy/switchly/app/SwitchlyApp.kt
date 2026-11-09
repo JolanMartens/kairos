@@ -76,11 +76,8 @@ class SwitchlyApp : Application() {
         // theme
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
 
-        when (prefs.getString("pref_theme", "system")) {
-            "light" -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
-            "dark"  -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
-            else    -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
-        }
+        // Personal build: always dark.
+        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
 
         AppLockManager.register(this)
 

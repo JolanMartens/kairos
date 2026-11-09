@@ -18,7 +18,7 @@
         android:alpha="0.78"
         android:text="@string/paired_tag_uid_placeholder"
         android:textSize="13sp"
-        android:fontFamily="monospace" />
+        android:fontFamily="@font/dm_mono" />
 
     <com.google.android.material.textfield.TextInputLayout
         style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"

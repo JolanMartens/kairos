@@ -39,6 +39,45 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
+                        <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/dm_mono"
+                android:letterSpacing="0.1"
+                android:text="@string/activity_hub_last7"
+                android:textAllCaps="true"
+                android:textColor="?android:attr/textColorSecondary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/tvHubBlocksTotal"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:fontFamily="@font/dm_sans_medium"
+                android:text="0"
+                android:textSize="40sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/dm_mono"
+                android:letterSpacing="0.1"
+                android:text="@string/activity_hub_blocks"
+                android:textAllCaps="true"
+                android:textColor="?android:attr/textColorSecondary"
+                android:textSize="12sp" />
+
+            <LinearLayout
+                android:id="@+id/hubChart"
+                android:layout_width="match_parent"
+                android:layout_height="96dp"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="24dp"
+                android:gravity="bottom"
+                android:orientation="horizontal"
+                android:importantForAccessibility="no" />
+
             <TextView
                 style="@style/Switchly.SectionHeader"
                 android:layout_width="match_parent"
@@ -86,9 +125,10 @@
                             android:layout_height="wrap_content"
                             android:text="@string/switchly_overview_title"
                             android:textSize="16sp"
-                            android:fontFamily="sans-serif-medium" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <TextView
+                            android:visibility="gone"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
@@ -148,9 +188,10 @@
                             android:layout_height="wrap_content"
                             android:text="@string/activity_entry_app_website_usage"
                             android:textSize="16sp"
-                            android:fontFamily="sans-serif-medium" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <TextView
+                            android:visibility="gone"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
@@ -210,9 +251,10 @@
                             android:layout_height="wrap_content"
                             android:text="@string/activity_entry_most_used_apps"
                             android:textSize="16sp"
-                            android:fontFamily="sans-serif-medium" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <TextView
+                            android:visibility="gone"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
@@ -272,9 +314,10 @@
                             android:layout_height="wrap_content"
                             android:text="@string/activity_entry_active_time"
                             android:textSize="16sp"
-                            android:fontFamily="sans-serif-medium" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <TextView
+                            android:visibility="gone"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
@@ -334,9 +377,10 @@
                             android:layout_height="wrap_content"
                             android:text="@string/activity_entry_app_launches"
                             android:textSize="16sp"
-                            android:fontFamily="sans-serif-medium" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <TextView
+                            android:visibility="gone"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
@@ -396,9 +440,10 @@
                             android:layout_height="wrap_content"
                             android:text="@string/activity_entry_screen_unlocks"
                             android:textSize="16sp"
-                            android:fontFamily="sans-serif-medium" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <TextView
+                            android:visibility="gone"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
@@ -458,9 +503,10 @@
                             android:layout_height="wrap_content"
                             android:text="@string/activity_entry_activity_history"
                             android:textSize="16sp"
-                            android:fontFamily="sans-serif-medium" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <TextView
+                            android:visibility="gone"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
@@ -527,9 +573,10 @@
                             android:layout_height="wrap_content"
                             android:text="@string/blocked_inbox_title"
                             android:textSize="16sp"
-                            android:fontFamily="sans-serif-medium" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <TextView
+                            android:visibility="gone"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"

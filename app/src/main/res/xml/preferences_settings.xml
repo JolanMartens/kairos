@@ -38,6 +38,7 @@
         app:iconSpaceReserved="false">
 
         <Preference
+            app:isPreferenceVisible="false"
             android:key="pref_theme_mode"
             android:layout="@layout/item_pref_card"
             android:title="@string/pref_theme_mode_title"

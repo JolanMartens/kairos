@@ -75,7 +75,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="@string/dashboard_setup_title"
-                            android:fontFamily="sans-serif-medium"
+                            android:fontFamily="@font/dm_sans_medium"
                             android:textSize="14sp" />
 
                         <TextView
@@ -158,7 +158,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="32dp"
                         android:gravity="center"
-                        android:fontFamily="monospace"
+                        android:fontFamily="@font/dm_mono"
                         android:letterSpacing="0.12"
                         android:text="@string/home_protection_label"
                         android:textAllCaps="true"
@@ -171,7 +171,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
                         android:gravity="center"
-                        android:fontFamily="sans-serif-medium"
+                        android:fontFamily="@font/dm_sans_medium"
                         android:textColor="@color/switchly_text_primary"
                         android:text="@string/protection_status_placeholder"
                         android:textSize="36sp"
@@ -186,7 +186,7 @@
                         android:minHeight="34dp"
                         android:gravity="center_vertical"
                         android:visibility="visible"
-                        android:fontFamily="monospace"
+                        android:fontFamily="@font/dm_mono"
                         android:text="@string/dashboard_active_duration_placeholder"
                         android:textSize="13sp" />
 
@@ -225,7 +225,7 @@
                             android:layout_weight="1"
                             android:text="@string/dashboard_active_profile_unknown"
                             android:textSize="15sp"
-                            android:fontFamily="sans-serif-medium" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <ImageView
                             android:layout_width="14dp"
@@ -418,16 +418,19 @@
             <!-- App list -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardBlockedApps"
-                style="@style/Switchly.Card"
+                style="@style/Switchly.ListRowCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="22dp"
+                android:layout_marginEnd="22dp"
                 android:layout_marginTop="16dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:paddingTop="8dp"
+                    android:paddingBottom="8dp">
 
                     <LinearLayout
                         android:id="@+id/rowBlockedAppsHeader"
@@ -447,7 +450,7 @@
                             android:layout_weight="1"
                             android:text="@string/blocked_list_title"
                             android:textSize="16sp"
-                            android:textStyle="bold" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnPickApps"
@@ -455,7 +458,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="@string/pick_apps"
-                            app:icon="@drawable/apps_24"
+                            
                             app:iconGravity="textStart"
                             app:iconPadding="8dp" />
 

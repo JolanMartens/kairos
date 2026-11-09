@@ -48,7 +48,7 @@
                 android:layout_marginTop="2dp"
                 android:alpha="0.8"
                 android:textSize="13sp"
-                android:fontFamily="monospace"
+                android:fontFamily="@font/dm_mono"
                 android:maxLines="1"
                 android:ellipsize="end" />
 

@@ -99,7 +99,7 @@
                     android:text="@string/support_logs_view_empty"
                     android:textColor="?attr/colorOnSurface"
                     android:textSize="12sp"
-                    android:fontFamily="monospace"
+                    android:fontFamily="@font/dm_mono"
                     android:textIsSelectable="true" />
             </androidx.core.widget.NestedScrollView>
         </com.google.android.material.card.MaterialCardView>

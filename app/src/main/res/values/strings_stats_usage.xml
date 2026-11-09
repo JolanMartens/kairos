@@ -407,4 +407,6 @@
     <string name="usage_timeline_recent_details_unavailable">No archived open sessions are available for this range yet. Switchly now stores exact sessions locally and includes them in statistics backups; recent Android history is imported when Usage Access is available.</string>
     <string name="usage_chart_other_apps">Other</string>
 
+    <string name="activity_hub_last7">Last 7 days</string>
+    <string name="activity_hub_blocks">Blocks</string>
 </resources>

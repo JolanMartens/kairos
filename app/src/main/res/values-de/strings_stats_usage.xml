@@ -407,4 +407,6 @@
     <string name="usage_timeline_recent_details_unavailable">Für diesen Zeitraum sind noch keine archivierten App-Öffnungen verfügbar. Switchly speichert exakte Sitzungen jetzt lokal und übernimmt sie in Statistik-Backups; der aktuelle Android-Verlauf wird importiert, wenn der Nutzungszugriff verfügbar ist.</string>
     <string name="usage_chart_other_apps">Andere</string>
 
+    <string name="activity_hub_last7">Letzte 7 Tage</string>
+    <string name="activity_hub_blocks">Blockierungen</string>
 </resources>

@@ -86,7 +86,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/toggle_group_manage_blocking_modes"
                             android:textSize="16sp"
-                            android:fontFamily="sans-serif-medium" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -147,7 +147,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/toggle_group_manage_other_blocking_features"
                             android:textSize="16sp"
-                            android:fontFamily="sans-serif-medium" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -208,7 +208,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/settings_keys_codes_title"
                             android:textSize="16sp"
-                            android:fontFamily="sans-serif-medium" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -276,7 +276,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/settings_theme_title"
                             android:textSize="16sp"
-                            android:fontFamily="sans-serif-medium" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -337,7 +337,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/ignored_usage_apps_title"
                             android:textSize="16sp"
-                            android:fontFamily="sans-serif-medium" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -400,7 +400,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/settings_display_shortcuts_title"
                             android:textSize="16sp"
-                            android:fontFamily="sans-serif-medium" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -468,7 +468,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/pref_permissions_title"
                             android:textSize="16sp"
-                            android:fontFamily="sans-serif-medium" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -529,7 +529,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/pref_app_lock_title"
                             android:textSize="16sp"
-                            android:fontFamily="sans-serif-medium" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -590,7 +590,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/settings_emergency_unlock_title"
                             android:textSize="16sp"
-                            android:fontFamily="sans-serif-medium" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -658,7 +658,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/settings_account_title"
                             android:textSize="16sp"
-                            android:fontFamily="sans-serif-medium" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -682,6 +682,7 @@
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardSettingsPremium"
                 style="@style/Switchly.ListRowCard"
+                android:visibility="gone"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="0dp"
@@ -719,7 +720,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/premium_title"
                             android:textSize="16sp"
-                            android:fontFamily="sans-serif-medium" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -787,7 +788,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/advanced_protection_title"
                             android:textSize="16sp"
-                            android:fontFamily="sans-serif-medium" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -855,7 +856,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/settings_help_about_title"
                             android:textSize="16sp"
-                            android:fontFamily="sans-serif-medium" />
+                            android:fontFamily="@font/dm_sans_medium" />
 
                         <TextView
                             android:layout_width="match_parent"

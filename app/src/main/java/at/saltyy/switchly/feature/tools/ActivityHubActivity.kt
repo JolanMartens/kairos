@@ -24,6 +24,9 @@ import android.content.res.ColorStateList
 import android.os.Bundle
 import android.view.View
 import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowInsetsControllerCompat
 import at.saltyy.switchly.R
@@ -36,6 +39,7 @@ import at.saltyy.switchly.feature.usage.MostUsedAppsActivity
 import at.saltyy.switchly.feature.usage.AppWebsiteUsageActivity
 import at.saltyy.switchly.feature.usage.ScreenUnlocksActivity
 import at.saltyy.switchly.feature.usage.SwitchlyOverviewActivity
+import at.saltyy.switchly.data.prefs.BlockCountStore
 import at.saltyy.switchly.theme.AccentColor
 import at.saltyy.switchly.ui.EdgeToEdgeUtils
 import at.saltyy.switchly.ui.MainActivity
@@ -59,6 +63,41 @@ class ActivityHubActivity : AppCompatActivity() {
         tintActivityIcons()
         setupActivityCardActions()
         setupBottomNav()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        bindBlocksSummary()
+    }
+
+    /** Seven bars (oldest to today) of blocked attempts per day; today is accented. */
+    private fun bindBlocksSummary() {
+        val chart = findViewById<LinearLayout>(R.id.hubChart) ?: return
+        val total = BlockCountStore.getTotalForLastNDays(this, 7)
+        findViewById<TextView>(R.id.tvHubBlocksTotal)?.text = total.toString()
+
+        // Day i ago = total(last i+1 days) - total(last i days).
+        val perDay = (6 downTo 0).map { ago ->
+            val upTo = BlockCountStore.getTotalForLastNDays(this, ago + 1)
+            val before = if (ago == 0) 0 else BlockCountStore.getTotalForLastNDays(this, ago)
+            (upTo - before).coerceAtLeast(0)
+        }
+        val max = (perDay.maxOrNull() ?: 0).coerceAtLeast(1)
+        val density = resources.displayMetrics.density
+        val muted = ContextCompat.getColor(this, R.color.switchly_card_stroke)
+        val accent = AccentColor.getAccentColorInt(this)
+        chart.removeAllViews()
+        perDay.forEachIndexed { index, value ->
+            val bar = View(this).apply {
+                val minPx = (4 * density).toInt()
+                val h = (minPx + (chart.layoutParams.height - minPx) * value / max.toFloat()).toInt()
+                layoutParams = LinearLayout.LayoutParams(0, h, 1f).apply {
+                    if (index > 0) marginStart = (10 * density).toInt()
+                }
+                setBackgroundColor(if (index == perDay.lastIndex) accent else muted)
+            }
+            chart.addView(bar)
+        }
     }
 
     private fun setupViews() {

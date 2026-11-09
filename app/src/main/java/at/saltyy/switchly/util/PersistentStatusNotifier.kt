@@ -27,7 +27,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.os.Bundle
+import android.os.SystemClock
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -45,7 +46,6 @@ object PersistentStatusNotifier {
 
     private const val CHANNEL_ID = "switchly_status"
     private const val NOTIFICATION_ID = 9002
-    private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
     private const val KEY_ENABLED = "pref_persistent_status_notification"
     private const val KEY_DETAIL_MODE = "pref_persistent_status_notification_detail_mode"
 
@@ -171,11 +171,6 @@ object PersistentStatusNotifier {
                 )
             )
             .setContentIntent(openAppPendingIntent)
-            .addAction(
-                R.drawable.switch_account_24,
-                ctx.getString(R.string.status_notification_profiles_action),
-                openProfilesPendingIntent
-            )
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setOngoing(true)
@@ -186,51 +181,37 @@ object PersistentStatusNotifier {
             .setDefaults(0)
             .setPriority(NotificationCompat.PRIORITY_LOW)
 
-        when {
-            tempDisableActive -> notificationBuilder.setContentText(
-                ctx.getString(R.string.status_notification_temp_disable_body)
+        // Minimal layout: a small label and one large timer.
+        val activeSince = SwitchModeStore.getActiveSinceMillis(ctx)
+        val counting = tempCountdownRemaining > 0L || (enabled && activeSince in 1..System.currentTimeMillis())
+        val views = RemoteViews(ctx.packageName, R.layout.notification_focus_timer)
+        views.setTextViewText(
+            R.id.notifFocusLabel,
+            ctx.getString(
+                when {
+                    tempDisableActive -> R.string.status_notification_temp_disable_title
+                    tempEnableActive -> R.string.status_notification_temp_enable_title
+                    enabled -> R.string.status_notification_enabled_title
+                    else -> R.string.status_notification_disabled_title
+                }
             )
-            tempEnableActive -> notificationBuilder.setContentText(
-                ctx.getString(R.string.status_notification_temp_enable_body)
-            )
-            else -> when (mode) {
-                MODE_APP_COUNT -> notificationBuilder.setContentText(appCountText)
-                MODE_FULL -> notificationBuilder.setContentText(
-                    ctx.getString(
-                        R.string.status_notification_profile_apps_fmt,
-                        rawProfile.ifBlank { ctx.getString(R.string.status_notification_no_profile) },
-                        appCountText,
-                    )
-                )
-                MODE_STATUS_ONLY, MODE_ACTIVE_TIME -> notificationBuilder.setContentText(null)
-            }
-        }
-
-        val showActiveTime = enabled && (mode == MODE_ACTIVE_TIME || mode == MODE_FULL)
-        if (tempCountdownRemaining > 0L) {
-            notificationBuilder
-                .setWhen(System.currentTimeMillis() + tempCountdownRemaining)
-                .setUsesChronometer(true)
-                .setChronometerCountDown(true)
-                .setShowWhen(true)
-        } else if (showActiveTime) {
-            val activeSince = SwitchModeStore.getActiveSinceMillis(ctx)
-            if (activeSince in 1..System.currentTimeMillis()) {
-                notificationBuilder
-                    .setWhen(activeSince)
-                    .setUsesChronometer(true)
-                    .setChronometerCountDown(false)
-                    .setShowWhen(true)
-            } else {
-                notificationBuilder.setShowWhen(false)
-            }
+        )
+        if (counting) {
+            val elapsedNow = SystemClock.elapsedRealtime()
+            val countDown = tempCountdownRemaining > 0L
+            val base = if (countDown) elapsedNow + tempCountdownRemaining else elapsedNow - (System.currentTimeMillis() - activeSince)
+            views.setViewVisibility(R.id.notifFocusTimer, android.view.View.VISIBLE)
+            views.setViewVisibility(R.id.notifFocusLabel, android.view.View.GONE)
+            views.setChronometerCountDown(R.id.notifFocusTimer, countDown)
+            views.setChronometer(R.id.notifFocusTimer, base, null, true)
         } else {
-            notificationBuilder.setShowWhen(false)
+            views.setViewVisibility(R.id.notifFocusTimer, android.view.View.GONE)
+            views.setViewVisibility(R.id.notifFocusLabel, android.view.View.VISIBLE)
         }
-
-        // Android 16 "Live Updates": ask to promote this ongoing, chronometer-based notification.
-        // One UI 8 shows promoted notifications in the Now Bar and the status-bar chip.
-        notificationBuilder.addExtras(Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
+        notificationBuilder
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(views)
+            .setShowWhen(false)
 
         try {
             NotificationManagerCompat.from(ctx).notify(NOTIFICATION_ID, notificationBuilder.build())

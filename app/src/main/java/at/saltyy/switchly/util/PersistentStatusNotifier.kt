@@ -27,6 +27,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -44,6 +45,7 @@ object PersistentStatusNotifier {
 
     private const val CHANNEL_ID = "switchly_status"
     private const val NOTIFICATION_ID = 9002
+    private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
     private const val KEY_ENABLED = "pref_persistent_status_notification"
     private const val KEY_DETAIL_MODE = "pref_persistent_status_notification_detail_mode"
 
@@ -54,7 +56,7 @@ object PersistentStatusNotifier {
 
     fun isEnabled(context: Context): Boolean =
         PreferenceManager.getDefaultSharedPreferences(context)
-            .getBoolean(KEY_ENABLED, false)
+            .getBoolean(KEY_ENABLED, true)
 
     fun setEnabled(context: Context, enabled: Boolean) {
         PreferenceManager.getDefaultSharedPreferences(context).edit {
@@ -225,6 +227,10 @@ object PersistentStatusNotifier {
         } else {
             notificationBuilder.setShowWhen(false)
         }
+
+        // Android 16 "Live Updates": ask to promote this ongoing, chronometer-based notification.
+        // One UI 8 shows promoted notifications in the Now Bar and the status-bar chip.
+        notificationBuilder.addExtras(Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
 
         try {
             NotificationManagerCompat.from(ctx).notify(NOTIFICATION_ID, notificationBuilder.build())

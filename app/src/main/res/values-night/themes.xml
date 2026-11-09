@@ -20,6 +20,7 @@
 
         <!-- Flat page background shared with the top bar and bottom nav -->
         <item name="android:windowBackground">@color/switchly_bg</item>
+        <item name="android:windowAnimationStyle">@style/Animation.Switchly.None</item>
         <item name="android:fontFamily">@font/dm_sans</item>
         <item name="fontFamily">@font/dm_sans</item>
         <item name="android:colorBackground">@color/switchly_bg</item>

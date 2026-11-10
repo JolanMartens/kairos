@@ -20,6 +20,7 @@
 package at.saltyy.switchly.util
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -44,8 +45,8 @@ import at.saltyy.switchly.ui.MainActivity
 // Maintains the optional ongoing notification that shows Switchly's current state and profile.
 object PersistentStatusNotifier {
 
-    private const val CHANNEL_ID = "switchly_status"
-    private const val NOTIFICATION_ID = 9002
+    private const val CHANNEL_ID = "switchly_focus_timer"
+    const val NOTIFICATION_ID = 9002
     private const val KEY_ENABLED = "pref_persistent_status_notification"
     private const val KEY_DETAIL_MODE = "pref_persistent_status_notification_detail_mode"
 
@@ -101,7 +102,7 @@ object PersistentStatusNotifier {
             NotificationChannel(
                 CHANNEL_ID,
                 ctx.getString(R.string.status_notification_channel_name),
-                NotificationManager.IMPORTANCE_LOW
+                NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
                 description = ctx.getString(R.string.status_notification_channel_description)
                 setSound(null, null)
@@ -179,7 +180,7 @@ object PersistentStatusNotifier {
             .setShowWhen(false)
             .setSilent(true)
             .setDefaults(0)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
 
         // Minimal layout: a small label and one large timer.
         val activeSince = SwitchModeStore.getActiveSinceMillis(ctx)
@@ -204,12 +205,6 @@ object PersistentStatusNotifier {
             views.setViewVisibility(R.id.notifFocusLabel, android.view.View.GONE)
             views.setChronometerCountDown(R.id.notifFocusTimer, countDown)
             views.setChronometer(R.id.notifFocusTimer, base, null, true)
-            // Also expose the timer through the standard notification fields so apps that read them
-            // (for example LiveBridge, which turns notifications into Live Updates / Now Bar) can use it.
-            notificationBuilder
-                .setWhen(System.currentTimeMillis() + if (countDown) tempCountdownRemaining else -(System.currentTimeMillis() - activeSince))
-                .setUsesChronometer(true)
-                .setChronometerCountDown(countDown)
         } else {
             views.setViewVisibility(R.id.notifFocusTimer, android.view.View.GONE)
             views.setViewVisibility(R.id.notifFocusLabel, android.view.View.VISIBLE)
@@ -219,8 +214,35 @@ object PersistentStatusNotifier {
             .setCustomContentView(views)
             .setShowWhen(false)
 
+        val notification = notificationBuilder.build()
+        notification.flags = notification.flags or Notification.FLAG_NO_CLEAR or Notification.FLAG_ONGOING_EVENT
+        if (counting) {
+            // Hosted by a foreground service: Android does not let the user swipe those away.
+            pending = notification
+            if (FocusTimerService.running) {
+                postPlain(ctx, notification)
+            } else {
+                try {
+                    ContextCompat.startForegroundService(ctx, Intent(ctx, FocusTimerService::class.java))
+                } catch (_: Exception) {
+                    postPlain(ctx, notification)
+                }
+            }
+        } else {
+            pending = null
+            ctx.stopService(Intent(ctx, FocusTimerService::class.java))
+            postPlain(ctx, notification)
+        }
+    }
+
+    @Volatile
+    private var pending: Notification? = null
+
+    internal fun pendingNotification(): Notification? = pending
+
+    private fun postPlain(ctx: Context, notification: Notification) {
         try {
-            NotificationManagerCompat.from(ctx).notify(NOTIFICATION_ID, notificationBuilder.build())
+            NotificationManagerCompat.from(ctx).notify(NOTIFICATION_ID, notification)
         } catch (_: SecurityException) {
             cancel(ctx)
         }
@@ -239,6 +261,8 @@ object PersistentStatusNotifier {
     }
 
     private fun cancel(context: Context) {
+        pending = null
+        context.stopService(Intent(context, FocusTimerService::class.java))
         NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
     }
 }

@@ -117,6 +117,11 @@ object PersistentStatusNotifier {
         val tempCountdownRemaining = maxOf(tempDisableRemaining, tempEnableRemaining)
         val tempDisableActive = tempDisableRemaining > 0L
         val tempEnableActive = tempEnableRemaining > 0L
+        if (!enabled && !tempEnableActive) {
+            // Nothing to show while protection is off.
+            cancel(ctx)
+            return
+        }
         val mode = detailMode(ctx)
         val needsAppCount = mode == MODE_APP_COUNT || mode == MODE_FULL
         val rawProfile = if (needsAppCount) ProfileStore.getCurrent(ctx).orEmpty() else ""
@@ -160,7 +165,7 @@ object PersistentStatusNotifier {
         )
 
         val notificationBuilder = NotificationCompat.Builder(ctx, CHANNEL_ID)
-            .setSmallIcon(if (enabled) R.drawable.lock_24 else R.drawable.lock_open_24)
+            .setSmallIcon(R.drawable.ic_stat_notify)
             .setContentTitle(
                 ctx.getString(
                     when {

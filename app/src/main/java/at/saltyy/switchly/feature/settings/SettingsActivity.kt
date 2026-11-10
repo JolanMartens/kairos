@@ -41,7 +41,6 @@ import at.saltyy.switchly.data.prefs.AppLogStore
 import at.saltyy.switchly.data.prefs.EmergencyBypassStore
 import at.saltyy.switchly.data.prefs.EmergencyPinStore
 import at.saltyy.switchly.data.prefs.SwitchModeStore
-import at.saltyy.switchly.feature.premium.PremiumInfoActivity
 import at.saltyy.switchly.feature.qr.QrGenerateActivity
 import at.saltyy.switchly.feature.schedule.SchedulesActivity
 import at.saltyy.switchly.feature.tools.RulesHubActivity
@@ -207,16 +206,15 @@ class SettingsActivity : AppCompatActivity() {
             openRootCard(R.id.cardSettingsBlockingFeatures)
         }
         add(R.string.settings_keys_codes_title, "${getString(R.string.settings_search_terms_keys)} NFC QR barcode Strichcode tags codes Schlüssel Codes") { openRootCard(R.id.cardSettingsKeysCodes) }
-        add(R.string.settings_theme_title, "theme appearance color language time home") { openRootCard(R.id.cardSettingsAppearance) }
+        add(R.string.settings_theme_title, "theme appearance color language time") { openRootCard(R.id.cardSettingsAppearance) }
         add(R.string.ignored_usage_apps_title, "usage statistics ignored apps") { openRootCard(R.id.cardSettingsIgnoredApps) }
         add(R.string.settings_display_shortcuts_title, "${getString(R.string.settings_search_terms_display)} widgets Kacheln tiles quick settings shortcuts Verknüpfungen home Startseite") { openRootCard(R.id.cardSettingsDisplayShortcuts) }
         add(R.string.pref_permissions_title, "${getString(R.string.settings_search_terms_permissions)} battery Akku background Hintergrund accessibility Bedienungshilfe autostart Autostart notifications Benachrichtigungen NFC reliability Zuverlässigkeit") { openRootCard(R.id.cardSettingsPermissions) }
         add(R.string.pref_app_lock_title, "app lock App-Sperre uninstall protection Deinstallationsschutz remove removal device admin Geräteadministrator force stop force-stop Stopp erzwingen app data Daten löschen bypass anti-bypass") { openRootCard(R.id.cardSettingsAppLock) }
         add(R.string.settings_emergency_unlock_title, "emergency bypass unlock") { openRootCard(R.id.cardSettingsEmergencyUnlock) }
         add(R.string.settings_account_title, "${getString(R.string.settings_search_terms_account)} account Konto cloud Cloud backup Sicherung restore Wiederherstellung sync Synchronisierung data Daten") { openRootCard(R.id.cardSettingsAccountData) }
-        add(R.string.premium_title, "premium billing purchase") { openRootCard(R.id.cardSettingsPremium) }
         add(R.string.advanced_protection_title, "${getString(R.string.settings_search_terms_developer)} protection Schutz ADB uninstall Deinstallation accessibility Bedienungshilfe change delay Änderungsverzögerung device owner profile owner managed device diagnostics") { openRootCard(R.id.cardSettingsAdvancedProtection) }
-        add(R.string.settings_help_about_title, "help FAQ support changelog info privacy") { openRootCard(R.id.cardSettingsHelpAbout) }
+        add(R.string.settings_help_about_title, "help FAQ info privacy") { openRootCard(R.id.cardSettingsHelpAbout) }
 
         // Individual control-mode settings.
         add(R.string.pref_mode_nfc_title, "NFC control mode") { openProtectedActivity(Intent(this, BlockingModesActivity::class.java)) }
@@ -500,9 +498,6 @@ class SettingsActivity : AppCompatActivity() {
         }
         findViewById<View>(R.id.cardSettingsAccountData).setOnClickListener {
             showNestedSettingsScreen("screen_account")
-        }
-        findViewById<View>(R.id.cardSettingsPremium).setOnClickListener {
-            startActivity(Intent(this, PremiumInfoActivity::class.java))
         }
         findViewById<View>(R.id.cardSettingsAdvancedProtection).setOnClickListener {
             startActivity(Intent(this, AdvancedProtectionActivity::class.java))

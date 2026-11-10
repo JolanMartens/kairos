@@ -73,7 +73,6 @@ import at.saltyy.switchly.feature.settings.AccessibilityDisclosure
 import at.saltyy.switchly.feature.settings.PermissionsActivity
 import at.saltyy.switchly.feature.settings.ToggleOptionsActivity
 import at.saltyy.switchly.feature.tools.ManageKeysActivity
-import at.saltyy.switchly.feature.support.SupportActivity
 import at.saltyy.switchly.feature.usage.IgnoredUsageAppsActivity
 import at.saltyy.switchly.feature.usage.UsageStatsRepo
 import at.saltyy.switchly.theme.AccentColor
@@ -1062,16 +1061,6 @@ class OnboardingActivity : ComponentActivity() {
             }
         )
 
-        // Home uses Standard by default; advanced layout choice is optional.
-        result += OnboardingPage(
-            type = OnboardingPage.Type.OPTIONAL_SETUP,
-            iconRes = R.drawable.dashboard_24,
-            title = getString(R.string.onb_home_customize_title),
-            desc = getString(R.string.onb_home_customize_desc),
-            level = OnboardingPage.Level.OPTIONAL,
-            optionalPreview = OnboardingPage.OptionalPreview.HOME
-        )
-
         // Control/automation setup comes after the general optional preferences.
         // Each page is only present when the user selected that channel during setup.
         if (shouldOfferKeySetup(this)) {
@@ -1138,17 +1127,6 @@ class OnboardingActivity : ComponentActivity() {
             optionalPreview = OnboardingPage.OptionalPreview.HIDDEN_APPS,
             actionLabel = getString(R.string.onb_optional_manage_hidden_action),
             action = { act -> act.startActivity(IgnoredUsageAppsActivity.intent(act)) }
-        )
-
-        result += OnboardingPage(
-            type = OnboardingPage.Type.OPTIONAL_SETUP,
-            iconRes = R.drawable.info_24,
-            title = getString(R.string.onb_optional_support_title),
-            desc = getString(R.string.onb_optional_support_desc),
-            level = OnboardingPage.Level.OPTIONAL,
-            optionalPreview = OnboardingPage.OptionalPreview.SUPPORT,
-            actionLabel = getString(R.string.onb_optional_support_open_action),
-            action = { act -> act.startActivity(Intent(act, SupportActivity::class.java)) }
         )
 
         return result

@@ -88,7 +88,6 @@ import at.saltyy.switchly.data.prefs.ScheduleStore
 import at.saltyy.switchly.data.prefs.FeatureFlagStore
 import at.saltyy.switchly.data.prefs.ScheduleStore.Days
 import at.saltyy.switchly.data.prefs.SwitchModeStore
-import at.saltyy.switchly.feature.premium.PremiumInfoActivity
 import at.saltyy.switchly.feature.settings.PermissionsActivity
 import at.saltyy.switchly.feature.settings.ToggleOptionsActivity
 import at.saltyy.switchly.platform.receiver.location.LocationTriggerMonitor
@@ -2152,17 +2151,6 @@ class SchedulesActivity : AppCompatActivity() {
         }
 
         fun showChooseLocationMethodDialog() {
-            if (!PremiumManager.isPremium(this)) {
-                MaterialAlertDialogBuilder(this)
-                    .setTitle(R.string.schedules_location_picker_premium_title)
-                    .setMessage(R.string.schedules_location_picker_premium_message)
-                    .setPositiveButton(R.string.usage_details_premium_action) { _, _ ->
-                        startActivity(Intent(this, PremiumInfoActivity::class.java))
-                    }
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .showAccented()
-                return
-            }
 
             val mapPickerAvailable = BuildConfig.SWITCHLY_HAS_MAPS_API_KEY
             val options = if (mapPickerAvailable) {

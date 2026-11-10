@@ -140,7 +140,7 @@
     <string name="settings_account_signing_in">Anmeldung läuft…</string>
     <string name="settings_account_action_sign_in">Anmelden</string>
     <string name="settings_account_action_create">Konto erstellen</string>
-    <string name="settings_account_sign_in_summary">Nutze dein Switchly-Konto, um Backups zu synchronisieren und Premium wiederherzustellen.</string>
+    <string name="settings_account_sign_in_summary">Nutze dein Switchly-Konto, um Backups zu synchronisieren.</string>
     <string name="settings_account_create_summary">Erstelle ein Switchly-Konto für Cloud-Backups und Wiederherstellungsoptionen.</string>
     <string name="settings_account_google_summary">Nutze dein Google-Konto für eine schnellere Anmeldung.</string>
     <string name="settings_account_email_sign_in_summary">Melde dich mit E-Mail-Adresse und Passwort an.</string>

@@ -140,7 +140,7 @@
     <string name="settings_account_signing_in">Signing in…</string>
     <string name="settings_account_action_sign_in">Sign in</string>
     <string name="settings_account_action_create">Create account</string>
-    <string name="settings_account_sign_in_summary">Use your Switchly account to sync backups and restore Premium.</string>
+    <string name="settings_account_sign_in_summary">Use your Switchly account to sync backups.</string>
     <string name="settings_account_create_summary">Create a Switchly account for cloud backups and restore options.</string>
     <string name="settings_account_google_summary">Use your Google account for a faster sign-in.</string>
     <string name="settings_account_email_sign_in_summary">Sign in with your email address and password.</string>

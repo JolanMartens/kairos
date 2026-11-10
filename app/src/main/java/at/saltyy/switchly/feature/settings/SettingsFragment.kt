@@ -52,12 +52,10 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.graphics.toColorInt
-import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
@@ -92,18 +90,13 @@ import at.saltyy.switchly.data.sync.FileBackupRuntime
 import at.saltyy.switchly.feature.about.AppInfoActivity
 import at.saltyy.switchly.feature.about.DeveloperInfoActivity
 import at.saltyy.switchly.feature.about.DeviceInfoActivity
-import at.saltyy.switchly.feature.about.OtherSwitchlyProductsActivity
 import at.saltyy.switchly.feature.about.PrivacyReportActivity
-import at.saltyy.switchly.feature.about.WhatsNewActivity
 import at.saltyy.switchly.feature.faq.FaqActivity
 import at.saltyy.switchly.feature.inbox.BlockedInboxActivity
 import at.saltyy.switchly.feature.profiles.ManageProfilesActivity
 import at.saltyy.switchly.feature.schedule.SchedulesActivity
-import at.saltyy.switchly.feature.premium.PremiumInfoActivity
 import at.saltyy.switchly.feature.settings.ManagePairedTagsActivity
-import at.saltyy.switchly.feature.support.SupportActivity
 import at.saltyy.switchly.nfc.NfcWriterActivity
-import at.saltyy.switchly.premium.PremiumManager
 import at.saltyy.switchly.theme.AccentColor
 import at.saltyy.switchly.theme.CustomAccentApplier
 import at.saltyy.switchly.ui.MainActivity
@@ -165,14 +158,6 @@ class SettingsFragment : PreferenceFragmentCompat() {
     private var devVisible: Boolean = false
     private fun refreshBlockedInboxPreferenceState() {
         findPreference<Preference>("pref_blocked_inbox")?.isVisible = true
-    }
-
-    private fun refreshHomeModeAppearancePrefs() {
-        val ctx = context ?: return
-        val currentMode = HomeModeDialogHelper.currentHomeLayoutMode(ctx)
-        val modeLabel = HomeModeDialogHelper.homeLayoutModeLabel(ctx, currentMode)
-        findPreference<Preference>("pref_home_mode_appearance")?.summary = modeLabel
-        findPreference<Preference>("pref_customize_home_appearance")?.isVisible = currentMode == ToggleOptionsActivity.HOME_MODE_CUSTOM
     }
 
     private var focusApplied: Boolean = false
@@ -322,15 +307,6 @@ class SettingsFragment : PreferenceFragmentCompat() {
             }
         }
 
-        // Appearance (Display mode + Theme color)
-        findPreference<Preference>("pref_theme_mode")?.apply {
-            updateThemeModeSummary(this)
-            setOnPreferenceClickListener {
-                showThemeModeDialog()
-                true
-            }
-        }
-
         findPreference<Preference>("pref_time_format")?.apply {
             updateTimeFormatSummary(this)
             setOnPreferenceClickListener {
@@ -427,21 +403,6 @@ class SettingsFragment : PreferenceFragmentCompat() {
             true
         }
 
-        findPreference<Preference>("pref_home_mode_appearance")?.setOnPreferenceClickListener {
-            HomeModeDialogHelper.showHomeLayoutModeDialog(requireContext()) {
-                refreshHomeModeAppearancePrefs()
-            }
-            true
-        }
-
-        findPreference<Preference>("pref_customize_home_appearance")?.setOnPreferenceClickListener {
-            HomeModeDialogHelper.showCustomizeHomeDialog(requireContext()) {
-                refreshHomeModeAppearancePrefs()
-            }
-            true
-        }
-        refreshHomeModeAppearancePrefs()
-
         // Blocked notifications inbox
         findPreference<Preference>("pref_blocked_inbox")?.setOnPreferenceClickListener {
             val ctx = requireContext()
@@ -479,12 +440,6 @@ class SettingsFragment : PreferenceFragmentCompat() {
             true
         }
 
-        findPreference<Preference>("pref_other_help_contact")?.setOnPreferenceClickListener {
-            // Dedicated support screen with a single email action
-            startActivity(Intent(requireContext(), SupportActivity::class.java))
-            true
-        }
-
         // About sub pages
         findPreference<Preference>("pref_about_app_info")?.setOnPreferenceClickListener {
             startActivity(Intent(requireContext(), AppInfoActivity::class.java))
@@ -498,17 +453,6 @@ class SettingsFragment : PreferenceFragmentCompat() {
             startActivity(Intent(requireContext(), DeveloperInfoActivity::class.java))
             true
         }
-        findPreference<Preference>("pref_about_other_switchly_products")?.setOnPreferenceClickListener {
-            startActivity(Intent(requireContext(), OtherSwitchlyProductsActivity::class.java))
-            true
-        }
-
-        // What's new
-        findPreference<Preference>("pref_changelog")?.setOnPreferenceClickListener {
-            startActivity(Intent(requireContext(), WhatsNewActivity::class.java))
-            true
-        }
-
         // FAQ
         findPreference<Preference>("pref_faq")?.setOnPreferenceClickListener {
             startActivity(Intent(requireContext(), FaqActivity::class.java))
@@ -677,16 +621,6 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 )
                 true
             }
-
-        findPreference<Preference>("pref_about_store")?.setOnPreferenceClickListener {
-            val storeUrl = getString(R.string.about_store_url)
-            runCatching {
-                startActivity(Intent(Intent.ACTION_VIEW, storeUrl.toUri()))
-            }.onFailure {
-                Toast.makeText(requireContext(), R.string.store_open_failed, Toast.LENGTH_SHORT).show()
-            }
-            true
-        }
 
         // Initial UI state
         updateGooglePrefSummary()
@@ -942,7 +876,6 @@ class SettingsFragment : PreferenceFragmentCompat() {
         updateCloudPrefVisibility()
         applyRestrictedAccountDataState()
         refreshBlockedInboxPreferenceState()
-        refreshHomeModeAppearancePrefs()
         CustomAccentApplier.applyIfNeeded(requireActivity())
         tintCategories()
         ensureDeveloperInfoIconAccent()
@@ -1001,21 +934,6 @@ class SettingsFragment : PreferenceFragmentCompat() {
             if (idx in entries.indices) entries[idx] else entries.firstOrNull()
         } ?: ""
 
-        pref.summary = label
-    }
-
-    // Appearance summaries
-    private fun updateThemeModeSummary(pref: Preference?) {
-        pref ?: return
-        val ctx = requireContext()
-        val prefs = PreferenceManager.getDefaultSharedPreferences(ctx)
-        val current = prefs.getString("pref_theme_mode", "system") ?: "system"
-
-        val label = when (current) {
-            "light" -> getString(R.string.pref_theme_mode_light)
-            "dark" -> getString(R.string.pref_theme_mode_dark)
-            else -> getString(R.string.pref_theme_mode_system)
-        }
         pref.summary = label
     }
 
@@ -1088,51 +1006,6 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
-    // Theme Dialog (Mode + Color)
-    private fun showThemeModeDialog() {
-        val ctx = requireContext()
-        val prefs = PreferenceManager.getDefaultSharedPreferences(ctx)
-        val current = prefs.getString("pref_theme_mode", "system") ?: "system"
-
-        val entries = arrayOf(
-            getString(R.string.pref_theme_mode_system),
-            getString(R.string.pref_theme_mode_light),
-            getString(R.string.pref_theme_mode_dark)
-        )
-        val values = arrayOf("system", "light", "dark")
-        val checked = values.indexOf(current).coerceAtLeast(0)
-
-        val summaries = arrayOf(
-            getString(R.string.pref_theme_mode_system_summary),
-            getString(R.string.pref_theme_mode_light_summary),
-            getString(R.string.pref_theme_mode_dark_summary)
-        )
-
-        showSingleSelectCheckboxDialog(
-            title = getString(R.string.pref_theme_mode_title),
-            entries = entries,
-            checkedIndex = checked,
-            summaries = summaries,
-            iconRes = arrayOf<Int?>(
-                R.drawable.tune_24,
-                R.drawable.light_mode_24,
-                R.drawable.dark_mode_24
-            ),
-        ) { which, dialog ->
-            val selected = values[which]
-            prefs.edit { putString("pref_theme_mode", selected) }
-            updateThemeModeSummary(findPreference("pref_theme_mode"))
-
-            when (selected) {
-                "light" -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
-                "dark" -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
-                else -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
-            }
-
-            dialog.dismiss()
-        }
-    }
-
     private fun showTimeFormatDialog() {
         val ctx = requireContext()
         val current = TimeFormatPrefs.getMode(ctx)
@@ -1170,24 +1043,13 @@ class SettingsFragment : PreferenceFragmentCompat() {
     private fun showThemeColorDialog() {
         val ctx = requireContext()
         val prefs = PreferenceManager.getDefaultSharedPreferences(ctx)
-        val isPremium = PremiumManager.isPremium(ctx)
         val current = prefs.getString("pref_accent", "default") ?: "default"
 
         val allEntries = resources.getStringArray(R.array.pref_accent_entries)
         val allValues = resources.getStringArray(R.array.pref_accent_values)
 
-        val freeCount = minOf(5, allEntries.size, allValues.size)
-
-        val entries: Array<String>
-        val values: Array<String>
-
-        if (isPremium) {
-            entries = allEntries + getString(R.string.pref_accent_custom)
-            values = allValues + "custom"
-        } else {
-            entries = allEntries.copyOfRange(0, freeCount)
-            values = allValues.copyOfRange(0, freeCount)
-        }
+        val entries = allEntries + getString(R.string.pref_accent_custom)
+        val values = allValues + "custom"
 
         val checked = values.indexOf(current).let { idx -> if (idx >= 0) idx else 0 }
 
@@ -1402,18 +1264,6 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
     private fun showCustomColorPicker() {
         val ctx = requireContext()
-        if (!PremiumManager.isPremium(ctx)) {
-            MaterialAlertDialogBuilder(ctx)
-                .setTitle(R.string.usage_details_premium_title)
-                .setMessage(R.string.premium_required_for_theme)
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.usage_details_premium_action) { _, _ ->
-                    startActivity(Intent(ctx, PremiumInfoActivity::class.java))
-                }
-                .showAccented()
-            return
-        }
-
         val prefs = PreferenceManager.getDefaultSharedPreferences(ctx)
         val initialHex = prefs.getString("pref_accent_custom", "#2E8B57") ?: "#2E8B57"
         var color = try { initialHex.toColorInt() } catch (_: IllegalArgumentException) { "#2E8B57".toColorInt() }

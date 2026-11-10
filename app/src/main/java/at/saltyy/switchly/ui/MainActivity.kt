@@ -64,7 +64,6 @@ import androidx.core.content.edit
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toDrawable
-import androidx.core.net.toUri
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
 import androidx.core.view.isNotEmpty
@@ -118,7 +117,6 @@ import at.saltyy.switchly.feature.settings.ControlModeGuidance
 import at.saltyy.switchly.feature.settings.SettingsActivity
 import at.saltyy.switchly.feature.settings.ToggleOptionsActivity
 import at.saltyy.switchly.feature.settings.HomeModeDialogHelper
-import at.saltyy.switchly.feature.support.SupportActivity
 import at.saltyy.switchly.feature.tools.RulesHubActivity
 import at.saltyy.switchly.feature.tools.ActivityHubActivity
 import at.saltyy.switchly.feature.usage.ActiveTimeActivity
@@ -1691,7 +1689,8 @@ class MainActivity : AppCompatActivity() {
 
     }
 
-    private fun homeLayoutMode(): String = HomeModeDialogHelper.currentHomeLayoutMode(this)
+    // Personal build: the Home layout mode setting was removed; Home always uses the Standard layout.
+    private fun homeLayoutMode(): String = ToggleOptionsActivity.HOME_MODE_DEFAULT
 
     private fun customHomeEnabled(key: String, defaultValue: Boolean): Boolean {
         return PreferenceManager.getDefaultSharedPreferences(this).getBoolean(key, defaultValue)
@@ -3625,27 +3624,8 @@ class MainActivity : AppCompatActivity() {
                 openHeaderScanner()
                 true
             }
-            R.id.action_info -> {
-                showDevelopmentInfoDialog()
-                true
-            }
             else -> super.onOptionsItemSelected(item)
         }
-    }
-
-    private fun showDevelopmentInfoDialog() {
-        val downloadsUrl = getString(R.string.about_downloads_url)
-        MaterialAlertDialogBuilder(this)
-            .setTitle(getString(R.string.main_info_title))
-            .setMessage(getString(R.string.main_development_info_message))
-            .setPositiveButton(getString(R.string.main_info_contact_action)) { _, _ ->
-                startActivity(Intent(this, SupportActivity::class.java))
-            }
-            .setNeutralButton(getString(R.string.main_info_older_versions_action)) { _, _ ->
-                runCatching { startActivity(Intent(Intent.ACTION_VIEW, downloadsUrl.toUri())) }
-            }
-            .setNegativeButton(getString(R.string.close), null)
-            .showAccented()
     }
 
     private fun openHeaderScanner() {

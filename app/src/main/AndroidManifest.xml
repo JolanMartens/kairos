@@ -445,6 +445,11 @@
             android:name=".feature.usage.AppLaunchesActivity"
             android:exported="false" />
 
+        <!-- Per-app timers and blocked hours -->
+        <activity
+            android:name=".feature.settings.AppRulesActivity"
+            android:exported="false" />
+
         <!-- Apps excluded from usage statistics -->
         <activity
             android:name=".feature.usage.IgnoredUsageAppsActivity"

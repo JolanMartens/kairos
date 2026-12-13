@@ -92,7 +92,7 @@ class BlockerActivity : ComponentActivity() {
         }
         suppressOpenActivityTransition()
         suppressLegacyPendingTransition()
-        if (!SwitchModeStore.isEnabled(this)) {
+        if (!mayShow(intent)) {
             clearVisibilityState("created_while_disabled")
             finish()
             return
@@ -157,7 +157,7 @@ class BlockerActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
 
-        if (!SwitchModeStore.isEnabled(this)) {
+        if (!mayShow(intent)) {
             clearVisibilityState("new_intent_while_disabled")
             finish()
             return
@@ -171,7 +171,7 @@ class BlockerActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (!SwitchModeStore.isEnabled(this)) {
+        if (!mayShow(intent)) {
             clearVisibilityState("resumed_while_disabled")
             finish()
             return
@@ -228,6 +228,10 @@ class BlockerActivity : ComponentActivity() {
         flushDelta()
         super.onStop()
     }
+
+    /** App rules block whether or not protection is on; every other block needs protection to be on. */
+    private fun mayShow(intent: Intent?): Boolean =
+        intent?.getBooleanExtra(EXTRA_APP_RULE, false) == true || SwitchModeStore.isEnabled(this)
 
     private fun flushDelta() {
         // "Blocked time" stats should reflect how long an app was configured as blocked while Switchly was enabled (independent of this UI being visible).
@@ -476,6 +480,7 @@ class BlockerActivity : ComponentActivity() {
         private const val EXTRA_LABEL = "label"
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_MESSAGE = "message"
+        private const val EXTRA_APP_RULE = "app_rule"
         private const val EXTRA_POST_ACK_BACK_COUNT = "post_ack_back_count"
         private const val EXTRA_POST_ACK_YOUTUBE_HOME = "post_ack_youtube_home"
         private const val EXTRA_POST_ACK_YOUTUBE_CLOSE = "post_ack_youtube_close"
@@ -615,6 +620,26 @@ class BlockerActivity : ComponentActivity() {
                 }
             }
             context.startActivity(i)
+        }
+
+        /** Block screen for an app rule. Shown even while protection is off. */
+        fun showAppRule(context: Context, pkg: String, label: String, title: String, message: String) {
+            context.startActivity(
+                Intent(context, BlockerActivity::class.java).apply {
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_NO_ANIMATION or
+                            Intent.FLAG_ACTIVITY_NO_USER_ACTION or
+                            Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    )
+                    putExtra(EXTRA_PKG, pkg)
+                    putExtra(EXTRA_LABEL, label)
+                    putExtra(EXTRA_TITLE, title)
+                    putExtra(EXTRA_MESSAGE, message)
+                    putExtra(EXTRA_APP_RULE, true)
+                }
+            )
         }
 
         fun show(context: Context, pkg: String, label: String?) {

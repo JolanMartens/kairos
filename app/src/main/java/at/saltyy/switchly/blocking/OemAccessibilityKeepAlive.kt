@@ -24,6 +24,7 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import at.saltyy.switchly.apprules.AppRulesEnforcer
 import at.saltyy.switchly.data.prefs.AppLogStore
 import at.saltyy.switchly.data.prefs.SwitchModeStore
 import at.saltyy.switchly.util.PermissionUtils
@@ -57,7 +58,7 @@ object OemAccessibilityKeepAlive {
             return
         }
 
-        if (!SwitchModeStore.isEnabled(ctx)) {
+        if (!SwitchModeStore.isEnabled(ctx) && !AppRulesEnforcer.hasRules(ctx)) {
             stop(ctx)
             return
         }

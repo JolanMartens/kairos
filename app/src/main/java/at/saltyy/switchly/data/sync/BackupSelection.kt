@@ -480,6 +480,7 @@ object BackupCategoryFilter {
             key.startsWith("allowed_apps_") ||
             key.startsWith("auto_block_new_apps_") ||
             key.startsWith("auto_block_known_apps_") ||
+            key.startsWith("app_rules_") ||
             key.startsWith("usage_limit_min__") ||
             key.startsWith("usage_limit_reset__") ||
             key.startsWith("usage_limit_ever__") ||

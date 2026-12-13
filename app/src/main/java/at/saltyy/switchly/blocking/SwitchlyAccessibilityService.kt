@@ -42,6 +42,8 @@ import androidx.core.content.edit
 import androidx.core.net.toUri
 import at.saltyy.switchly.R
 import at.saltyy.switchly.data.prefs.AppLaunchCountStore
+import at.saltyy.switchly.apprules.AppRulesEnforcer
+import at.saltyy.switchly.apprules.AppRulesText
 import at.saltyy.switchly.data.prefs.AppLogStore
 import at.saltyy.switchly.data.prefs.AttemptLimitStore
 import at.saltyy.switchly.data.prefs.AutomationModeStore
@@ -181,6 +183,14 @@ class SwitchlyAccessibilityService : AccessibilityService() {
     private var activePerVisitPkg: String? = null
     private var activePerVisitStartedAt: Long = 0L
 
+    // App rules: foreground tracking between ticks, the last block and the last "timer started" message.
+    private var appRulesTickPkg: String? = null
+    private var appRulesTickAt: Long = 0L
+    private var appRulesBlockPkg: String? = null
+    private var appRulesBlockAt: Long = 0L
+    private var appRulesAnnouncedPkg: String? = null
+    private var appRulesAnnouncedSeenAt: Long = 0L
+
     // Debounce block/attempt stats + blocker UI launches.
     private val lastAttemptAt = HashMap<String, Long>()
     private val lastBlockShownAt = HashMap<String, Long>()
@@ -214,6 +224,10 @@ class SwitchlyAccessibilityService : AccessibilityService() {
     private val SURFACE_HINT_TTL_MS = 4_500L
 
     private val ENFORCEMENT_TICK_CADENCE_MS = 450L
+    private val APP_RULES_MAX_TICK_MS = 15_000L
+    private val APP_RULES_ANNOUNCE_GAP_MS = 30_000L
+    private val APP_RULES_BLOCK_COOLDOWN_MS = 1_200L
+    private val APP_RULES_RETRY_WINDOW_MS = 4_000L
     private val ENFORCEMENT_SNAPCHAT_NAV_MS = 0L
     private val ENFORCEMENT_WINDOW_CHANGE_MS = 90L
     private val ENFORCEMENT_FAST_VIEW_MS = 140L
@@ -1086,6 +1100,11 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             return
         }
 
+        // App rules are independent of profiles and of protection being on, so check them before any of those gates.
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && enforceAppRules(pkg)) {
+            return
+        }
+
         // Apps hidden from Switchly's app list are treated as protection exclusions.
         // Keep foreground/event metadata only; do not inspect their Accessibility tree or enforce rules.
         if (IgnoredUsageAppsStore.isExcludedFromProtection(this, pkg)) {
@@ -1587,6 +1606,10 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             return
         }
         if (pkg == packageName) {
+            appRulesTickPkg = null
+            return
+        }
+        if (appRulesTick(pkg, now)) {
             return
         }
         val last = lastTickAt
@@ -1725,6 +1748,87 @@ class SwitchlyAccessibilityService : AccessibilityService() {
             }
             maybeBlockNow(pkg, force = true)
         }
+    }
+
+    /** Counts app-rule usage for the foreground app and blocks it when a rule applies. Returns true when blocked. */
+    private fun appRulesTick(pkg: String, now: Long): Boolean {
+        val previousPkg = appRulesTickPkg
+        val gap = now - appRulesTickAt
+        appRulesTickPkg = pkg
+        appRulesTickAt = now
+
+        if (!AppRulesEnforcer.hasRules(this) || !pm.isInteractive || km?.isKeyguardLocked == true) {
+            appRulesTickPkg = null
+            return false
+        }
+        if (enforceAppRules(pkg)) {
+            return true
+        }
+
+        // Only count while the same app stays in front. Ticks can arrive late on a busy device, so allow some delay.
+        val delta = if (previousPkg == pkg) gap.coerceIn(0L, APP_RULES_MAX_TICK_MS) else 0L
+        val remainingMs = AppRulesEnforcer.onUsage(this, pkg, now, delta) ?: return false
+        if (remainingMs <= 0L) {
+            return enforceAppRules(pkg)
+        }
+        if (pkg != appRulesAnnouncedPkg || now - appRulesAnnouncedSeenAt > APP_RULES_ANNOUNCE_GAP_MS) {
+            Toast.makeText(this, AppRulesText.timerStarted(this, safeAppLabel(pkg), remainingMs), Toast.LENGTH_SHORT).show()
+        }
+        appRulesAnnouncedPkg = pkg
+        appRulesAnnouncedSeenAt = now
+        return false
+    }
+
+    private fun enforceAppRules(pkg: String): Boolean {
+        if (!AppRulesEnforcer.hasRules(this) || !pm.isInteractive || km?.isKeyguardLocked == true) {
+            return false
+        }
+        val now = System.currentTimeMillis()
+        val block = AppRulesEnforcer.currentBlock(this, pkg, now) ?: return false
+        if (BlockerActivity.isVisible && BlockerActivity.visiblePkg == pkg) {
+            return true
+        }
+        if (now - appRulesBlockAt < APP_RULES_BLOCK_COOLDOWN_MS && appRulesBlockPkg == pkg) {
+            return true
+        }
+
+        // Still in front shortly after a block: leave the app first, some devices ignore the block screen otherwise.
+        val retry = appRulesBlockPkg == pkg && now - appRulesBlockAt < APP_RULES_RETRY_WINDOW_MS
+        appRulesBlockPkg = pkg
+        appRulesBlockAt = now
+        if (!retry) {
+            BlockAttemptStore.incrementToday(this, pkg)
+            BlockCountStore.incrementToday(this, pkg)
+        }
+
+        val label = safeAppLabel(pkg)
+        val title = AppRulesText.blockTitle(this, block)
+        rememberBlockReason(
+            pkg = pkg,
+            label = label,
+            rule = title,
+            source = getString(R.string.app_timers_title),
+            result = getString(R.string.block_reason_result_blocked)
+        )
+        appendBlockingLog(
+            category = "app_rule_block",
+            key = "app-rule-block|$pkg",
+            message = "pkg=$pkg rule=${block.javaClass.simpleName} until=${block.until} retry=$retry",
+            throttleMs = 1_500L
+        )
+
+        val homeFirst = retry || multiWindowBlockFallbackDetails(pkg) != null
+        if (homeFirst) {
+            blockLaunchController.postHome()
+        }
+        handler.postDelayed({
+            runCatching {
+                BlockerActivity.showAppRule(this, pkg, label, title, AppRulesText.blockMessage(this, label, block))
+            }.onFailure {
+                blockLaunchController.postHome()
+            }
+        }, if (homeFirst) 240L else 20L)
+        return true
     }
 
     private fun ensurePerVisitSession(profile: String, pkg: String, now: Long) {

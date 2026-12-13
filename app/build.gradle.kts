@@ -370,6 +370,10 @@ dependencies {
     add("playStoreImplementation", "com.google.android.gms:play-services-mlkit-barcode-scanning:18.3.1")
     add("offlineImplementation", "com.google.mlkit:barcode-scanning:17.3.0")
     add("implementation", "com.google.zxing:core:3.5.4")
+
+    // Local unit tests
+    add("testImplementation", "junit:junit:4.13.2")
+    add("testImplementation", "org.json:json:20250517")
 }
 
 // Fix for duplicated classes: com.intellij:annotations vs org.jetbrains:annotations.

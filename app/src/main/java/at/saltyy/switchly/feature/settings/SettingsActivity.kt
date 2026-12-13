@@ -205,6 +205,7 @@ class SettingsActivity : AppCompatActivity() {
         add(R.string.toggle_group_manage_other_blocking_features, "${getString(R.string.settings_search_terms_blocking)} temporary timer temporärer Timer safety Sicherheit status notification Benachrichtigung blocking features") {
             openRootCard(R.id.cardSettingsBlockingFeatures)
         }
+        add(R.string.app_timers_title, "app rules App-Regeln timer lockout cooldown Sperre limit blocked hours Sperrzeiten time of day") { openRootCard(R.id.cardSettingsAppRules) }
         add(R.string.settings_keys_codes_title, "${getString(R.string.settings_search_terms_keys)} NFC QR barcode Strichcode tags codes Schlüssel Codes") { openRootCard(R.id.cardSettingsKeysCodes) }
         add(R.string.settings_theme_title, "theme appearance color language time") { openRootCard(R.id.cardSettingsAppearance) }
         add(R.string.ignored_usage_apps_title, "usage statistics ignored apps") { openRootCard(R.id.cardSettingsIgnoredApps) }
@@ -464,6 +465,10 @@ class SettingsActivity : AppCompatActivity() {
             openProtectedSettingsSection {
                 startActivity(Intent(this, BlockingFeaturesActivity::class.java))
             }
+        }
+        // Not behind the "protection is on" lock: every app rule guards itself while it is blocking its app.
+        findViewById<View>(R.id.cardSettingsAppRules).setOnClickListener {
+            startActivity(Intent(this, AppRulesActivity::class.java))
         }
         findViewById<View>(R.id.cardSettingsKeysCodes).setOnClickListener {
             openProtectedSettingsSection {

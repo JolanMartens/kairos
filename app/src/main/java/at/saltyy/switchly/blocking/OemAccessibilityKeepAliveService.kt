@@ -29,6 +29,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import at.saltyy.switchly.R
+import at.saltyy.switchly.apprules.AppRulesEnforcer
 import at.saltyy.switchly.data.prefs.AppLogStore
 import at.saltyy.switchly.data.prefs.SwitchModeStore
 import at.saltyy.switchly.ui.MainActivity
@@ -50,7 +51,8 @@ class OemAccessibilityKeepAliveService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!OemAccessibilityKeepAlive.isAffectedDevice() || !SwitchModeStore.isEnabled(this)) {
+        val needed = SwitchModeStore.isEnabled(this) || AppRulesEnforcer.hasRules(this)
+        if (!OemAccessibilityKeepAlive.isAffectedDevice() || !needed) {
             stopGuard()
             return START_NOT_STICKY
         }

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App rules: per-app timer with lockout, and blocked hours -->
+    <string name="app_timers_title">Timer &amp; Sperrzeiten</string>
+    <string name="app_timers_settings_summary">Für einzelne Apps, ohne Profil</string>
+    <string name="app_timers_intro">Diese Regeln gelten immer, auch wenn Kairos aus ist. Nur die Notfall-Entsperrung setzt sie aus.</string>
+    <string name="app_timers_accessibility_missing">Dafür wird die Bedienungshilfe gebraucht. Zum Aktivieren tippen.</string>
+    <string name="app_timers_timer_title">Timer mit Sperre</string>
+    <string name="app_timers_timer_desc">Beim Öffnen der App startet ein Timer. Ist er abgelaufen, wird die App eine Zeit lang gesperrt.</string>
+    <string name="app_timers_hours_title">Sperrzeiten</string>
+    <string name="app_timers_hours_desc">Apps, die du zu bestimmten Tageszeiten nicht nutzen kannst.</string>
+    <string name="app_timers_add_app">App hinzufügen</string>
+    <string name="app_timers_pick_app">App auswählen</string>
+    <string name="app_timers_search_hint">Apps suchen</string>
+    <string name="app_timers_allowed_hint">Erlaubte Minuten</string>
+    <string name="app_timers_lockout_hint">Danach gesperrt (Minuten)</string>
+    <string name="app_timers_minutes_error">Gib 1 bis 1440 Minuten ein.</string>
+    <string name="app_timers_days_error">Wähle mindestens einen Tag.</string>
+    <string name="app_timers_timer_summary">%1$s, danach %2$s gesperrt</string>
+    <string name="app_timers_hours_summary">%1$s–%2$s, %3$s</string>
+    <string name="app_timers_every_day">täglich</string>
+    <string name="app_timers_start_fmt">Von %1$s</string>
+    <string name="app_timers_end_fmt">Bis %1$s</string>
+    <string name="app_timers_blocked_until">Gesperrt bis %1$s</string>
+    <string name="app_timers_locked_title">Gerade gesperrt</string>
+    <string name="app_timers_locked_rule">Du kannst diese Regel wieder ändern ab: %1$s.</string>
+    <string name="app_timers_locked_switch">%1$s ist gesperrt bis %2$s. Danach kannst du das ausschalten.</string>
+    <string name="app_timers_timer_started">%1$s: noch %2$s</string>
+    <string name="app_timers_block_title_timer">Zeit abgelaufen</string>
+    <string name="app_timers_block_title_hours">Jetzt nicht</string>
+    <string name="app_timers_block_message_timer">Erlaubte Zeit aufgebraucht: %1$s. %2$s ist wieder verfügbar ab: %3$s.</string>
+    <string name="app_timers_block_message_hours">%1$s ist zu dieser Zeit gesperrt. Wieder verfügbar ab: %2$s.</string>
+    <plurals name="app_timers_minutes">
+        <item quantity="one">%d Minute</item>
+        <item quantity="other">%d Minuten</item>
+    </plurals>
+</resources>

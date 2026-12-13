@@ -154,7 +154,8 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "at.saltyy.switchly"
+        // Personal fork identity. Kotlin namespace stays at.saltyy.switchly so sources are untouched.
+        applicationId = "com.jolan.kairos"
         minSdk = 27
         targetSdk = 36
 
